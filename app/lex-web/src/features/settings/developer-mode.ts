@@ -347,7 +347,7 @@ export function withoutQualityGateLines(written: string): string {
   const kept = withoutControlSections(plainRemGate(lines)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
   const plain = kept.map(withoutToolNames);
   if (kept.length === lines.length) return plain.join("\n");
-  return `${plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n\n_Kontrola jakości odpowiedzi (bramki modułów) została wykonana._`;
+  return `${plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n\n*Kontrola jakości odpowiedzi (bramki modułów) została wykonana.*`;
 }
 
 /**
@@ -530,5 +530,5 @@ export function draftDisplayText(content: string, developer: boolean): string {
   const pending = content
     .replace(/✅\s*\[VER:[^\]\n]*\]/gu, "⏳ [weryfikacja w toku]")
     .replace(/✅/gu, "⏳");
-  return developer ? pending : plainStepCodes(withoutQualityGateLines(pending)).replace(/\n\n_Kontrola jakości odpowiedzi \(bramki modułów\) została wykonana\._$/u, "");
+  return developer ? pending : plainStepCodes(withoutQualityGateLines(pending)).replace(/\n\n\*Kontrola jakości odpowiedzi \(bramki modułów\) została wykonana\.\*$/u, "");
 }
