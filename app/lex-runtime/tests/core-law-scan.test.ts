@@ -31,6 +31,11 @@ describe("PDF text of old Dz.U.", () => {
     );
     // Poprawny tekst (także z obcymi znakami) zostaje bez zmian.
     expect(repairDzuPdfEncoding("Café à la carte, małego")).toBe("Café à la carte, małego");
+    expect(repairDzuPdfEncoding("„ZAS¸U˚ONY” PA¡STWA CZ¢Âå ROZPORZÑDZENIE èRÓDE¸")).toBe("„ZASŁUŻONY” PAŃSTWA CZĘŚĆ ROZPORZĄDZENIE ŹRÓDEŁ");
+    // Dwa kodowania w jednym akcie (DU/2001/81): Ñ to "Ą" w krojach PL, a "Ń" w krojach CE.
+    expect(repairDzuPdfEncoding("ROZPORZÑDZENIE ma∏e\nZAK£AD UBEZPIECZEÑ\nWYP£ACONYCH ŒWIADCZEÑ W CIÊ¯AR\n5 m³ wody")).toBe(
+      "ROZPORZĄDZENIE małe\nZAKŁAD UBEZPIECZEŃ\nWYPŁACONYCH ŚWIADCZEŃ W CIĘŻAR\n5 m³ wody"
+    );
   });
 
   it("removes Dz.U. page headers, also split by OCR into two lines", () => {

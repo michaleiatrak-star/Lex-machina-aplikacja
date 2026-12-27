@@ -669,19 +669,33 @@ export function stripPdfPageHeaders(text: string, words?: ReadonlySet<string>): 
     .replace(/[\s\S]*/u, (whole) => joinLineBreakHyphens(whole, words));
 }
 
-// PDF Dz.U. z lat ok. 2003-2011 mają czcionki z własnym kodowaniem: pdf.js zwraca
-// "mi´dzy Rzàdem ma∏ego" zamiast "między Rządem małego". Mapowanie małych liter
-// potwierdzone na DU/2009/858; wielkie jak w pomyłce CP1250/CP1252.
-const DZU_FONT_MAP: Record<string, string> = {
+// PDF Dz.U. z lat ok. 2000-2011 mają kroje z własnym kodowaniem: pdf.js zwraca "mi´dzy Rzàdem ma∏ego"
+// zamiast "między Rządem małego". Kroje Univers/Times "PL": bajty MacCE odczytane jako MacRoman.
+const DZU_MAC_MAP: Record<string, string> = {
   "à": "ą", "ç": "ć", "´": "ę", "∏": "ł", "ƒ": "ń", "Ê": "ś", "ê": "ź", "˝": "ż",
-  "¥": "Ą", "Æ": "Ć", "£": "Ł", "Œ": "Ś", "¯": "Ż", "Ñ": "Ą", "¢": "Ę", "Â": "Ś"
+  "Ñ": "Ą", "å": "Ć", "¢": "Ę", "¸": "Ł", "¡": "Ń", "Â": "Ś", "è": "Ź", "˚": "Ż"
 };
+// Wklejone formularze (np. DU/2001/81) mają kroje "CE": CP1250 odczytane jako CP1252. Ten sam znak
+// znaczy tam co innego (Ñ to "Ń", a w krojach PL "Ą"), dlatego mapę wybiera się osobno dla wiersza.
+const DZU_CE_MAP: Record<string, string> = {
+  "¹": "ą", "æ": "ć", "ê": "ę", "³": "ł", "ñ": "ń", "œ": "ś", "Ÿ": "ź", "¿": "ż",
+  "¥": "Ą", "Æ": "Ć", "Ê": "Ę", "£": "Ł", "Ñ": "Ń", "Œ": "Ś", "¯": "Ż"
+};
+const MAC_MARK = /[´∏ƒ˝¸˚¡¢Âàå]/u;
+const CE_MARK = /\p{L}[³¹¿œ]\p{L}|\p{L}[£¥Œ¯]|[£Œ¯]\p{Lu}|(?<!\p{L})(?:œ\p{L}|z³)/u;
 
 /** Naprawia tekst PDF Dz.U. z błędnym kodowaniem czcionki; inny tekst bez zmian. */
 export function repairDzuPdfEncoding(text: string): string {
-  // "∏" i "´"/"˝" wewnątrz wyrazu nie występują w poprawnym polskim tekście.
-  if (!/\p{L}[´∏˝ƒ]|[∏˝]\p{L}/u.test(text)) return text;
-  return text.replace(/[àç´∏ƒÊê˝¥Æ£Œ¯Ñ¢Â]/gu, (char) => DZU_FONT_MAP[char] ?? char);
+  // Te znaki obok litery nie występują w poprawnym polskim tekście.
+  const mac = /\p{L}[´∏˝ƒ]|[∏˝]\p{L}|\p{Lu}[¸˚¡¢]\p{Lu}/u.test(text);
+  if (!mac && !CE_MARK.test(text)) return text;
+  return text.split("\n").map((line) => {
+    if (!MAC_MARK.test(line) && CE_MARK.test(line)) {
+      // "m³", "cm³" zostaje jednostką objętości.
+      return line.replace(/(?<!(?<!\p{L})[cdk]?m)³|[¹æêñœŸ¿¥ÆÊ£ÑŒ¯]/gu, (char) => DZU_CE_MAP[char] ?? char);
+    }
+    return mac ? line.replace(/[àç´∏ƒÊê˝Ñå¢¸¡Âè˚]/gu, (char) => DZU_MAC_MAP[char] ?? char) : line;
+  }).join("\n");
 }
 
 function articleBase(id: string): number {
