@@ -37,3 +37,15 @@ describe("a table of statements the claim must not make", () => {
     expect(mark(table("Cytaty z dokumentów", "Źródło: e-mail z akt"))).toBe(true);
   });
 });
+
+describe("a quote whose first word took the sentence's case", () => {
+  const file = { documentId: "DOC-1", caseId: "SPR-1", fileName: "01-Umowa.docx", chunks: [{ index: 0, pageStart: 1, pageEnd: 1, text: "§ 3. Zleceniodawca otrzymuje rabat 5% od danej faktury pod warunkiem zapłaty całej faktury w terminie." }] } as never;
+  const read = (quote: string) => processDocumentCitationMarkers(`Zgodnie z § 3 umowy warunkiem jest „${quote}”, a faktury nie zapłacono.`, [file]).text;
+  it("is linked without quotation marks; other words are still marked", () => {
+    expect(read("zapłata całej faktury w terminie")).not.toContain(QUOTE_UNSOURCED_MARKER);
+    expect(read("zapłata całej faktury w terminie")).toContain("warunkiem jest zapłata całej faktury w terminie");
+    expect(read("zapłaty całej faktury w terminie")).toContain("„zapłaty całej faktury w terminie”");
+    expect(read("zapłata połowy faktury w terminie")).toContain(QUOTE_UNSOURCED_MARKER);
+    expect(read("zaliczka całej faktury w terminie")).toContain(QUOTE_UNSOURCED_MARKER);
+  });
+});

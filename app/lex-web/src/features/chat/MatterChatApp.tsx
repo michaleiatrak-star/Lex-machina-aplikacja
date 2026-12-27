@@ -1561,6 +1561,15 @@ const HYBRID_REASON: Record<string, string> = {
   SOURCE_DOCUMENT_AUDIT_MISSING: t("brak śladu odczytu dokumentu źródłowego sprawy")
 };
 
+/**
+ * "Pobierz .docx" under an answer: the case keeps one letter, the last. Under an older one the button answered
+ * "the letter breaks off before its end" beside the finished file's own card (live pleading 2026-12-27).
+ */
+export function offersAnswerFile(messages: ReadonlyArray<Pick<CaseChatMessage, "id" | "answerDocument" | "generatedDocument">>, id: string): boolean {
+  const at = messages.findIndex((item) => item.id === id);
+  return at >= 0 && Boolean(messages[at]!.answerDocument) && !messages.slice(at + 1).some((item) => item.answerDocument || item.generatedDocument);
+}
+
 /** A refused export in words: which provisions or judgments stopped the file. */
 export function exportBlockedMessage(error: unknown): string | null {
   // A letter the model's answer cut short: no file of a shortened letter.
@@ -6925,7 +6934,7 @@ export default function MatterChatApp({
                       }}
                     />
                   ))}
-                  {message.role === "assistant" && message.answerDocument && caseId && canWriteCase(selectedCase) ? (
+                  {message.role === "assistant" && message.answerDocument && offersAnswerFile(messages, message.id) && caseId && canWriteCase(selectedCase) ? (
                     <div className="chat-pipeline-next" role="note">
                       <Button variant="primary" type="button" disabled={executing} onClick={() => void fileFromAnswer(message, true)}>
                         {t("Pobierz .docx")}

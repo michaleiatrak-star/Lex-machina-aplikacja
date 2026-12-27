@@ -157,6 +157,31 @@ d) 425,07 zł tytułem rekompensaty.`;
     expect(demand(" ⚠️ [BŁĘDNIE POLICZONY TERMIN: powinno być 30 grudnia 2026 r. (środa)]")).toEqual([]);
   });
 
+  it("accepts the interest whose rate, days and periods stand in the report under the letter only", () => {
+    const facts = "Faktury: 9 840,00 zł, 12 300,00 zł, 11 070,00 zł. Wpłata 5 000,00 zł.";
+    const demand = (interest: string, rate = "wynosi 13,75 % w stosunku rocznym") => fieldUnsourcedFigures(`=== PISMO ===
+WEZWANIE DO ZAPŁATY
+Wzywamy do zapłaty kwoty 28 982,03 zł: należność główna 28 210,00 zł i odsetki 772,03 zł, a dalej 10,63 zł za każdy dzień.
+| Faktura | Pozostało | Odsetki |
+|---|---|---|
+| FV/112 | 9 840,00 zł | ${interest} |
+| FV/131 | 7 300,00 zł | 227,12 zł |
+| FV/149 | 11 070,00 zł | 166,81 zł |
+| Razem | 28 210,00 zł | 772,03 zł |
+Zaliczono 5 000,00 zł z 12 300,00 zł.
+=== KONIEC PISMA ===
+Stopa 13,75% rocznie, rok 365 dni.
+| Podstawa | Okres | Dni | Odsetki |
+|---|---|---|---|
+| 9 840,00 zł | 18.09–28.12.2026 | 102 | ${interest} |
+| 12 300,00 zł | 17.10–30.10.2026 | 14 | 64,87 zł |
+| 7 300,00 zł | 31.10–28.12.2026 | 59 | 162,25 zł |
+| 11 070,00 zł | 19.11–28.12.2026 | 40 | 166,81 zł |`, { factKeys: amountKeysIn(facts), factTexts: [facts], readTexts: [rate], provisionsRead: () => true }).figures;
+    expect(demand("378,10 zł")).toEqual([]);
+    expect(demand("478,10 zł")).toEqual(expect.arrayContaining(["478,10", "772,03"]));
+    expect(demand("378,10 zł", "")).toEqual(expect.arrayContaining(["378,10", "772,03"]));
+  });
+
   it("accepts the gross sum counted at 123% and a share counted from the daily rate and the days", () => {
     const facts = "Wynagrodzenie 148 000,00 zł netto powiększone o VAT 23%. Ostateczne 142 000,00 zł netto. Kara 2% za każdy dzień. Nota: 41 440,00 zł. Zapłacono 60 000,00 zł.";
     const figures = (body: string) => fieldUnsourcedFigures(`=== PISMO ===\nPOZEW O ZAPŁATĘ\n${body}\n=== KONIEC PISMA ===`, {

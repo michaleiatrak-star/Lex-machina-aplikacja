@@ -273,6 +273,10 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     if (defined) return { ...reference, claim: `${reference.claim} ${defined}`, span: reference.span ?? reference.claim };
     const shortened = found ? shortTitles.find(({ short }) => short.test(reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, ""))) : undefined;
     if (shortened) return { ...reference, claim: `${reference.claim} ${shortened.act}`, span: reference.span ?? reference.claim };
+    // "art. 7 ust. 1 ustawy z dnia 8 marca 2013 r. o przeciwdziałaniu … (Dz. U. …)": the act's full name, verified under the
+    // one without the date; a correct demand carried "NIE SKŁADAĆ … art. 7 ust. 1" for it (live letter 2026-12-27).
+    const dated = found ? DATED_TITLE.exec(reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, ""))?.[1] : undefined;
+    if (dated) return { ...reference, claim: `${reference.claim} ustawy ${dated.replace(/[*_]/gu, "").trim()}`, span: reference.span ?? reference.claim };
     const referred = found ? referredTo(reference.line, found.index, reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, "")) : null;
     if (referred) return { ...reference, claim: `${reference.claim} ${referred}`, span: reference.span ?? reference.claim };
     if (namesOtherAct(reference.lineText)) return reference;
@@ -354,6 +358,9 @@ function referredAct(text: string): (line: number, at: number, own: string) => s
     return actsIn(between).size > 0 || /(?<![\p{L}])(?:kodeks|konstytucj|rozporządzeni|ordynacj|dyrektyw)\p{L}*|(?<![\p{L}])praw[ao]\s+\p{Ll}+(?:ego|e)(?![\p{L}])/iu.test(between) ? null : `ustawy ${last.title}`;
   };
 }
+
+// The full name of a statute right after the article, up to the bracket with its journal address or short title.
+const DATED_TITLE = /^\s*ustawy\s+z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.?|roku)?\s+(o\s+[^().;:\n]{6,200}?)\s*\(\s*(?:tekst\s+jedn|t\.\s?j|Dz\.\s?U|dalej|zwan)/iu;
 
 // "(Dz. U. …; dalej: ustawa o opóźnieniach)": the act's own title cut short in the letter.
 const SHORT_TITLE_DEFINED =
@@ -1303,7 +1310,9 @@ export class FinalizationGate {
       ? [...monthsProductKeys(lineText, caseAmounts), ...interestKeysOnLine(lineText, caseAmounts), ...quarterFeeKeysOnLine(lineText, readWordings)] : []));
     const carried = new Set(lines.flatMap((lineText, index) => {
       const own = new Set(calculated[index]!);
-      return own.size === 0 ? [] : amountMatches(lineText).map((amount) => amount.key).filter((key) => key.endsWith("Z") && own.has(key));
+      // Also in a plain sentence ("bezzasadne co do 597,00 zł"), which amountMatches leaves out: the summary's
+      // "597,00 zł + 1 194,00 zł" was refused and the objection's file not saved (live run 2026-12-27).
+      return own.size === 0 ? [] : [...amountMatches(lineText), ...statedAmounts(lineText)].map((amount) => amount.key).filter((key) => key.endsWith("Z") && own.has(key));
     }));
     // "6 × 199,00 zł = 1 194,00 zł" in the letter's table: the same sum in its sentences and in the total.
     for (const key of writtenProductKeys(text, caseAmounts)) carried.add(key);

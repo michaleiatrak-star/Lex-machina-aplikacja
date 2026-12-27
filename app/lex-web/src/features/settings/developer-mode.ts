@@ -374,6 +374,9 @@ export function plainAnswerText(content: string): string {
 
 function cleanAnswerText(content: string): string {
   return withoutQualityGateLines(content)
+    // The hash ties a judgment to its evidence for the application; to the reader it is noise in a copied note.
+    .replace(/[ \t]*🔗\s*\[CASE-SUPPORT:[a-f0-9]{20}\]/giu, "")
+    .replace(/✅\s*\[CASE-QUOTE:[a-f0-9]{20}\]/giu, "✅ [cytat zgodny z orzeczeniem]")
     .replace("Weryfikacja źródeł lub śladu Gate I nie jest kompletna.", "Weryfikacja źródeł nie jest kompletna.")
     .replace(
       /^Etap nie został zamknięty: w tej turze odmówiono kroku \(.*?\)\. Odpowiedź poniżej jest robocza; powtórz etap, aby zamknąć go z pełnym śladem audytu\./mu,

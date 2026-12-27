@@ -22,4 +22,8 @@ describe("a statute's short title defined in the letter", () => {
   it("without a definition stays as written", () => {
     expect(claims("Zob. art. 5 ustawy o opóźnieniach.")).toEqual(["art. 5"]);
   });
+
+  it("names the act written in full with its date and journal address right after the article", () => {
+    expect(claims("Odsetki należą się na podstawie art. 7 ust. 1 ustawy z dnia 8 marca 2013 r. o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych (Dz. U. z 2023 r. poz. 1790). Zob. też art. 481 KC.")).toEqual([`art. 7 ust. 1 ${ACT}`, "art. 481 KC"]);
+  });
 });

@@ -161,6 +161,18 @@ describe("an objection to an order for payment", () => {
     expect(time(26)).toEqual(["26 miesięcy"]);
   });
 
+  it("takes into the summary a sum counted in a plain sentence, and not another one", () => {
+    const ledger = new VerificationLedger();
+    ledger.addFactAmount("199Z");
+    const summary = (paid: string, total: string) => new FinalizationGate().evaluate([
+      "Opłaty za lipiec, sierpień i wrzesień 2021 r. zapłaciłam po 199,00 zł każdą. Żądanie jest bezzasadne co do 597,00 zł.",
+      "Za okres od stycznia do czerwca 2022 r. opłaty się nie należą, co obejmuje sześć opłat po 199,00 zł, czyli 1 194,00 zł.",
+      `Zarzuty przedawnienia obejmują całe żądanie wraz z odsetkami. Niezależnie od nich żądanie jest bezzasadne co do ${total} zł (${paid} zł + 1 194,00 zł).`
+    ].join("\n"), ledger).findings.filter((item) => item.reference.kind === "amount" && item.status !== "VERIFIED").map((item) => item.reference.claim);
+    expect(summary("597,00", "1 791,00")).toEqual([]);
+    expect(summary("697,00", "1 891,00")).toEqual(["1 891,00 zł", "697,00 zł"]);
+  });
+
   const article = { claim: "art. 481 KC", kind: "statute", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf#page=50", fetchedAt: "2026-12-26T10:00:00.000Z", evidence: "Art. 481. § 1. Jeżeli dłużnik opóźnia się ze spełnieniem świadczenia pieniężnego, wierzyciel może żądać odsetek." };
   const { evidence: _text, ...dateOnly } = article;
 
