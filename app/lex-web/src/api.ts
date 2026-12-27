@@ -448,6 +448,8 @@ export type GeneratedDocumentResponse = {
   aliasesUsed: string[];
   deanonymizationKeyBound?: boolean;
   readyForDownload?: boolean;
+  /** A pleading of the case's pipeline: a DRAFT keeps its symbols until the pipeline is FINAL. */
+  processDocumentStatus?: "DRAFT" | "FINAL";
   // The document came back with the case's data at once (no password); the placeholder
   // version stays in the case files.
   deanonymized?: {

@@ -69,6 +69,17 @@ describe("health data (art. 9 RODO)", () => {
 
 const fullStack = Boolean(process.env.LEX_NER_PYTHON && process.env.STANZA_RESOURCES_DIR);
 describe.skipIf(!fullStack)("full local stack: one person, one token", () => {
+  it("a brand with the person's name at its end comes back word for word", async () => {
+    const text = "Najemca: Rafał Gutek, prowadzący działalność gospodarczą pod firmą „Kawiarnia Ziarnko Rafał Gutek”, ul. Szewska 11, 87-100 Toruń.";
+    const service = new LocalPolishPseudonymizer(
+      new PseudonymizationVault(),
+      new CompositeRecognizer([new LocalStanzaNamedEntityRecognizer(), new LocalGazetteerRecognizer()]),
+      new LocalPersonMorphology()
+    );
+    const out = await service.pseudonymize(text);
+    expect(out.text).not.toMatch(/Rafał|Gutek|Ziarnko/u);
+    expect(service.deanonymize(out.text)).toBe(text);
+  }, 240_000);
   it("joins the nominative, the genitive of a surname SGJP does not know and the sole trader's firm", async () => {
     const recognizer = new CompositeRecognizer([new LocalStanzaNamedEntityRecognizer(), new LocalGazetteerRecognizer()]);
     const vault = new PseudonymizationVault();

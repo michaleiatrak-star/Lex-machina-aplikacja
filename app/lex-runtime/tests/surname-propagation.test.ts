@@ -20,6 +20,14 @@ const KOWALSKI_2 = person(["Adam Kowalski", "Adama Kowalskiego", "Adamowi Kowals
 const free = () => false;
 
 describe("nazwisko znanej osoby w innych zapisach", () => {
+  it("imię przed nazwiskiem należy do wzmianki: przy przywracaniu nie powstaje „Jan Jan Wilk”", () => {
+    // Lease 2026-12-27: "Kawiarnia Ziarnko Rafał Gutek" came back as "Kawiarnia Ziarnko Rafał Rafał Gutek".
+    const text = "Najemca prowadzi działalność pod firmą „Kawiarnia Ziarnko Jan Wilk”, a umowę z Janem Wilkiem i JAN WILK oraz z Adamem Wilkiem zawarto.";
+    expect(surnameMentions(text, [WILK], free).map((item) => item.value)).toEqual(["Jan Wilk", "Janem Wilkiem", "JAN WILK", "Wilkiem"]);
+    // The given name inside another span stays there.
+    const at = text.indexOf("Jan Wilk");
+    expect(surnameMentions(text, [WILK], (start, end) => start < at + 3 && end > at)[0]!.value).toBe("Wilk");
+  });
   it("samo nazwisko w każdym przypadku i odwrócona kolejność: ta sama osoba", () => {
     const text = "Doręczono Nowakowi wezwanie, ale Nowaka nie było.\nNOWAK PIOTR – pozwany. Lista: Nowak Piotr.";
     expect(surnameMentions(text, [NOWAK], free).map((item) => [item.value, item.entity.canonical, item.ambiguous ?? false])).toEqual([

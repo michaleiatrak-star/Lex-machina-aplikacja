@@ -250,8 +250,26 @@ export function applySupplement(answer: string, reply: string): { text: string; 
   };
 }
 
-/** The answer with the model's point edits applied; edits whose fragment is not found once are skipped. */
+/** The answer is the document's JSON (a letter or pleading made for a file), not text for the chat. */
+function isDocumentJson(answer: string): boolean {
+  const first = answer.indexOf("{");
+  const last = answer.lastIndexOf("}");
+  if (first < 0 || last < first || !/"blocks"\s*:/u.test(answer)) return false;
+  try {
+    return Array.isArray((JSON.parse(answer.slice(first, last + 1)) as { blocks?: unknown }).blocks);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The answer with the model's point edits applied; edits whose fragment is not found once are skipped.
+ * In a document's JSON the edit goes in as a JSON string: a new paragraph put in with a bare line break made the
+ * whole file unreadable, so two complete pleadings were thrown away (DOCUMENT_AST_JSON_INVALID, live 2026-12-27).
+ */
 export function applyPointEdits(answer: string, reply: string): { text: string; applied: number; skipped: number } {
+  const documentJson = isDocumentJson(answer);
+  const inJson = (value: string) => JSON.stringify(value).slice(1, -1);
   let text = answer;
   let applied = 0;
   let skipped = 0;
@@ -265,15 +283,25 @@ export function applyPointEdits(answer: string, reply: string): { text: string; 
       skipped += 1;
       continue;
     }
-    const from = typeof edit.bylo === "string" ? edit.bylo : "";
-    const to = typeof edit.ma_byc === "string" ? edit.ma_byc : null;
-    const at = from.length >= 8 ? text.indexOf(from) : -1;
+    const asked = typeof edit.bylo === "string" ? edit.bylo : "";
+    const wanted = typeof edit.ma_byc === "string" ? edit.ma_byc : null;
+    const from = documentJson ? inJson(asked) : asked;
+    // A line the edit adds is a new paragraph of the document: the blank line is where the file splits it.
+    const to = documentJson && wanted !== null ? inJson(asked.includes("\n") ? wanted : wanted.replace(/\s*\n\s*/gu, "\n\n")) : wanted;
+    const at = asked.length >= 8 ? text.indexOf(from) : -1;
     if (at < 0 || to === null || text.indexOf(from, at + 1) >= 0) {
       skipped += 1;
       continue;
     }
-    text = text.slice(0, at) + to + text.slice(at + from.length);
+    const next = text.slice(0, at) + to + text.slice(at + from.length);
+    // An edit that would break the document (it took a piece of its structure) is left out; the document stays.
+    if (documentJson && !isDocumentJson(next)) {
+      skipped += 1;
+      continue;
+    }
+    text = next;
     applied += 1;
   }
+  if (documentJson) return { text, applied, skipped };
   return { text: text.replace(/[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n"), applied, skipped };
 }
