@@ -1310,7 +1310,9 @@ export class FinalizationGate {
       ? [...monthsProductKeys(lineText, caseAmounts), ...interestKeysOnLine(lineText, caseAmounts), ...quarterFeeKeysOnLine(lineText, readWordings)] : []));
     const carried = new Set(lines.flatMap((lineText, index) => {
       const own = new Set(calculated[index]!);
-      return own.size === 0 ? [] : amountMatches(lineText).map((amount) => amount.key).filter((key) => key.endsWith("Z") && own.has(key));
+      // Also in a plain sentence ("bezzasadne co do 597,00 zł"), which amountMatches leaves out: the summary's
+      // "597,00 zł + 1 194,00 zł" was refused and the objection's file not saved (live run 2026-12-27).
+      return own.size === 0 ? [] : [...amountMatches(lineText), ...statedAmounts(lineText)].map((amount) => amount.key).filter((key) => key.endsWith("Z") && own.has(key));
     }));
     // "6 × 199,00 zł = 1 194,00 zł" in the letter's table: the same sum in its sentences and in the total.
     for (const key of writtenProductKeys(text, caseAmounts)) carried.add(key);
