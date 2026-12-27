@@ -1229,14 +1229,33 @@ describe(
       expect(working.body.warnings[0]).toMatch(/^Plik roboczy \(NIEZWERYFIKOWANY\): pismo procesowe w tej sprawie jest na etapie /u);
       expect((current.generate.mock.calls[0]?.[0] as { sourceText?: { text: string } })?.sourceText?.text).toBe("Pismo przygotowawcze powoda.");
       current.generate.mockClear();
-      storedDraft.mockRestore();
+      current.generate.mockResolvedValueOnce({
+        ast: { schemaVersion: "1", documentType: "pleading", locale: "pl-PL", styleProfile: "lex-classic-clean-v1", blocks: [{ type: "paragraph", text: "Pismo przygotowawcze powoda." }] },
+        aliasesUsed: [],
+        sessionId: "session-generate",
+        validationContext: {}
+      });
 
       const rendered = await request(current.app)
         .post(`/api/cases/${caseId}/artifacts/generate`)
         .set("Authorization", authorization)
         .send(body);
       expect(rendered.status).toBe(201);
+      // The chat shows it as a draft: its data are restored only once the pipeline is FINAL.
+      expect(rendered.body.processDocumentStatus).toBe("DRAFT");
       expect(current.generate.mock.calls[0]?.[0]?.processRenderOnly).toEqual({ stage: expect.any(String) });
+      current.generate.mockClear();
+      storedDraft.mockRestore();
+
+      // The first step interrupted (the application closed, the model's limit) leaves a started
+      // pipeline without a draft. The same request sent again goes to the pipeline: before, the
+      // model wrote the whole pleading at once and every checkpoint stayed open (live, 2026-12-27).
+      await request(current.app)
+        .post(`/api/cases/${caseId}/artifacts/generate`)
+        .set("Authorization", authorization)
+        .send({ ...body, query: "Napisz pozew o zapłatę i przygotuj gotowy plik Word." })
+        .expect(409, { error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
+      expect(current.generate).not.toHaveBeenCalled();
       current.auth.close();
     });
     it("renders a stored pleading under the case key, also with no attachment (X P 19/26: Unknown pseudonymization token)", async () => {

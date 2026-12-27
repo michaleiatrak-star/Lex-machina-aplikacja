@@ -4978,6 +4978,8 @@ export default function MatterChatApp({
               .readyForDownload ===
               true && !generated.deanonymized;
 
+          // A pleading still in its pipeline: "ready, use Deanonimizuj" was refused by the server.
+          const pleadingDraft = generated.processDocumentStatus === "DRAFT";
           // The document is shown in the chat as a card (download, preview, open in
           // Word, machine deanonymization) instead of being saved without asking.
           const generatedDocument = generated.deanonymized
@@ -4991,7 +4993,8 @@ export default function MatterChatApp({
                 artifactId: generated.artifact.artifactId,
                 filename: generated.artifact.filename,
                 format: generated.format,
-                tokenized: !downloadedFinal
+                tokenized: !downloadedFinal,
+                ...(pleadingDraft ? { stage: "DRAFT" as const } : {})
               };
           const toCheck = (generated.deanonymized?.restorations ?? []).filter((item) => item.status !== "ok").length;
 
@@ -5023,6 +5026,8 @@ export default function MatterChatApp({
                         "." +
                         (toCheck ? t(" Formy do sprawdzenia: {toCheck} - użyj podglądu w karcie.", { toCheck: toCheck }) : "") +
                         t(" Karta poniżej: wersja z symbolami (podgląd, edycja, ponowne przywrócenie danych).")
+                      : pleadingDraft
+                      ? t("Szkic pisma jako plik .docx jest poniżej. Po zakończeniu kolejnych etapów powstanie wersja gotowa.")
                       : downloadedFinal
                       ? "Gotowy dokument " +
                         documentRequest.format.toUpperCase() +

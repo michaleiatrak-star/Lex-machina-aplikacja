@@ -9321,7 +9321,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
           // The file renders the stored pleading (newest version), not the chat.
           const latest = latestDraftVersion(stored?.draft);
-          if (pleadingBeforeFinal && !latest) {
+          // Also for a file asked for as a pleading: a pipeline started and interrupted before its
+          // first draft let the model write the whole pleading at once, past every checkpoint.
+          if (processState.stage !== "FINAL" && !latest) {
             res.status(409).json({ error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
             return;
           }
@@ -9564,6 +9566,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             aliasesUsed: [],
             readyForDownload:
               true,
+            ...(processDocumentStatus ? { processDocumentStatus } : {}),
             ...(templateProfile
               ? {
                   templateProfile
@@ -9695,6 +9698,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               .deanonymizationKeyBound,
           readyForDownload:
             false,
+          ...(processDocumentStatus ? { processDocumentStatus } : {}),
           warnings:
             [...fileNotices, ...(tokenized.warnings ?? [])],
           ...(templateProfile
