@@ -73,4 +73,11 @@ describe("series r8 (2026-11-27)", () => {
     const domains = rankDomains(router.registry, registryFlashRoutes(router.registry), "Przeanalizuj ten wyrok pod kątem apelacji powoda\nwyrok\nwyrok");
     expect(domains.some((domain) => domain.skill.startsWith("dr-03-"))).toBe(false);
   });
+
+  it("names no public procurement law for the parties of a private contract", () => {
+    const rank = (text: string) => rankDomains(router.registry, registryFlashRoutes(router.registry), text);
+    const heading = "UMOWA WDROŻENIOWA. Zamawiający: Piekarnie sp. z o.o. Wykonawca: Softman sp. z o.o. Przedmiotem jest system zamówień sklepów. Zamówienie składa Zamawiający.";
+    expect(rank(heading).filter((domain) => domain.strong).map((domain) => domain.skill.slice(0, 5))).not.toContain("dr-07");
+    expect(rank("Zamawiający odrzucił ofertę w przetargu na zamówienie publiczne, chcę odwołania do KIO.")[0]?.skill.slice(0, 5)).toBe("dr-07");
+  });
 });

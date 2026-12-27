@@ -295,7 +295,12 @@ const MATTER_OF: Array<[RegExp, RegExp]> = [
   [/MOD-DOBRO-DZIECKA/u, /(?<!\p{L})(?:dzieck|dzieci|małoletni|nieletni|alimen|rodzic|syn(?:a|em|owi)?(?!\p{L})|cór(?:k|c)|opiek\p{L}*\s+nad)/iu],
   [/engines\/(?:rebuttal-drafting|opponent-pleading-attack)-engine|MOD-OBAL\.md/u, REPLY],
   [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:rozpraw|posiedzeni|zezna|świad(?:ek|k)|przesłucha|w\s+toku|sygn)/iu],
-  [/pisma-pracodawca-rzeczywisty/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|umow\p{L}*\s+o\s+pracę|wynagrodzeni\p{L}*\s+za\s+pracę)/iu]
+  [/pisma-pracodawca-rzeczywisty/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|umow\p{L}*\s+o\s+pracę|wynagrodzeni\p{L}*\s+za\s+pracę)/iu],
+  // A contract for a shop system read the table of procedural time limits (85 000 characters), employment
+  // contracts and code written by AI: 200 000 characters it had no use for (measured 2026-12-26).
+  [/terminy-procesowe/u, /(?<!\p{L})(?:poz(?:ew|w)|apelacj|sprzeciw|zażaleni|odwoła|nakaz\p{L}*\s+zapłat|decyzj\p{L}*\s+administracyjn|termin\p{L}*\s+procesow|doręcz\p{L}*\s+(?:wyrok|postanowien|decyzj|nakaz)|wyrok|zaskarż)/iu],
+  [/umowy-umowy-o-prace/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|etat|stosun\p{L}*\s+pracy|umow\p{L}*\s+o\s+pracę|samozatrudni)/iu],
+  [/umowy-j9a-kod-ai|mod-shared-ai-act/u, /(?<!\p{L})(?:AI(?!\p{L})|SI(?!\p{L})|GenAI|LLM|chatbot|sztuczn\p{L}*\s+inteligencj|copilot|vibe\s?cod|algorytm|uczeni\p{L}*\s+maszynow|model\p{L}*\s+językow)/iu]
 ];
 
 /** False for a module of another kind of matter than the case's text speaks of. */

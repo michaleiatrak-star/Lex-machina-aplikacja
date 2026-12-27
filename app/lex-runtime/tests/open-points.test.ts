@@ -180,6 +180,14 @@ Od wezwania biegnie ustawowy termin 14 dni.`;
     expect(draftedAgreementSpans("Aneks nr 2 stanowi, że § 3 otrzymuje brzmienie: „Kara wynosi 14 dni.”\n")).toEqual([]);
     expect(draftedAgreementSpans("Umowa pożyczki jest ważna.\n\nUMOWA jest zawarta na piśmie i nie budzi wątpliwości.")).toEqual([]);
   });
+
+  it("kwota ustalona w umowie obok przepisu o samej czynności to warunek stron, także w notatce", () => {
+    const contract = "# UMOWA NAJMU LOKALU\n\nzawarta w Toruniu pomiędzy:\nA, zwanym dalej Wynajmującym, a B, zwanym dalej Najemcą.\n\n§ 1. Egzekucja\n1. Na podstawie art. 777 § 1 pkt 5 KPC Najemca poddaje się egzekucji do kwoty 110 000,00 zł, po bezskutecznym upływie 7 dni od wezwania.\n";
+    const amounts = (text: string) => new FinalizationGate().evaluate(text, new VerificationLedger()).findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.reference.claim);
+    expect(amounts(`${contract}\n## Założenia\nEgzekucja do 110 000,00 zł.`)).toEqual([]);
+    expect(amounts(`${contract}2. Zgodnie z art. 118 KC termin przedawnienia wynosi 30 dni.\n`)).toEqual(["30 dni"]);
+    expect(amounts("Zgodnie z art. 777 KPC egzekucja jest możliwa do kwoty 110 000,00 zł.")).toEqual(["110 000,00 zł"]);
+  });
 });
 
 it("dosłowny cytat zamknięty prostym cudzysłowem zgadza się z dokumentem, zmieniony nie", () => {

@@ -30,4 +30,13 @@ describe("modules of another kind of matter", () => {
     expect(witnessTestimonyCase(`${acceptance}\n\n---\n\n${acceptance}`, "Napisz pozew")).toBe(false);
     expect(witnessTestimonyCase("PROTOKÓŁ ROZPRAWY\nŚwiadek podał: byłem na miejscu.", "Świadkowie zeznali różnie")).toBe(true);
   });
+
+  it("a contract reads procedural time limits, employment and AI modules only when it is about them", () => {
+    const contract = (text: string) => skillModules(registry, "analizator-umow-v1", { text }).map((entry) => entry.resource).join("\n");
+    const shop = "Popraw umowę wdrożeniową systemu zamówień sklepów: terminy etapów, kary umowne, prawa autorskie do kodu, dane osobowe klientów, umowa podwykonawcza, spór rozstrzyga sąd.";
+    expect(contract(shop)).toContain("umowy-b2b-podwykonawcze");
+    expect(contract(shop)).not.toMatch(/terminy-procesowe|umowy-o-prace|kod-ai|shared-ai-act/u);
+    expect(contract("Oceń umowę o pracę: okres wypowiedzenia pracownika")).toMatch(/umowy-o-prace/u);
+    expect(contract("Umowa na system AI, kod tworzony z udziałem AI")).toMatch(/kod-ai/u);
+  });
 });

@@ -19,6 +19,9 @@ import {
 // tylko w findings bramki, nie w references (to nie jest osobne powołanie źródła).
 export type LegalReferenceKind = "statute" | "journal" | "case" | "interpretation" | "amount";
 
+// "zgodnie z art. 6 ustawy termin wynosi 30 dni", "ustawowy termin 30 dni": the contract says what the law sets.
+const STATED_BY_LAW = /(?:ustawow\p{L}*|(?:zgodnie\s+z|określon\p{L}*\s+w|wynikając\p{L}*\s+z)\s+(?:art|§)[^;:]{0,120})$|ustawow\p{L}*\s+(?:termin|stawk|kwot|okres|limit)[^;:.]{0,60}$/iu;
+
 export type DetectedLegalReference = {
   // A statute cited without its act ("Art. 233" under a heading about the
   // Criminal Code) carries the act resolved from the line or the answer.
@@ -1235,8 +1238,11 @@ export class FinalizationGate {
     }));
     // "6 × 199,00 zł = 1 194,00 zł" in the letter's table: the same sum in its sentences and in the total.
     for (const key of writtenProductKeys(text, caseAmounts)) carried.add(key);
-    const carriedTotals = new Set(totalsWithKeys(carried, caseAmounts));
     const drafted = draftedLines(lines);
+    // A sum the proposed contract fixes ("poddaje się egzekucji do kwoty 110 000,00 zł") is the parties' own, also
+    // where the notes on the contract name it (lease 2026-12-26: its saving was refused for that sum).
+    for (const index of drafted) for (const amount of statedAmounts(lines[index]!)) if (amount.key.endsWith("Z")) carried.add(amount.key);
+    const carriedTotals = new Set(totalsWithKeys(carried, caseAmounts));
     // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
     const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
     // A term confirmed by the provision cited next to it, repeated later without a provision
@@ -1285,6 +1291,9 @@ export class FinalizationGate {
         const record = [...columnRecords, ...lineRecords, ...(amount.key.endsWith("P") && /odset/iu.test(lineText) ? interestNotices : [])].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
         if (record) {
           findings.push({ reference, status: "VERIFIED", record });
+        } else if (drafted.has(index) && !STATED_BY_LAW.test(lineText.slice(0, amount.start))) {
+          // The contract cites a provision for the act itself (art. 777 KPC), not for the term the parties set.
+          continue;
         } else if (
           marked.some((span) => span.start >= amount.end && span.start <= amount.end + 3) ||
           (lineRecords.length === 0 && !VERIFIED_MARKER.test(lineText) && UNVERIFIED_MARKER.test(lineText))

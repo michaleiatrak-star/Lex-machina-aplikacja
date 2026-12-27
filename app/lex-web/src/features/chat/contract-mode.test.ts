@@ -13,6 +13,8 @@ describe("contract mode suggested from the request", () => {
     ["Wygeneruj profesjonale pismo dotyczące powierzenia pracy rekrutacji pracowników przez rekrutera na rzecz firmy Nescafe.", "DRAFT"],
     ["Przygotuj umowę kupna sprzedaży samochodu", "DRAFT"],
     ["Sporządź porozumienie o rozwiązaniu umowy o pracę", "DRAFT"],
+    ["Napisz umowę najmu lokalu według założeń. NIP, REGON i KRS uzupełnimy sami.", "DRAFT"],
+    ["Uzupełnij umowę o dane stron", "SUPPLEMENT"],
     ["Przygotuj aneks do umowy o pracę", "SUPPLEMENT"],
     ["Dodaj klauzulę poufności do umowy", "SUPPLEMENT"],
     // Correctness and lawfulness of an existing document: analysis (TRYB 1), not redaction.

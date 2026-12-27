@@ -27,7 +27,8 @@ export function suggestedContractMode(text: string): ContractAnalysisMode {
   // An annex or a clause to add: only when it is asked for, not when an existing annex is assessed.
   // "Dodaj do tej umowy karę umowną", "Potrzebuję aneksu", "porozumienie zmieniające" (2026-12-22: read as analysis).
   if (SUPPLEMENT_REQUEST.test(text)) return "SUPPLEMENT";
-  if (/(?<![\p{L}])(?:uzupełni\p{L}*|dopisz\p{L}*|dodaj\s+(?:\p{L}+\s+)?(?:klauzul|postanowie|zapis)\p{L}*)/iu.test(text) ||
+  // "NIP i KRS uzupełnimy sami" says who fills the fields of a new contract; it asks for no supplement.
+  if (/(?<![\p{L}])(?:uzupełni(?:j|ć|eni|on)\p{L}*|dopisz\p{L}*|dodaj\s+(?:\p{L}+\s+)?(?:klauzul|postanowie|zapis)\p{L}*)/iu.test(text) ||
       (/(?<![\p{L}])aneks\p{L}*/iu.test(text) && DRAFT_VERB.test(text))) return "SUPPLEMENT";
   if (/(?<![\p{L}])(?:zredaguj|przeredaguj|popraw(?!n)\p{L}*|redakcj\p{L}*|przeformułuj|skoryguj|korekt\p{L}*|napraw\p{L}*|dostosuj)/iu.test(text)) return "REDACTION";
   // "Zmień § 5", "Usuń karę umowną", "Zaproponuj zmiany do umowy", "Zaznacz zmiany w trybie śledzenia"; an assessment
