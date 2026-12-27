@@ -12,6 +12,7 @@ import type { GuideStep } from "./guide-session-state.js";
 import { lawSection } from "./law-sections.js";
 import { COURT_ANALYSIS_CHECKPOINTS, type CourtAnalysisCheckpoint } from "./court-analysis-state.js";
 import { ORDERED_CASE_WORKFLOW_SEQUENCES, type OrderedCaseWorkflowId } from "./ordered-case-workflow-state.js";
+import { PROCESS_PLEADING_CHECKPOINTS, type ProcessPleadingCheckpoint } from "./process-pleading-state.js";
 import { moduleMap, triggeredModules } from "./skill-module-map.js";
 import type { StepFindings } from "./workflow-findings.js";
 
@@ -152,11 +153,13 @@ export type SteppedWorkflow =
 export function laterWorkflowStep(context: {
   courtWorkflowContext?: { checkpoint: CourtAnalysisCheckpoint } | undefined;
   orderedCaseWorkflowContext?: { workflowId: OrderedCaseWorkflowId; checkpoint: string } | undefined;
+  processWorkflowContext?: { checkpoint: ProcessPleadingCheckpoint } | undefined;
 }): boolean {
   const court = context.courtWorkflowContext;
   const ordered = context.orderedCaseWorkflowContext;
   return (
     (court !== undefined && COURT_ANALYSIS_CHECKPOINTS.indexOf(court.checkpoint) > 0) ||
+    (context.processWorkflowContext !== undefined && PROCESS_PLEADING_CHECKPOINTS.indexOf(context.processWorkflowContext.checkpoint) > 0) ||
     (ordered !== undefined && ORDERED_CASE_WORKFLOW_SEQUENCES[ordered.workflowId].indexOf(ordered.checkpoint) > 0)
   );
 }

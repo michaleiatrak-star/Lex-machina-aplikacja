@@ -29,11 +29,12 @@ import { reductionOffer } from "./skill-switch.js";
 import { ANNOUNCED_ACTION_PROMPT, leavesLawUnchecked, onlyAnnouncesWork, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
 import { defenceCount, opponentPleadingTrigger } from "./task-routing.js";
 import { classifyDocument } from "./document-kind.js";
+import { contractAutomaticModules, extraFilesCeiling, pleadingStepResources, type PleadingFacts } from "./large-skill-resources.js";
 import { encodePromptBudget, promptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import fs from "node:fs";
 import { contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
-import { isRequiredModule, loadModules, modulesPrompt, requiredCeiling, skillModules, windowModuleBudget } from "./skill-module-map.js";
+import { isRequiredModule, loadModules, moduleChars, modulesPrompt, requiredCeiling, skillModules, windowModuleBudget } from "./skill-module-map.js";
 import { loadStepResources, pathModules, pathResources, readAtOwnStep, stepResources, stepResourcesPrompt, type SteppedWorkflow } from "./step-resources.js";
 import { domainHintPrompt, suggestDomainModules } from "./domain-module-map.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
@@ -1488,11 +1489,22 @@ export class LexExecutionEngine {
           // The evidence analysis: the router's modules wait for the router's answers (KROK 3, below).
           .filter((entry) => args.orderedCaseWorkflowContext?.workflowId !== "EVIDENCE_ANALYSIS_V1" || !readAtOwnStep(this.registry, entry.resource));
         triggered.push(...pathModules(contract.skill, moduleTriggerText).filter((entry) => !triggered.some((other) => other.resource === entry.resource)));
+        let automaticChars = 0;
+        if (contract.skill === "analizator-umow-v1") {
+          // "wczytuj AUTOMATYCZNIE gdy …" is mandatory: beside the budget of the conditional ones, not out of it (the
+          // module on copyright fell out of a software contract, the one on competition out of an employment contract).
+          for (const entry of contractAutomaticModules([moduleTriggerText, args.documentContext ?? ""].join("\n"))) {
+            const at = triggered.findIndex((other) => other.resource === entry.resource);
+            if (at >= 0) triggered[at] = entry;
+            else triggered.push(entry);
+            automaticChars += moduleChars(this.registry, contract.skill, entry.resource);
+          }
+        }
         const already = new Set([...inContext, ...loaded.loaded.map((item) => item.resource)]);
         // The conditional modules' share of the model's window (20%; a local model keeps the fixed
         // budget): Claude's 200k tokens take ~140k characters instead of 40k (real7: INTAKE-GAP and
         // WERYFIKACJA-SLAD left to the model, unread).
-        const moduleBudget = windowModuleBudget(args.model, args.modelContextTokens, args.tokenCharsPerToken);
+        const moduleBudget = windowModuleBudget(args.model, args.modelContextTokens, args.tokenCharsPerToken) + automaticChars;
         // The mandatory ones whatever that budget (requiredCeiling).
         const moduleCeiling = requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken);
         const stageEntries = args.processWorkflowContext ? triggered.filter((entry) => entry.stage) : [];
@@ -1565,8 +1577,8 @@ export class LexExecutionEngine {
         emit("resource_read", resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}`);
         contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${resource}\n\n${content}`;
       }
-      for (const excerpt of contractCheckpointExcerpts(mode, checkpoint, moduleTriggerText)) {
-        if (already.has(excerpt.resource)) continue;
+      for (const excerpt of contractCheckpointExcerpts(mode, checkpoint, moduleTriggerText, args.documentContext ?? "")) {
+        if (already.has(excerpt.resource) || (!excerpt.heading && sentResources.has(excerpt.resource))) continue;
         const file = this.registry.resolveResource(workflowPlan.executionSkill, excerpt.resource);
         let body = "";
         try {
@@ -1583,6 +1595,8 @@ export class LexExecutionEngine {
         }
         emit("resource_read", excerpt.resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}${excerpt.heading ? `;${excerpt.heading.replace(/^#+ /u, "")}` : ""}`);
         contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${excerpt.resource}${excerpt.heading ? ` (${excerpt.heading.replace(/^#+ /u, "")})` : ""}\n\n${content}`;
+        // Steps done in one answer share it.
+        if (!excerpt.heading) already.add(excerpt.resource);
       }
       for (const resource of contractCheckpointResources(mode, checkpoint)) already.add(resource);
       }
@@ -1605,13 +1619,24 @@ export class LexExecutionEngine {
       const checkpointBudget = args.model.startsWith("local/")
         ? CHECKPOINT_BUDGET_CHARS
         : Math.max(CHECKPOINT_BUDGET_CHARS, Math.floor((args.modelContextTokens ?? 200_000) * (args.tokenCharsPerToken ?? 3.5) * 0.15));
+      const caseDocuments = (args.documentContext ?? "").split(/\n\n---\n\n/u).filter((block) => block.trim());
+      const pleadingFacts: PleadingFacts = {
+        request: moduleTriggerText,
+        text: [moduleTriggerText, documentTriggerText(args.documentContext, 20_000)].join("\n"),
+        documents: caseDocuments.length,
+        opponentPleading: Boolean(opponentPleadingTrigger(moduleTriggerText, caseDocuments.map((block) => classifyDocument({ text: documentTriggerText(block, 6_000) }))))
+      };
+      // A local model keeps its short steps.
+      const skillFiles = (step: ProcessPleadingCheckpoint) => (args.model.startsWith("local/") ? [] : pleadingStepResources(step, pleadingFacts));
       const checkpointFiles = loadCheckpointResources(
         this.registry,
         args.processWorkflowContext.checkpoint,
-        new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? [])]),
+        new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...sentResources]),
         checkpointBudget,
         { witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText), documents: Boolean(args.documentContext?.trim()) },
-        requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken)
+        requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken),
+        skillFiles(args.processWorkflowContext.checkpoint),
+        extraFilesCeiling(args.modelContextTokens)
       );
       for (const item of checkpointFiles.loaded) {
         emit("resource_read", item.resource, "OK", item.carriedFrom ? `runtime-preload;carried-from:${item.carriedFrom}` : "runtime-preload;process-checkpoint");
@@ -1626,7 +1651,7 @@ export class LexExecutionEngine {
       // The next W1 checkpoints of an AUTO turn (2026-11-21: each was a whole model call of 4-5 minutes):
       // their files and contracts too; the application closes each from its own report.
       for (const next of args.processWorkflowContext.ahead ?? []) {
-        const nextFiles = loadCheckpointResources(this.registry, next, new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...checkpointFiles.loaded.map((item) => item.resource)]), checkpointBudget);
+        const nextFiles = loadCheckpointResources(this.registry, next, new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...sentResources, ...checkpointFiles.loaded.map((item) => item.resource)]), checkpointBudget, undefined, checkpointBudget, skillFiles(next));
         if (nextFiles.toRead.length) break;
         aheadIncluded.push(next);
         for (const item of nextFiles.loaded) emit("resource_read", item.resource, "OK", "runtime-preload;process-checkpoint-ahead");

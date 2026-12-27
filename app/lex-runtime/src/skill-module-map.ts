@@ -310,6 +310,8 @@ const MATTER_OF: Array<[RegExp, RegExp]> = [
   // Modules of the contract skill, met by any contract's "umowa", "system", "klauzule", "terminy": a corrected software
   // contract was read with the employment, AI-code, AI Act and court-deadline modules (180 000 characters, 2026-12-27).
   [/umowy-umowy-o-prace/u, /(?<!\p{L})(?:umow\p{L}*\s+o\s+prac|umow\p{L}*\s+pracownicz|pracodawc|zatrudni|samozatrudni|etat(?!\p{L}*zow)|stosun\p{L}*\s+prac|kodeks\p{L}*\s+pracy)/iu],
+  // 42 000 characters for any contract with a clause on personal data, before the module on that clause (2026-12-27).
+  [/umowy-j21-rodo-archiwizacja/u, /(?<!\p{L})(?:polityk\p{L}*\s+(?:prywatno|ochrony\s+danych)|klauzul\p{L}*\s+informacyjn|regulamin\p{L}*\s+(?:\p{L}+\s+)?(?:pracy|wynagradz|premi|monitoring)|ZFŚS|rejestr\p{L}*\s+czynności|RCP(?!\p{L})|RCO(?!\p{L})|IOD(?!\p{L})|inspektor\p{L}*\s+ochrony|naruszeni\p{L}*\s+(?:ochrony\s+)?danych|retencj|archiwiz|upoważnieni\p{L}*\s+do\s+przetwarzani|monitoring)/iu],
   [/umowy-zakaz-konkurencji/u, /(?<!\p{L})(?:niekonkur|konkuren[ct])/iu],
   [/umowy-fa-founders/u, /(?<!\p{L})(?:founder|założyciel|wspólni[kc]|statut|udziałow|akcjonari|umow\p{L}*\s+spółki|startup)/iu],
   [/umowy-j9a-kod-ai|mod-shared-ai-act/u, /(?<!\p{L})(?:AI|SI|GenAI|LLM)(?!\p{L})|(?<!\p{L})(?:sztuczn\p{L}*\s+inteligencj|uczeni\p{L}*\s+maszynow|chatbot|algorytm|model\p{L}*\s+językow|copilot|vibe\s?cod|asystent\p{L}*\s+kodu)/iu],
@@ -445,6 +447,16 @@ export function requiredCeiling(model: string, contextTokens?: number, charsPerT
 
 /** "zawsze", or "OBOWIĄZKOWE gdy …" whose condition the case meets. */
 export const isRequiredModule = (module: { always: boolean; condition: string }): boolean => module.always || /OBOWIĄZKOW/iu.test(module.condition);
+
+/** The length of a module's file, 0 when the skill has none. */
+export function moduleChars(registry: LexSkillRegistry, skill: string, resource: string): number {
+  const file = registry.resolveResource(skill, resource);
+  try {
+    return file ? fs.readFileSync(file, "utf8").length : 0;
+  } catch {
+    return 0;
+  }
+}
 
 /**
  * Loads the triggered modules: the mandatory ones first and up to `ceiling`, the conditional ones in what the

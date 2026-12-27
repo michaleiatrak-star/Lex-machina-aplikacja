@@ -165,7 +165,10 @@ export function loadCheckpointResources(
   budget = CHECKPOINT_BUDGET_CHARS,
   facts?: CheckpointCaseFacts & { documents?: boolean },
   // The checkpoint's own files are mandatory: bounded by the model's window, not by the budget (requiredCeiling).
-  ceiling = budget
+  ceiling = budget,
+  // What the skill's text reads at this step beside them (large-skill-resources.ts).
+  extra: readonly string[] = [],
+  extraCeiling = Number.POSITIVE_INFINITY
 ): { loaded: Array<{ resource: string; content: string; carriedFrom?: string }>; toRead: string[] } {
   const loaded: Array<{ resource: string; content: string; carriedFrom?: string }> = [];
   const toRead: string[] = [];
@@ -180,7 +183,8 @@ export function loadCheckpointResources(
   // The checkpoint's own files, then the skill's modules run at this step (LATER_STEP_RESOURCES): all
   // of them in the checkpoint's part, after the cached prefix every step shares; then the modules an
   // earlier step read that this one applies (carried).
-  for (const resource of [...CHECKPOINT_RESOURCES[checkpoint], ...(LATER_STEP_RESOURCES[checkpoint] ?? []), ...carried.map((item) => item.resource)]) {
+  const mandatory = new Set([...CHECKPOINT_RESOURCES[checkpoint], ...(LATER_STEP_RESOURCES[checkpoint] ?? []), ...extra]);
+  for (const resource of new Set([...mandatory, ...carried.map((item) => item.resource)])) {
     if (inContext.has(resource)) continue;
     const file = registry.resolveResource("pisma-procesowe-v3", resource);
     let content = "";
@@ -190,7 +194,7 @@ export function loadCheckpointResources(
       content = "";
     }
     if (!content.trim()) continue;
-    if (used + content.length > (carried.some((item) => item.resource === resource) ? budget : Math.max(budget, ceiling))) {
+    if (used + content.length > (!mandatory.has(resource) ? budget : extra.includes(resource) ? Math.min(extraCeiling, Math.max(budget, ceiling)) : Math.max(budget, ceiling))) {
       toRead.push(resource);
       continue;
     }
