@@ -70,7 +70,8 @@ describe("disciplinary case law and ethics codes", () => {
       { type: "paragraph", content: [{ type: "text", text: "Zob. art. 190a § 1 KK ⚠️ [NIEWERYFIKOWANE]." }] },
       { type: "list", items: [[{ type: "text", text: "art. 245 KK" }]] }
     ] });
-    expect(planAutomaticLegalVerification(ast, new VerificationLedger()).calls).toHaveLength(0);
+    // One marked provision no longer leaves the others unchecked, even in one line (2026-12-27).
+    expect(planAutomaticLegalVerification(ast, new VerificationLedger()).calls.map((call) => call.input.claim)).not.toContain("art. 190a § 1 KK");
     const calls = planAutomaticLegalVerification(astBlockLines(ast), new VerificationLedger()).calls.map((call) => call.input.claim);
     expect(calls).toEqual(expect.arrayContaining(["art. 7 KPK", "art. 24 § 1 KC", "art. 245 KK"]));
     expect(calls).not.toContain("art. 190a § 1 KK");
