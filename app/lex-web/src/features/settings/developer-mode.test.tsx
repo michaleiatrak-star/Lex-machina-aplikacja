@@ -217,4 +217,10 @@ describe("step codes of the working path (claim of 2026-12-24)", () => {
     expect(shown).toContain("CP-X9.");
     expect(visibleContent({ role: "assistant", content }, true)).toBe(content);
   });
+
+  it("kody dowodów orzeczeń nie są widoczne dla prawnika", () => {
+    const content = "Teza wyroku 🔗 [CASE-SUPPORT:49f8f4d5a7b1616fa5b3]. „Cytat” ✅ [CASE-QUOTE:49f8f4d5a7b1616fa5b3].";
+    expect(plainAnswerText(content)).toBe("Teza wyroku. „Cytat” ✅ [cytat zgodny z orzeczeniem].");
+    expect(visibleContent({ role: "assistant", content }, true)).toBe(content);
+  });
 });

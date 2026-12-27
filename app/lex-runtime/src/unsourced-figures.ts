@@ -264,9 +264,10 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   // "Ich stopa … wynosi 13,75%", then a table whose rows name the sum and the days only, and "10,63 zł za każdy dzień":
   // interest at a rate the letter itself states and a source gives (demand of 2026-12-26: every correct sum of a
   // 29 898,27 zł demand became a field, the words beside it left). The sum it runs on may be a sourced difference.
-  const statedRates = [...new Set(clean.split("\n").flatMap(sentencesOf).filter((item) => /odset|stop[aąęy](?![\p{L}])/iu.test(item))
+  // Both may stand in the report only: "Stopa 13,75% rocznie", then "9 840,00 zł | 18.09–28.12.2026 | 102 | 378,10 zł" (2026-12-27).
+  const statedRates = [...new Set(calculations.split("\n").flatMap(sentencesOf).filter((item) => /odset|stop[aąęy](?![\p{L}])/iu.test(item))
     .flatMap((item) => statedAmounts(item)).filter((item) => item.key.endsWith("P")).map((item) => keyValue(item.key)))].filter((rate) => known.rates.has(String(rate)));
-  const interestRows = !statedRates.length ? [] : clean.split("\n").flatMap((line) => {
+  const interestRows = !statedRates.length ? [] : [...new Set(calculations.split("\n"))].flatMap((line) => {
     // A line with its own rate is counted above by its days; the sum for one day often ends the paragraph that states the rate.
     const ownRate = statedAmounts(line).some((item) => item.key.endsWith("P") && known.rates.has(String(keyValue(item.key))));
     const days = [...(ownRate ? [] : daysOf(line)), ...(/(?:za\s+(?:każdy|jeden)\s+(?:kolejny\s+|dalszy\s+)?dzień|dziennie)(?![\p{L}])/iu.test(line) ? [1] : [])];
@@ -307,7 +308,8 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
       }
     }
     // A total of the letter's own sourced items, and a sum rounded up to full złote (the value in dispute).
-    const items = stated.filter((value) => known.money.has(value)).slice(0, 16);
+    // With the interest of single periods the report counts: "227,12 zł" of an invoice is 64,87 zł and 162,25 zł.
+    const items = [...new Set([...stated.filter((value) => known.money.has(value)).slice(0, 16), ...[...counted].slice(0, 8)])];
     let totals = new Set<number>(items);
     for (let depth = 0; depth < 2; depth += 1) totals = new Set([...totals, ...[...totals].flatMap((total) => items.map((item) => total + item))]);
     for (const total of listTotals(clean, (line) => moneyIn(line).map((item) => cents(keyValue(item.key))).filter((value) => known.money.has(value)))) totals.add(total);

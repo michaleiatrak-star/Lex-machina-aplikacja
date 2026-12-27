@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directImageType, pendingFileMessage, undecidedFilesMessage, directDocumentRequest, letterDocumentPlan, pleadingPipelineNeeded, refersToLastAnswer } from "./MatterChatApp.js";
+import { directImageType, pendingFileMessage, undecidedFilesMessage, directDocumentRequest, letterDocumentPlan, offersAnswerFile, pleadingPipelineNeeded, refersToLastAnswer } from "./MatterChatApp.js";
 
 describe("rozpoznanie prośby o plik pisma", () => {
   it("doc, docx, Word i „plik” z czasownikiem to generowanie .docx", () => {
@@ -254,5 +254,16 @@ describe("obrazy przy wiadomości odrzuconej najpierw (live C02-004)", () => {
     const later = { id: "zdjecie.jpg-2-2" };
     expect(withoutSentImages([scan, later], [scan])).toEqual([later]);
     expect(withoutSentImages([scan], [])).toEqual([scan]);
+  });
+});
+
+describe("przycisk „Pobierz .docx” przy odpowiedzi", () => {
+  const kept = (id: string) => ({ id, answerDocument: { sessionId: id } });
+  it("stoi tylko przy ostatnim piśmie, a nie obok gotowego pliku ani przy starszej wersji", () => {
+    expect(offersAnswerFile([kept("a"), { id: "b" }], "a")).toBe(true);
+    expect(offersAnswerFile([kept("a"), kept("b")], "a")).toBe(false);
+    expect(offersAnswerFile([kept("a"), kept("b")], "b")).toBe(true);
+    expect(offersAnswerFile([kept("a"), { id: "b", generatedDocument: { artifactId: "x" } as never }], "a")).toBe(false);
+    expect(offersAnswerFile([{ id: "a" }], "a")).toBe(false);
   });
 });
