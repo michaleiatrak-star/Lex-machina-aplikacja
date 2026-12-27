@@ -75,7 +75,14 @@ function wordPattern(word: string): RegExp {
 }
 
 /** The single schema the text names (most words of one alternative), or null. */
+/** "Wniosek o przywrócenie terminu do złożenia sprzeciwu": the letter is the request, not the objection it names. */
+export const RESTORED_LIMIT = /(?<![\p{L}])(?:wnios\p{L}*\s+o\s+)?przywróceni\p{L}*\s+terminu(?:\s+(?:do|na))?/iu;
+
 export function matchSchema(entries: SchemaEntry[], text: string): (SchemaEntry & { why: string }) | null {
+  if (RESTORED_LIMIT.test(text)) {
+    const own = entries.find((entry) => RESTORED_LIMIT.test(entry.label));
+    if (own) return { ...own, why: `schemat ${own.code}: ${own.label} (przywrócenie terminu)` };
+  }
   let best: { entry: SchemaEntry; hits: number; ratio: number; words: string[] } | null = null;
   for (const entry of entries) {
     for (const words of entry.alternatives) {

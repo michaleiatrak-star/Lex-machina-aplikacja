@@ -32,6 +32,11 @@ function sentences(text: string): string[] {
   const parts: string[] = [];
   let current = "";
   for (const piece of text.split(/(?<=[.!?…])\s+|\n+/u)) {
+    // "… ogłoszonego 21 grudnia 2026 r. Do kiedy trzeba go złożyć?": the year ends the sentence here.
+    if (current && /\d{4}\s+r\.$/u.test(current) && /^\p{Lu}/u.test(piece) && BESIDES_THE_LETTER.test(fold(piece))) {
+      parts.push(current.trim());
+      current = "";
+    }
     current = current ? `${current} ${piece}` : piece;
     if (!ABBREVIATION.test(current)) {
       parts.push(current.trim());
@@ -61,8 +66,27 @@ export function beforePastedDocument(text: string): string {
   return REQUEST_CUE.test(fold(head)) ? head : text;
 }
 
+// What a request for a letter asks for besides the letter: "Podaj też, do kiedy trzeba je wnieść.",
+// "Ile to kosztuje?", and how to work ("Nie zadawaj pytań, przyjmij założenia i zaznacz je.", "Dziś
+// jest …"). As the closing request these hid the letter: an objection went to the evidence skill, a
+// notice of termination and a complaint about a bailiff got no skill (live run 2026-12-27).
+const LETTER_ASKED =
+  /(?<![a-z])(?:napisz|przygotuj|sporzadz|zredaguj|opracuj)\w*(?![a-z])/u;
+const BESIDES_THE_LETTER =
+  /^(?:(?:i|oraz|a|przy okazji|dodatkowo|na koniec|na koncu|prosze(?: tez| takze)?|osobno|poza tym)\s*,?\s*)*(?:(?:podaj|wskaz|okresl|powiedz|wyjasnij|dopisz|zaznacz|napisz|policz|oblicz)(?:cie)?\s+(?:mi\s+|nam\s+)?(?:tez|takze|rowniez|jeszcze|dodatkowo|osobno|prosze)(?![a-z])|(?:podaj|wskaz|okresl|powiedz|wyjasnij|napisz|policz|oblicz)\s*,?\s+(?:mi\s*,?\s+|nam\s*,?\s+)?(?:do kiedy|od kiedy|kiedy|gdzie|ile|jak|komu|jaki|jaka|jakie|termin|oplat|koszt|co)|nie (?:zadawaj|pytaj)|przyjmij|zaloz|dzis(?:iaj)? jest|dzisiejsza data|(?:do|od) kiedy|kiedy|gdzie|ile|jaki jest (?:termin|koszt)|jaka jest oplata)/u;
+
+/** The request without what it asks for besides the letter; the text itself when it asks for no letter. */
+function letterRequest(all: string[]): string | null {
+  const letter = all.findIndex((sentence) => LETTER_ASKED.test(fold(sentence)) && !BESIDES_THE_LETTER.test(fold(sentence)));
+  if (letter < 0) return null;
+  const rest = all.slice(letter + 1);
+  if (!rest.some((sentence) => BESIDES_THE_LETTER.test(fold(sentence)))) return null;
+  return [...all.slice(0, letter + 1), ...rest.filter((sentence) => !BESIDES_THE_LETTER.test(fold(sentence)))].join(" ");
+}
+
 export function requestOf(text: string): string {
   text = beforePastedDocument(text);
+  text = letterRequest(sentences(text)) ?? text;
   const all = sentences(text);
   if (all.length <= 2) return text;
   let last = -1;

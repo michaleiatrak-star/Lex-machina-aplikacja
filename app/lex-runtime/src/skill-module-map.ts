@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { LexSkillRegistry } from "./registry.js";
-import { draftingSchema, parseSchemaCatalog, type SchemaEntry } from "./skill-schema-catalog.js";
+import { RESTORED_LIMIT, draftingSchema, matchSchema, parseSchemaCatalog, type SchemaEntry } from "./skill-schema-catalog.js";
 
 /**
  * Module maps of a skill read from its SKILL.md (sections such as "Moduły PRIMARY —
@@ -301,6 +301,10 @@ const MATTER_OF: Array<[RegExp, RegExp]> = [
   [/umowy-zakaz-konkurencji/u, /(?<!\p{L})(?:niekonkur|konkuren[ct])/iu],
   [/umowy-fa-founders/u, /(?<!\p{L})(?:founder|założyciel|wspólni[kc]|statut|udziałow|akcjonari|umow\p{L}*\s+spółki|startup)/iu],
   [/umowy-j9a-kod-ai|mod-shared-ai-act/u, /(?<!\p{L})(?:AI|SI|GenAI|LLM)(?!\p{L})|(?<!\p{L})(?:sztuczn\p{L}*\s+inteligencj|uczeni\p{L}*\s+maszynow|chatbot|algorytm|model\p{L}*\s+językow|copilot|vibe\s?cod|asystent\p{L}*\s+kodu)/iu],
+  // The step "read the schema from the table" names two resources for two letters only: a request to the tax office and a
+  // demand for payment were read with the module of consumer credit (2026-12-27).
+  [/mod-ustawa-kredyt-konsumencki-SKD|SPM-skd-oswiadczenie/u, /(?<!\p{L})(?:SKD(?!\p{L})|sankcj\p{L}*\s+kredyt|kredyt\p{L}*\s+(?:darmow|konsumen)|pożyczk\p{L}*\s+konsumen)/iu],
+  [/SPE-ostateczne/u, /(?<!\p{L})(?:ostateczn\p{L}*\s+(?:\p{L}+\s+)?wezwani|wezwani\p{L}*\s+ostateczn)/iu],
   [/pisma-pracodawca-rzeczywisty/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|umow\p{L}*\s+o\s+pracę|wynagrodzeni\p{L}*\s+za\s+pracę)/iu]
 ];
 
@@ -313,7 +317,9 @@ function matterFits(resource: string, text: string): boolean {
 // (a claim for a child's maintenance, a letter after a hearing with testimony).
 const MATTER_CALLS: Array<[RegExp, RegExp]> = [
   [/MOD-DOBRO-DZIECKA/u, /(?<!\p{L})(?:małoletni|alimen|władz\p{L}*\s+rodziciel|kontakt\p{L}*\s+z\s+(?:dzie|syn|cór))/iu],
-  [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:po\s+(?:\p{L}+\s+)?rozpraw|zezna)/iu]
+  [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:po\s+(?:\p{L}+\s+)?rozpraw|zezna)/iu],
+  // A letter to a court that costs a fee: its row says "gdy pismo wymaga opłaty", which no request does (2026-12-27).
+  [/pisma-proste-m6-oplaty/u, /(?<!\p{L})(?:zarzut\p{L}*\s+od\s+nakazu|klauzul\p{L}*\s+wykonalno|(?:wnios\p{L}*\s+o|udziel\p{L}*)\s+(?:udzieleni\p{L}*\s+)?(?:zabezpieczeni|uzasadnieni)|zwolnieni\p{L}*\s+od\s+(?:opłat|koszt)|skarg\p{L}*\s+na\s+(?:\p{L}+\s+)?(?:czynnoś|zaniechani|komornik|bezczynno)|sprzeciw\p{L}*\s+od\s+wyroku\s+zaoczn)/iu]
 ];
 
 /** Entries that apply: the stage (if any) and "always", or a condition the case text meets. */
@@ -388,15 +394,19 @@ export function skillModules(
   args: { text: string; stage?: string | null }
 ): Array<ModuleEntry & { why: string }> {
   const schema = draftingSchema(schemaCatalog(registry, skill), args.text);
-  const fromSchema = (schema?.resources ?? []).map((resource) => ({
+  // A request to restore a time limit goes with the act that was late (art. 169 § 3 KPC): both schemas are read.
+  const late = schema && RESTORED_LIMIT.test(args.text) ? matchSchema(schemaCatalog(registry, skill), args.text.replace(RESTORED_LIMIT, " ")) : null;
+  const fromSchema = [schema, late].flatMap((entry) => (entry?.resources ?? []).map((resource) => ({
     resource,
-    condition: schema!.label,
+    condition: entry!.label,
     heading: "SCHEMATY",
     stage: null,
     always: false,
-    why: schema!.why
-  }));
-  const rest = triggeredModules(moduleMap(registry, skill), args).filter((entry) => (skill !== "analizator-umow-v1" || !/terminy-procesowe/u.test(entry.resource) || COURT_MATTER.test(args.text)) && !fromSchema.some((item) => item.resource === entry.resource));
+    why: entry!.why
+  }))).filter((entry, position, all) => all.findIndex((other) => other.resource === entry.resource) === position);
+  // A letter to the other party costs no court fee and has no procedural limit; its documents name both ("spór rozstrzyga sąd").
+  const toOtherParty = skill === "pisma-proste-v2" && /^(?:SPE|SPE-O|SPN|SPO|SPO-R|SPO-N|SPR|SPM)$/u.test(schema?.code ?? "");
+  const rest = triggeredModules(moduleMap(registry, skill), args).filter((entry) => !(toOtherParty && /pisma-proste-m6-oplaty|JUR:(?:oplaty-sadowe|terminy-procesowe|wzory-urzedowe)/u.test(entry.resource)) && (skill !== "analizator-umow-v1" || !/terminy-procesowe/u.test(entry.resource) || COURT_MATTER.test(args.text)) && !fromSchema.some((item) => item.resource === entry.resource));
   return [...fromSchema, ...rest];
 }
 
