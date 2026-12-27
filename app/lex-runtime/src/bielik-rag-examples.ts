@@ -212,7 +212,7 @@ function rulingPassages(dir: string, perKind: number, canon: ReadonlySet<string>
           state?.stale ? `jej status w EUREKA wskazuje, że nie jest aktualna (${state.note}): nie powołuj jej jako obowiązującego stanowiska` : "przed powołaniem sprawdź jej aktualny status w EUREKA"
         ].join("; ")
       : administrative
-        ? "karta z kopii CBOSA, sygnatura niezweryfikowana"
+        ? "karta z kopii bazy orzeczeń sądów administracyjnych, sygnatura niezweryfikowana"
         : null;
     out.push({
       key,

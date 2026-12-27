@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { auditKeepsAnswer } from "../src/document-generation-validation.js";
 import { answerDocumentMarkup, letterText } from "../src/answer-document.js";
+import { documentCompletenessWarnings } from "../src/document-completeness.js";
+import { letterMarkupAst } from "../src/letter-markup.js";
 import { amountKeysIn } from "../src/amount-references.js";
 import { statedAmounts } from "../src/amount-references.js";
 import { processDocumentCitationMarkers } from "../src/document-citations.js";
@@ -252,5 +254,32 @@ describe("the file of a letter with a reference left marked", () => {
     expect(auditKeepsAnswer({ ...audit, missing: ["provider_end"] }, "DEGRADED", events)).toBe(false);
     expect(auditKeepsAnswer({ ...audit, violations: ["router_not_first_skill"] }, "DEGRADED", events)).toBe(false);
     expect(auditKeepsAnswer(audit, "DEGRADED", [...events, { type: "gate", target: "G16_PRIVACY", status: "BLOCKED" }] as typeof events)).toBe(false);
+  });
+});
+
+describe("a letter two people sign for a company (demand for payment, 2026-12-27)", () => {
+  const letter = [
+    "Leszno, dnia 28 grudnia 2026 r.", "", "Wierzyciel:", "Trakt sp. z o.o.", "ul. Spedycyjna 8, 64-100 Leszno", "", "# WEZWANIE DO ZAPŁATY", "",
+    "Wzywamy do zapłaty 100 zł w terminie 7 dni od dnia doręczenia wezwania.", "", "Za Trakt sp. z o.o.:", "",
+    "___________________________", "Jan Nowak", "Prezes Zarządu", "", "___________________________", "Anna Kot", "Członek Zarządu", "",
+    "Załączniki (kopie):", "1. Umowa.", "2. Faktura."
+  ].join("\n");
+
+  it("both signatures, each on a line of its own, and the list of attachments are recognised", () => {
+    const markup = answerDocumentMarkup(letter)!.markup;
+    expect(markup.slice(markup.indexOf("@PODPIS:")).split("\n")).toEqual([
+      "@PODPIS:", "Za Trakt sp. z o.o.:", "___________________________", "Jan Nowak", "Prezes Zarządu", "___________________________", "Anna Kot", "Członek Zarządu",
+      "@ZALACZNIKI: (kopie)", "1. Umowa.", "2. Faktura."
+    ]);
+    const ast = letterMarkupAst(markup, { documentType: "letter", styleProfile: "OFFICE" } as never);
+    expect(documentCompletenessWarnings(ast as never, letter).join(" ")).not.toContain("podpisu");
+    expect(JSON.stringify(ast.blocks)).toContain("Załączniki (kopie):");
+    const signature = JSON.stringify(ast.blocks.filter((block) => block.type === "signature"));
+    expect(signature.match(/…{10,}/gu)).toHaveLength(2);
+  });
+
+  it("one signer stays as before", () => {
+    const one = letter.replace(/___________________________\nAnna Kot\nCzłonek Zarządu\n\n/u, "").replace("Za Trakt sp. z o.o.:\n\n", "");
+    expect(answerDocumentMarkup(one)!.markup).toContain("@PODPIS:\nJan Nowak\nPrezes Zarządu\n@ZALACZNIKI: (kopie)");
   });
 });

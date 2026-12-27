@@ -152,7 +152,9 @@ function headingLike(line: string): boolean {
   );
 }
 
-const ATTACHMENTS = /^Załączniki\s*:?$/iu;
+// "Załączniki (kopie):" too: not known, the list stayed the last block and the file was said to have no signature
+// (demand for payment, 2026-12-27).
+const ATTACHMENTS = /^Załączniki\s*(?:\([^()]{1,40}\))?\s*:?$/iu;
 
 // The line to sign on ("........", "______"): the renderer draws its own, so it is not the signer.
 const SIGN_LINE = /^[.\u2026_\s]{5,}$/u;
@@ -281,6 +283,7 @@ export function answerLetterMarkup(answer: string): string | null {
   // The attachments close a pleading, below its signature ("(podpis)", the name, "Załączniki:"): with
   // them in the last block the signature was left as body text (live replica 2026-12-22).
   let attachments: string[] = [];
+  let attachmentsNote = "";
   const listAt = after.findIndex((block, index) => index > 0 && block.lines.some((line) => ATTACHMENTS.test(line)));
   if (listAt > 0) {
     const block = after[listAt]!;
@@ -289,6 +292,7 @@ export function answerLetterMarkup(answer: string): string | null {
     // Only a list: a section or a sentence after the heading stays where it is.
     if (listed.length && listed.every((line) => LIST_ITEM.test(line)) && !after.slice(listAt + 1).some((next) => next.heading)) {
       attachments = listed;
+      attachmentsNote = /\([^()]+\)/u.exec(block.lines[at]!)?.[0] ?? "";
       after.splice(listAt, after.length - listAt, ...(at > 0 ? [{ lines: block.lines.slice(0, at), heading: block.heading }] : []));
     }
   }
@@ -303,6 +307,15 @@ export function answerLetterMarkup(answer: string): string | null {
   if (closing && atTop && (PLACE_DATE.test(closing) || /,\s*dnia\s[^.]{3,30}(?:r\.)?$/u.test(closing))) after.pop();
   if (signer && signer.length > 1 && SIGNATURE_PLACE.test(signer[0]!)) signer.shift();
   if (signer && signer.length > 1) signer.splice(0, signer.length, ...signer.filter((line, _index, all) => !SIGNATURE_WORD.test(line) || all.every((other) => SIGNATURE_WORD.test(other))));
+  // Joint representation: a second person signs above, on a line of their own ("______", the name, the role), under
+  // "Za … sp. z o.o.:". Each keeps their line; without this the first of them stood in the body of the letter.
+  if (signer && SIGN_LINE.test(last.lines[0]!)) {
+    const others: string[] = [];
+    while (after.length > 1 && !after.at(-1)!.heading && SIGN_LINE.test(after.at(-1)!.lines[0]!) && signatureLike(after.at(-1)!.lines)) others.unshift(...after.pop()!.lines);
+    const above = after.length > 1 && !after.at(-1)!.heading && after.at(-1)!.lines.length === 1 ? after.at(-1)!.lines[0]! : "";
+    const onBehalf = /^(?:za|w\s+imieniu)\s+\S.{2,110}$/iu.test(above) && !PETITUM.test(above) ? [after.pop()!.lines[0]!] : [];
+    if (others.length || onBehalf.length) signer.unshift(...onBehalf, ...others, last.lines[0]!);
+  }
   let opening = true;
   for (const block of after) {
     const [first] = block.lines;
@@ -323,7 +336,7 @@ export function answerLetterMarkup(answer: string): string | null {
     out.push(...block.lines, "");
   }
   if (signer) out.push("@PODPIS:", ...signer);
-  if (attachments.length) out.push("@ZALACZNIKI:", ...attachments);
+  if (attachments.length) out.push(`@ZALACZNIKI:${attachmentsNote ? ` ${attachmentsNote}` : ""}`, ...attachments);
   return out.join("\n").trimEnd();
 }
 

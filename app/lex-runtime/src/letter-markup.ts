@@ -353,7 +353,9 @@ export function letterMarkupAst(
         case "PODPIS": {
           const rows = blockLines(index + 1);
           const signer = [...(rest ? [rest] : []), ...rows.lines];
-          blocks.push({ type: "signature", content: inl([SIGNATURE_LINE, ...(signer.length ? signer : ["[imię i nazwisko]"])].join("\n")) });
+          // Lines to sign on written among the names (two people sign for a company): each where it stands.
+          const drawn = signer.map((line) => (SIGNATURE_DOTS.test(line) ? SIGNATURE_LINE : line));
+          blocks.push({ type: "signature", content: inl([...(drawn.includes(SIGNATURE_LINE) ? [] : [SIGNATURE_LINE]), ...(drawn.length ? drawn : ["[imię i nazwisko]"])].join("\n")) });
           index = rows.next - 1;
           break;
         }
@@ -361,7 +363,7 @@ export function letterMarkupAst(
           blocks.push({ type: "toc" });
           break;
         case "ZALACZNIKI":
-          blocks.push({ type: "heading", level: 2, content: [{ type: "text", text: "Załączniki:" }] });
+          blocks.push({ type: "heading", level: 2, content: [{ type: "text", text: /^\([^()]{1,40}\)$/u.test(rest) ? `Załączniki ${rest}:` : "Załączniki:" }] });
           break;
         default:
           throw new LetterMarkupError(`LETTER_MARKUP_UNKNOWN_MARKER:${name}`);
