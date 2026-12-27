@@ -118,10 +118,17 @@ describe("mechanical mode: analizator-umow-v1 per AU checkpoint", () => {
 
   it("the step that writes the document reads the skill's workflow of its mode", () => {
     const read = (mode: "REDACTION" | "DRAFT" | "SUPPLEMENT", request: string) => contractCheckpointExcerpts(mode, "AU-GENBUILD", request).map((item) => item.resource.split("/").pop());
-    expect(read("REDACTION", "Popraw tę umowę w interesie zamawiającego")).toEqual(["korekta-umowy.md", "style-format-generowania.md"]);
-    expect(read("DRAFT", "Napisz umowę najmu lokalu użytkowego")).toEqual(["generator-umowy.md", "style-format-generowania.md"]);
-    expect(read("DRAFT", "Napisz regulamin sklepu internetowego")).toEqual([]);
-    expect(read("SUPPLEMENT", "Dodaj do umowy karę")).toEqual([]);
+    expect(read("REDACTION", "Popraw tę umowę w interesie zamawiającego")).toEqual(["korekta-umowy.md", "style-format-generowania.md", "mod-shared-zlote-reguly.md", "mod-shared-fallback-library.md"]);
+    expect(read("DRAFT", "Napisz umowę najmu lokalu użytkowego")).toEqual([
+      "generator-umowy.md",
+      "style-format-generowania.md",
+      "mod-shared-zlote-reguly.md",
+      "boilerplate-strukturalne.md",
+      "mod-shared-fallback-library.md",
+      "MOD-DLUGIE-PISMO.md"
+    ]);
+    expect(read("DRAFT", "Napisz regulamin sklepu internetowego")[0]).toBe("generator-regulaminu.md");
+    expect(read("SUPPLEMENT", "Dodaj do umowy karę")[0]).toBe("popraw-fragment.md");
   });
 
   it("criminal thread in a contract matter (domain dr-02) still gets the criminal qualifier", async () => {

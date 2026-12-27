@@ -2,6 +2,7 @@ import type { ChronologyCheckpoint } from "./chronology-state.js";
 import type { ContractCheckpoint, ContractWorkflowMode } from "./contract-analysis-state.js";
 import type { CourtAnalysisCheckpoint } from "./court-analysis-state.js";
 import { CONTRACT_EDITS_FORM } from "./contract-final-edits.js";
+import { contractWorkflowResources } from "./large-skill-resources.js";
 
 // The runtime's checkpoint names are its own (PASS_II_SOURCES_VERIFIED); the skill names
 // the same step in its text („PRZEJŚCIE II — KWALIFIKACJA PRAWNA”). Without this the model
@@ -62,27 +63,12 @@ export const CONTRACT_CHECKPOINT_EXCERPTS: Partial<Record<ContractCheckpoint, Ar
   ]
 };
 
-const ONE_PASSAGE = /(?<!\p{L})(?:§\s*\d|paragraf|ust(?:ęp\p{L}*|\.)\s*\d|punkt\p{L}*|pkt|klauzul|zapis(?!\p{L}*\s+umow)|fragment|postanowieni)/iu;
-const WHOLE_CONTRACT = /(?<!\p{L})(?:(?:cał|pełn)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:umow|umów|tekst|kontrakt|porozumieni|dokument)|(?:popraw|skoryguj|korekt|zredaguj|przeredaguj)\p{L}*\s+(?:(?!fragment|klauzul|zapis|punkt|paragraf|postanowieni)\p{L}+\s+){0,2}(?:umow|umów|kontrakt|porozumieni))/iu;
-
-const CONTRACT_WORDS = /(?<![\p{L}])(?:umow|umów|kontrakt|porozumieni|ugod|NDA)\p{L}*/iu;
-const OTHER_DOCUMENT = /(?<![\p{L}])(?:regulamin|polityk|uchwał|statut|klauzul\p{L}*\s+informacyjn|wypowiedzeni|pełnomocnictw)\p{L}*/iu;
-
 /**
- * What the step reads: its excerpts, and for the step that writes the document the skill's own workflow of the mode
- * (a correction of a whole contract or of one passage, a new contract) with the rules of style. A regulation, a resolution or a policy
- * has its own generator, named in SKILL.md: none is chosen here.
+ * What the step reads: its excerpts, and the skill's own workflow for the document of the request (a contract, a
+ * regulation, a resolution, a proxy, a policy) with the rules of drafting and the law its generator starts from.
  */
-export function contractCheckpointExcerpts(mode: ContractWorkflowMode, checkpoint: ContractCheckpoint, request: string): Array<{ resource: string; heading?: string }> {
-  const own = CONTRACT_CHECKPOINT_EXCERPTS[checkpoint] ?? [];
-  const writes = checkpoint === "AU-GENBUILD" && (mode === "REDACTION" || mode === "DRAFT") && CONTRACT_WORDS.test(request) && !OTHER_DOCUMENT.test(request);
-  return writes
-    ? [
-        ...own,
-        { resource: `analizator-umow-v1/workflows/${mode === "DRAFT" ? "generator-umowy" : ONE_PASSAGE.test(request) && !WHOLE_CONTRACT.test(request) ? "popraw-fragment" : "korekta-umowy"}.md` },
-        { resource: "analizator-umow-v1/references/generator/style-format-generowania.md" }
-      ]
-    : own;
+export function contractCheckpointExcerpts(mode: ContractWorkflowMode, checkpoint: ContractCheckpoint, request: string, document = ""): Array<{ resource: string; heading?: string }> {
+  return [...(CONTRACT_CHECKPOINT_EXCERPTS[checkpoint] ?? []), ...contractWorkflowResources(mode, checkpoint, request, document)];
 }
 
 /** The "## heading" section of a markdown file up to the next "## " heading outside a code block. */

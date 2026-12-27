@@ -20,6 +20,9 @@ export type ModuleEntry = {
   // A schema table row names the letter in several words („sankcji kredytu darmowego”):
   // two of them must be in the case, one common word („kredytu”) is not that letter.
   minHits?: number;
+  // An entry of a diagnostic tree: its question ("B3") and the module's code there ("MD3b").
+  question?: string;
+  code?: string;
 };
 
 const MAP_HEADING = /MODUŁ|MODUL|WCZYT|REFERENCES|LAZY|MAPA/iu;
@@ -104,7 +107,9 @@ export function moduleMap(registry: LexSkillRegistry, skill: string): ModuleEntr
 }
 
 // Module codes of the skill's files ("MD1-klasyfikacja.md" -> MD1, "MX-dziedziny.md" -> MX).
-function moduleCodes(directory: string, skill: string): Map<string, string> {
+// A module whose text is national law sits in the jurisdiction's package under a key (MD3b, MX, MP10-MP12 of the
+// evidence analysis: its router named them and none was ever mapped, 2026-12-27).
+function moduleCodes(registry: LexSkillRegistry, directory: string, skill: string): Map<string, string> {
   const codes = new Map<string, string>();
   for (const folder of ["modules", "references"]) {
     let files: string[] = [];
@@ -118,6 +123,10 @@ function moduleCodes(directory: string, skill: string): Map<string, string> {
       if (code && file.endsWith(".md") && !codes.has(code)) codes.set(code, `${skill}/${folder}/${file}`);
     }
   }
+  for (const [key, target] of registry.jurisdictionModules()) {
+    const code = target.includes(`/${skill}/modules/`) ? /\/(M[A-Z]{0,2}\d{0,2}[a-z]?)-[^/]*\.md$/u.exec(target)?.[1] : undefined;
+    if (code && !codes.has(code)) codes.set(code, key);
+  }
   return codes;
 }
 
@@ -126,11 +135,12 @@ function moduleCodes(directory: string, skill: string): Map<string, string> {
  * answer adds is a module whose condition is the question.
  */
 function decisionTreeEntries(registry: LexSkillRegistry, skill: string, directory: string, lines: string[]): ModuleEntry[] {
-  const codes = moduleCodes(directory, skill);
+  const codes = moduleCodes(registry, directory, skill);
   if (!codes.size) return [];
   const entries: ModuleEntry[] = [];
   let heading = "";
   let question: string[] = [];
+  let id = "";
   for (const line of lines) {
     const title = /^#{1,5}\s+(.*)$/.exec(line);
     if (title) {
@@ -138,15 +148,17 @@ function decisionTreeEntries(registry: LexSkillRegistry, skill: string, director
       question = [];
       continue;
     }
-    const item = /^\s*[A-Z]\d+[a-z]?\.\s+(.*)$/u.exec(line);
-    if (item) question = [item[1]!];
-    else if (question.length && !/TAK\s*→/u.test(line) && line.trim()) question.push(line.trim());
+    const item = /^\s*([A-Z]\d+[a-z]?)\.\s+(.*)$/u.exec(line);
+    if (item) {
+      id = item[1]!;
+      question = [item[2]!];
+    } else if (question.length && !/TAK\s*→/u.test(line) && line.trim()) question.push(line.trim());
     const adds = /TAK\s*→\s*(?:dodaj|wczytaj)\s*:?\s*([^·(\n]*)/u.exec(line);
     if (!adds || !question.length) continue;
     for (const code of adds[1]!.match(/\bM[A-Z]{0,2}\d{0,2}[a-z]?\b/gu) ?? []) {
       const resource = codes.get(code);
       if (!resource || !registry.resolveResource(skill, resource)) continue;
-      entries.push({ resource, condition: question.join(" ").replace(/\s+/g, " ").trim(), heading, stage: null, always: false });
+      entries.push({ resource, condition: question.join(" ").replace(/\s+/g, " ").trim(), heading, stage: null, always: false, question: id, code });
     }
   }
   return entries;
@@ -298,6 +310,8 @@ const MATTER_OF: Array<[RegExp, RegExp]> = [
   // Modules of the contract skill, met by any contract's "umowa", "system", "klauzule", "terminy": a corrected software
   // contract was read with the employment, AI-code, AI Act and court-deadline modules (180 000 characters, 2026-12-27).
   [/umowy-umowy-o-prace/u, /(?<!\p{L})(?:umow\p{L}*\s+o\s+prac|umow\p{L}*\s+pracownicz|pracodawc|zatrudni|samozatrudni|etat(?!\p{L}*zow)|stosun\p{L}*\s+prac|kodeks\p{L}*\s+pracy)/iu],
+  // 42 000 characters for any contract with a clause on personal data, before the module on that clause (2026-12-27).
+  [/umowy-j21-rodo-archiwizacja/u, /(?<!\p{L})(?:polityk\p{L}*\s+(?:prywatno|ochrony\s+danych)|klauzul\p{L}*\s+informacyjn|regulamin\p{L}*\s+(?:\p{L}+\s+)?(?:pracy|wynagradz|premi|monitoring)|ZFŚS|rejestr\p{L}*\s+czynności|RCP(?!\p{L})|RCO(?!\p{L})|IOD(?!\p{L})|inspektor\p{L}*\s+ochrony|naruszeni\p{L}*\s+(?:ochrony\s+)?danych|retencj|archiwiz|upoważnieni\p{L}*\s+do\s+przetwarzani|monitoring)/iu],
   [/umowy-zakaz-konkurencji/u, /(?<!\p{L})(?:niekonkur|konkuren[ct])/iu],
   [/umowy-fa-founders/u, /(?<!\p{L})(?:founder|założyciel|wspólni[kc]|statut|udziałow|akcjonari|umow\p{L}*\s+spółki|startup)/iu],
   [/umowy-j9a-kod-ai|mod-shared-ai-act/u, /(?<!\p{L})(?:AI|SI|GenAI|LLM)(?!\p{L})|(?<!\p{L})(?:sztuczn\p{L}*\s+inteligencj|uczeni\p{L}*\s+maszynow|chatbot|algorytm|model\p{L}*\s+językow|copilot|vibe\s?cod|asystent\p{L}*\s+kodu)/iu],
@@ -433,6 +447,16 @@ export function requiredCeiling(model: string, contextTokens?: number, charsPerT
 
 /** "zawsze", or "OBOWIĄZKOWE gdy …" whose condition the case meets. */
 export const isRequiredModule = (module: { always: boolean; condition: string }): boolean => module.always || /OBOWIĄZKOW/iu.test(module.condition);
+
+/** The length of a module's file, 0 when the skill has none. */
+export function moduleChars(registry: LexSkillRegistry, skill: string, resource: string): number {
+  const file = registry.resolveResource(skill, resource);
+  try {
+    return file ? fs.readFileSync(file, "utf8").length : 0;
+  } catch {
+    return 0;
+  }
+}
 
 /**
  * Loads the triggered modules: the mandatory ones first and up to `ceiling`, the conditional ones in what the

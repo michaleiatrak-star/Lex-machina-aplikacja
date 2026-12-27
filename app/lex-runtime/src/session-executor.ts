@@ -20,6 +20,7 @@ import { detectHealthData } from "./privacy/health-data.js";
 import { NON_BLOCKING_QUESTION, WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
 import { escalationOffer, reductionOffer, type SkillSwitchOffer } from "./skill-switch.js";
 import { compactForModel, laterTurn, reachedStages, stageTailPrompt } from "./skill-sections.js";
+import { laterWorkflowStep } from "./step-resources.js";
 import { resolveTurnActModules } from "./turn-act-modules.js";
 import { partFor, withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
@@ -4750,6 +4751,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     ]);
     // Stages of the skill reached in this thread (sections marked lex:wczytaj-gdy).
     const stages = reachedStages(request.query);
+    if (laterWorkflowStep(request)) stages.add("KOLEJNA-TURA");
     // Mechanical mode: the user chose the executive skill and the application the domain,
     // so the router's routing sections (lex:wykonuje-aplikacja: ROUTING) go as a reference;
     // its mandatory core, gates and self-check stay whole.
