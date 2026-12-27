@@ -304,3 +304,17 @@ describe("a contract laid out by the application (2026-12-27)", () => {
     expect(documentCompletenessWarnings(ast as never, contract).join(" ")).not.toContain("podpisu");
   });
 });
+
+describe("facts that need their own proof (2026-12-27)", () => {
+  const letter = (blocks: string) => `# SPRZECIW\n\nWnoszę o oddalenie powództwa.\n\n## UZASADNIENIE\n\n${blocks}\n`;
+  const unproven = (blocks: string) => argumentSchemaGaps(letter(blocks)).some((gap) => gap.element === "DOWÓD");
+
+  it("not the position on the claim nor a short closing block on the other side's burden", () => {
+    expect(unproven(`### I. Stanowisko co do twierdzeń pozwu\n\nPrzyznaję, że zawarłam umowę. Zaprzeczam, że powód nabył wierzytelność. ${"Zaprzeczam także pozostałym twierdzeniom pozwu. ".repeat(8)}`)).toBe(false);
+    expect(unproven(`### VI. Pozostałe opłaty\n\nOpłaty za październik są przedawnione, a powód nie wykazał, że nabył wierzytelność z tego tytułu. ${"Powództwo podlega oddaleniu także w tej części. ".repeat(4)}`)).toBe(false);
+  });
+
+  it("still a block that states facts without evidence", () => {
+    expect(unproven(`### II. Zapłata\n\nOpłaty zapłaciłam przelewami w lipcu, sierpniu i wrześniu. ${"Klub przyjął wpłaty bez zastrzeżeń i nie żądał dalszych kwot. ".repeat(6)}`)).toBe(true);
+  });
+});

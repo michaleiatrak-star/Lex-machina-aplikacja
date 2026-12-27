@@ -68,7 +68,11 @@ export function argumentSchemaGaps(answer: string, options: { refusalOnExplanati
   }
   // Facts without their proof: blocks of the justification with no quote, document marker or "Dowód".
   const blocks = body.split(/\n(?=\*\*[IVX]+\.|#{2,4}\s|\*\*\d+\.)/u).slice(1);
-  const unproven = blocks.filter((block) => block.length > 300 && !/\[\[LEXDOC|„[^”]{15,}”|\(?Dowód|dowodem|protok[oó]ł|załącznik/iu.test(block));
+  // The party's position on the statement of claim (what it admits, what it denies) and a short closing block that rests
+  // on the other side's burden bring no fact of their own (objection 2026-12-27: a draft for its "Stanowisko" section).
+  const position = (block: string) => /(?:Przyznaj|Zaprzecz|Kwestionuj)\p{L}*/iu.test(block) && /^[^\n]*(?:stanowisk|twierdze)/iu.test(block);
+  const onBurden = (block: string) => block.length < 500 && /nie\s+(?:wykaza|udowodni)\p{L}*/iu.test(block);
+  const unproven = blocks.filter((block) => block.length > 300 && !position(block) && !onBurden(block) && !/\[\[LEXDOC|„[^”]{15,}”|\(?Dowód|dowodem|protok[oó]ł|załącznik/iu.test(block));
   if (unproven.length) gaps.push({ element: "DOWÓD", detail: `${unproven.length} bloków uzasadnienia bez dowodu przy fakcie` });
   if (!/(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą)(?![\p{L}])/iu.test(answer)) gaps.push({ element: "WNIOSEK", detail: "brak wniosków (petitum)" });
   // A fact outside the material needs its evidence motion (point 7).

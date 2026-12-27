@@ -43,9 +43,9 @@ export const CONTRACT_CHECKPOINT_SECTIONS: Readonly<Record<ContractCheckpoint, s
   "AU-GENBUILD": "GENEROWANIE DOKUMENTÓW: treść dokumentu według workflow generatora i stylu.",
   "AU-GENSHARED": "Moduły shared dokumentu (DPA, siła wyższa, waloryzacja, zakaz konkurencji, NDA, IP); N/A dla nietriggerowanych.",
   "AU-HYBRID": "HYBRID-VALIDATION (shared/HYBRID-VALIDATION.md) gotowego dokumentu.",
-  "AU-STRIP": "STRIP-VER-GATE: usunięcie znaczników weryfikacji (shared/WERYFIKACJA-SLAD.md).",
-  "AU-POST": "POST-VALIDATION (shared/POST-VALIDATION.md).",
-  "AU-DISC": "DISCLAIMER i REJESTR KROKÓW końcowy."
+  "AU-POST": "POST-VALIDATION (shared/POST-VALIDATION.md) całego dokumentu, zanim powstanie jego czysty tekst: do każdej wady podaj gotowe nowe brzmienie, nie przepisuj całego dokumentu.",
+  "AU-STRIP": "STRIP-VER-GATE (shared/WERYFIKACJA-SLAD.md): pełny jednolity tekst z naniesionymi wszystkimi poprawkami z poprzednich kroków, także z AU-POST, bez znaczników weryfikacji. Z tego tekstu powstaje plik.",
+  "AU-DISC": "DISCLAIMER i REJESTR KROKÓW końcowy; przedtem sprawdź, czy tekst z AU-STRIP zawiera każdą poprawkę z wcześniejszych kroków i czy odesłania się zgadzają, a błąd przepisania podaj z miejscem i właściwym brzmieniem."
 };
 
 // The part of a reference file the checkpoint needs, not the whole file.

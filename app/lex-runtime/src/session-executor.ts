@@ -8185,7 +8185,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // request came back to the chat and the same button followed every answer (a loop); the
     // chat offers the pipeline start instead (pleadingPipelineNeeded).
     // A pleading: once its pipeline keeps a draft (the file renders that draft). A contract:
-    // once its text is complete (AU-GENSHARED, then AU-HYBRID); each checkpoint is one turn,
+    // once its text is complete (AU-GENSHARED, then AU-HYBRID and AU-POST); each checkpoint is one turn,
     // so an earlier button would only move one step and come back with every answer. After
     // AU-STRIP the file is made on its own.
     const ownDocumentSkill = (skill: string | null | undefined) =>
@@ -8193,7 +8193,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       (skill === "analizator-umow-v1" &&
         request.contractWorkflowContext !== undefined &&
         request.contractWorkflowContext.mode !== "ANALYSIS" &&
-        (request.contractWorkflowContext.checkpoint === "AU-GENSHARED" || request.contractWorkflowContext.checkpoint === "AU-HYBRID"));
+        (request.contractWorkflowContext.checkpoint === "AU-GENSHARED" || request.contractWorkflowContext.checkpoint === "AU-HYBRID" ||
+          request.contractWorkflowContext.checkpoint === "AU-POST"));
     const nextFrom =
       taskRoute
         ? { skill: taskRoute.primary, then: taskRoute.then }

@@ -69,9 +69,12 @@ describe("contract file from the analizator-umow-v1 pipeline", async () => {
     contractWorkflow: { mode, closedCheckpoints: closed, nextCheckpoint: next }
   });
   it("the turn that closed AU-STRIP after AU-HYBRID makes the contract file; analysis and earlier turns do not", () => {
+    expect(letterDocumentPlan(turn(["AU-HYBRID", "AU-POST", "AU-STRIP"], "AU-DISC") as never)).toEqual({ documentType: "contract", stage: "FINAL" });
+    // A contract begun before the final control was put ahead of the clean text.
     expect(letterDocumentPlan(turn(["AU-HYBRID", "AU-STRIP"], "AU-POST") as never)).toEqual({ documentType: "contract", stage: "FINAL" });
+    expect(letterDocumentPlan(turn(["AU-HYBRID", "AU-POST"], "AU-STRIP") as never)).toBeNull();
     // The text the server kept as a document is laid out by the application, without the model.
-    const kept = (letter: boolean) => ({ ...turn(["AU-HYBRID", "AU-STRIP"], "AU-POST"), answerDocument: { sessionId: "s1", letter } });
+    const kept = (letter: boolean) => ({ ...turn(["AU-HYBRID", "AU-POST", "AU-STRIP"], "AU-DISC"), answerDocument: { sessionId: "s1", letter } });
     expect(letterDocumentPlan(kept(true) as never)).toEqual({ documentType: "contract", stage: "FINAL", source: "ANSWER", answerSessionId: "s1" });
     expect(letterDocumentPlan(kept(false) as never)).toEqual({ documentType: "contract", stage: "FINAL" });
     expect(letterDocumentPlan(turn(["AU-HYBRID"], "AU-STRIP") as never)).toBeNull();

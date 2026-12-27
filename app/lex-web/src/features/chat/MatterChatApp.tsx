@@ -704,7 +704,7 @@ export function letterDocumentPlan(
   // analizator-umow-v1: the contract drafted or corrected in its pipeline becomes a file in the
   // turn that closed AU-STRIP (after AU-HYBRID); the server checks the same state.
   const contract = result.contractWorkflow;
-  if (contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") && contract.closedCheckpoints.includes("AU-STRIP") && contract.nextCheckpoint === "AU-POST") {
+  if (contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") && contract.closedCheckpoints.at(-1) === "AU-STRIP") {
     // The contract's own text is kept with its answer: the file is made from it, with no model turn that writes the
     // whole contract once more (live 2026-12-27: 0.45 USD for the routing alone, then the text again).
     return result.answerDocument?.letter
