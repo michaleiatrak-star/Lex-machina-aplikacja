@@ -545,12 +545,14 @@ export function loadActModules(
   registry: LexSkillRegistry,
   modules: ResolvedActModule[],
   inContext: ReadonlySet<string>,
-  budget = ACT_MODULES_BUDGET_CHARS
+  budget = ACT_MODULES_BUDGET_CHARS,
+  // The modules the question itself names are mandatory: bounded by the model's window (requiredCeiling).
+  required: { ceiling?: number | undefined; is: (module: ResolvedActModule) => boolean } = { is: () => false }
 ): { loaded: Array<ResolvedActModule & { content: string }>; toRead: ResolvedActModule[] } {
   const loaded: Array<ResolvedActModule & { content: string }> = [];
   const toRead: ResolvedActModule[] = [];
-  let left = budget;
-  for (const module of modules) {
+  let used = 0;
+  for (const module of [...modules.filter(required.is), ...modules.filter((item) => !required.is(item))]) {
     if (inContext.has(module.resource)) continue;
     let content = "";
     try {
@@ -561,11 +563,11 @@ export function loadActModules(
     }
     if (!content.trim()) continue;
     content = compactForModel(content).text;
-    if (content.length > left) {
+    if (used + content.length > (required.is(module) ? Math.max(budget, required.ceiling ?? 0) : budget)) {
       toRead.push(module);
       continue;
     }
-    left -= content.length;
+    used += content.length;
     loaded.push({ ...module, content });
   }
   return { loaded, toRead };

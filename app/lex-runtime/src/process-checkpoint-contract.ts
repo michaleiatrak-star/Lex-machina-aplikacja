@@ -163,11 +163,13 @@ export function loadCheckpointResources(
   checkpoint: ProcessPleadingCheckpoint,
   inContext: ReadonlySet<string>,
   budget = CHECKPOINT_BUDGET_CHARS,
-  facts?: CheckpointCaseFacts & { documents?: boolean }
+  facts?: CheckpointCaseFacts & { documents?: boolean },
+  // The checkpoint's own files are mandatory: bounded by the model's window, not by the budget (requiredCeiling).
+  ceiling = budget
 ): { loaded: Array<{ resource: string; content: string; carriedFrom?: string }>; toRead: string[] } {
   const loaded: Array<{ resource: string; content: string; carriedFrom?: string }> = [];
   const toRead: string[] = [];
-  let left = budget;
+  let used = 0;
   // The narrowest condition first (testimony in the files: the module the skill makes a critical
   // gap of, ZAKAZ-13), then the rest while the budget lasts.
   const carried = facts
@@ -188,11 +190,11 @@ export function loadCheckpointResources(
       content = "";
     }
     if (!content.trim()) continue;
-    if (content.length > left) {
+    if (used + content.length > (carried.some((item) => item.resource === resource) ? budget : Math.max(budget, ceiling))) {
       toRead.push(resource);
       continue;
     }
-    left -= content.length;
+    used += content.length;
     const from = carried.find((item) => item.resource === resource);
     loaded.push({ resource, content, ...(from ? { carriedFrom: from.from ?? "W1" } : {}) });
   }

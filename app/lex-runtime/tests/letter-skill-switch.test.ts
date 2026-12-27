@@ -1,8 +1,10 @@
+import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
+import { moduleMap } from "../src/skill-module-map.js";
 import { SafeSessionExecutor } from "../src/session-executor.js";
 import { SKILL_SELECTION_ENVELOPE_PREFIX } from "../src/skill-selection.js";
 import { escalationOffer, reductionOffer } from "../src/skill-switch.js";
@@ -163,12 +165,22 @@ describe("mechanical pisma-procesowe-v3: what the model keeps in its cache", () 
     expect(drafting.tools).toEqual(first.tools);
   }, 120_000);
 
-  it("the drafting step carries the mandatory module of the argument, not only its name", async () => {
-    const drafting = (await turn("pisma-procesowe-v3", "Napisz pozew o zapłatę 48 000 zł z umowy o dzieło i przygotuj gotowy plik Word.", "Raport kroku.",
-      { processWorkflowContext: { stage: "W2", checkpoint: "CP-ATAK", mode: "CHECKPOINT" } }, true)).calls[0]!;
-    const sent = JSON.stringify(drafting);
-    expect(sent).toContain("## MODUŁ: pisma-procesowe-v3/modules/MOD-BUDOWA-ARGUMENTU.md");
-    expect(sent).toContain("PISMO NIE PRACUJE ZA PRZECIWNIKA");
-    expect(sent).not.toMatch(/MOD-BUDOWA-ARGUMENTU\.md — [^\n]{0,80}\(wczytaj sam/u);
+  // User 2026-12-27: every mandatory module goes in, whatever the budget of the conditional ones.
+  it.each([200_000, 1_000_000])("each stage carries every mandatory module of the map, none left to the model (window %i)", async (window) => {
+    for (const [stage, checkpoint] of [["W1", "CP-1a"], ["W2", "CP-ATAK"]] as const) {
+      const call = (await turn("pisma-procesowe-v3", "Napisz pozew o zapłatę 48 000 zł z umowy o dzieło i przygotuj gotowy plik Word.", "Raport kroku.",
+        { modelContextTokens: window, processWorkflowContext: { stage, checkpoint, mode: "CHECKPOINT" } }, true)).calls[0]!;
+      const sent = JSON.stringify(call);
+      expect(sent).not.toMatch(/wczytaj sam narzędziem korpusu/u);
+      expect(sent).not.toContain("[Pominięte w tej turze");
+      const required = moduleMap(registry, "pisma-procesowe-v3").filter((entry) => entry.stage === stage && entry.always);
+      expect(required.length).toBeGreaterThan(5);
+      for (const entry of required) {
+        const text = fs.readFileSync(registry.resolveResource("pisma-procesowe-v3", entry.resource)!, "utf8");
+        const line = JSON.stringify(text.split("\n").filter((item) => item.length > 40).at(-1)!).slice(1, -1).slice(0, 60);
+        expect(sent.includes(line), `${stage} ${entry.resource}`).toBe(true);
+      }
+      if (stage === "W2") expect(sent).toContain("PISMO NIE PRACUJE ZA PRZECIWNIKA");
+    }
   }, 120_000);
 });

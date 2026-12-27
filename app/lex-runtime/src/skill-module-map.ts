@@ -421,18 +421,35 @@ export function windowModuleBudget(model: string, contextTokens?: number, charsP
   return Math.max(MODULE_BUDGET_CHARS, Math.floor((contextTokens ?? 200_000) * (charsPerToken ?? 3.5) * 0.2));
 }
 
-/** Loads the triggered modules within the budget; the rest the model reads itself. */
+/**
+ * A module the skill makes mandatory goes to the model whatever the budget (user 2026-12-27: the claim was
+ * drafted without MOD-BUDOWA-ARGUMENTU, cut by it). The only bound is the model itself: half of its window,
+ * the rest being for the files and the answer; a local model keeps the caller's budget.
+ */
+export function requiredCeiling(model: string, contextTokens?: number, charsPerToken?: number): number | undefined {
+  if (model.startsWith("local/")) return undefined;
+  return Math.floor((contextTokens ?? 200_000) * (charsPerToken ?? 3.5) * 0.5);
+}
+
+/** "zawsze", or "OBOWIĄZKOWE gdy …" whose condition the case meets. */
+export const isRequiredModule = (module: { always: boolean; condition: string }): boolean => module.always || /OBOWIĄZKOW/iu.test(module.condition);
+
+/**
+ * Loads the triggered modules: the mandatory ones first and up to `ceiling`, the conditional ones in what the
+ * mandatory ones leave of the budget; the rest the model reads itself.
+ */
 export function loadModules(
   registry: LexSkillRegistry,
   skill: string,
   modules: Array<ModuleEntry & { why: string }>,
   inContext: ReadonlySet<string>,
-  budget = MODULE_BUDGET_CHARS
+  budget = MODULE_BUDGET_CHARS,
+  ceiling = budget
 ): { loaded: Array<{ resource: string; why: string; content: string }>; toRead: Array<{ resource: string; why: string }> } {
   const loaded: Array<{ resource: string; why: string; content: string }> = [];
   const toRead: Array<{ resource: string; why: string }> = [];
-  let left = budget;
-  for (const module of modules) {
+  let used = 0;
+  for (const module of [...modules.filter(isRequiredModule), ...modules.filter((item) => !isRequiredModule(item))]) {
     if (inContext.has(module.resource)) continue;
     const file = registry.resolveResource(skill, module.resource);
     let content = "";
@@ -442,11 +459,11 @@ export function loadModules(
       content = "";
     }
     if (!content.trim()) continue;
-    if (content.length > left) {
+    if (used + content.length > (isRequiredModule(module) ? Math.max(budget, ceiling) : budget)) {
       toRead.push({ resource: module.resource, why: module.why });
       continue;
     }
-    left -= content.length;
+    used += content.length;
     loaded.push({ resource: module.resource, why: module.why, content });
   }
   return { loaded, toRead };

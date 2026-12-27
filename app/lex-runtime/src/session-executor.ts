@@ -307,7 +307,7 @@ import {
   replyRolesPrompt
 } from "./task-routing.js";
 import { CONTRACT_BUDGET_CHARS, contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
-import { loadModules, modulesPrompt, schemaCatalog, skillModules } from "./skill-module-map.js";
+import { loadModules, modulesPrompt, requiredCeiling, schemaCatalog, skillModules } from "./skill-module-map.js";
 import { domainHintPrompt, parseFlashRouting, PERJURY_CAUTION, rankDomains, signalModule, signalModules, suggestDomainModules, withoutAuthors, type DomainModule, type FlashRoute } from "./domain-module-map.js";
 import { arbitrateDomains, borderlineCandidates, domainFallbackChoice, domainFallbackTarget, fallbackDomains } from "./domain-fallback.js";
 import { isNonLegalMessage } from "./turn-gate.js";
@@ -4517,7 +4517,10 @@ export class SafeSessionExecutor implements SessionExecutor {
         console.error(`ACT_MODULES:${JSON.stringify(acts.modules.map((item) => ({ resource: path.basename(item.resource), rule: item.rule, why: item.why.slice(0, 160), from: named.has(item.resource) ? "pytanie" : "dokumenty" })))}`);
       }
       if (acts.modules.length || acts.rejected.length) {
-        const loaded = loadActModules(this.registry, withParts(this.registry, acts.modules, caseText), contextResources);
+        const loaded = loadActModules(this.registry, withParts(this.registry, acts.modules, caseText), contextResources, undefined, {
+          ceiling: requiredCeiling(request.model, request.modelContextTokens, request.tokenCharsPerToken),
+          is: (item) => named.has(item.resource)
+        });
         for (const item of loaded.loaded) {
           contextResources.add(item.resource);
           audit.record("resource_read", item.resource, "OK", { detail: `runtime-preload;act-map;${item.rule}` });
@@ -5003,7 +5006,11 @@ export class SafeSessionExecutor implements SessionExecutor {
         );
         const contract = executiveContract(this.registry, skill, (body) => compactForModel(body, undefined, inactiveComponents, stages, optInComponents).text);
         if (contract) {
-          const loaded = loadContract(this.registry, contract, { inContext: contextResources, budget: CONTRACT_BUDGET_CHARS / 2 });
+          const loaded = loadContract(this.registry, contract, {
+            inContext: contextResources,
+            budget: CONTRACT_BUDGET_CHARS / 2,
+            ceiling: requiredCeiling(request.model, request.modelContextTokens, request.tokenCharsPerToken)
+          });
           for (const item of loaded.loaded) {
             contextResources.add(item.resource);
             audit.record("resource_read", item.resource, "OK", { detail: "runtime-preload;executive-contract" });
@@ -5077,7 +5084,9 @@ export class SafeSessionExecutor implements SessionExecutor {
               opponentPleadingTrigger(pathFacts.query, recognisedDocuments)
             ].join("\n")
           }),
-          contextResources
+          contextResources,
+          undefined,
+          requiredCeiling(request.model, request.modelContextTokens, request.tokenCharsPerToken)
         );
         if (modules.loaded.length || modules.toRead.length) {
           for (const item of modules.loaded) {

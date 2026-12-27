@@ -93,6 +93,8 @@ export function executiveContract(registry: LexSkillRegistry, skill: string, asS
 // the rest the model reads itself (and the register checks that it did).
 export const CONTRACT_BUDGET_CHARS = 120_000;
 const MAX_RESOURCE_CHARS = 40_000;
+// With the model's window as the bound (requiredCeiling) one resource may be longer; a journal of megabytes never goes in.
+const MAX_REQUIRED_RESOURCE_CHARS = 110_000;
 
 export type LoadedContract = {
   contract: ExecutiveContract;
@@ -105,11 +107,12 @@ export type LoadedContract = {
 export function loadContract(
   registry: LexSkillRegistry,
   contract: ExecutiveContract,
-  options: { extra?: readonly string[]; inContext?: ReadonlySet<string>; budget?: number } = {}
+  options: { extra?: readonly string[]; inContext?: ReadonlySet<string>; budget?: number; ceiling?: number | undefined } = {}
 ): LoadedContract {
   const loaded: LoadedContract["loaded"] = [];
   const toRead: string[] = [];
-  let budget = options.budget ?? CONTRACT_BUDGET_CHARS;
+  const maxResource = options.ceiling ? MAX_REQUIRED_RESOURCE_CHARS : MAX_RESOURCE_CHARS;
+  let budget = Math.max(options.budget ?? CONTRACT_BUDGET_CHARS, options.ceiling ?? 0);
   for (const resource of [...new Set([...(options.extra ?? []), ...contract.resources])]) {
     if (options.inContext?.has(resource)) continue;
     const file = registry.resolveResource(contract.skill, resource);
@@ -120,7 +123,7 @@ export function loadContract(
       content = "";
     }
     if (!content.trim()) continue;
-    if (content.length > MAX_RESOURCE_CHARS || content.length > budget) {
+    if (content.length > maxResource || content.length > budget) {
       toRead.push(resource);
       continue;
     }

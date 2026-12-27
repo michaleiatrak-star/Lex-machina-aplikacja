@@ -32,7 +32,7 @@ import { encodePromptBudget, promptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import fs from "node:fs";
 import { contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
-import { loadModules, modulesPrompt, skillModules, windowModuleBudget } from "./skill-module-map.js";
+import { loadModules, modulesPrompt, requiredCeiling, skillModules, windowModuleBudget } from "./skill-module-map.js";
 import { domainHintPrompt, suggestDomainModules } from "./domain-module-map.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { orderedCheckpointGaps } from "./ordered-checkpoint-contract.js";
@@ -1418,7 +1418,8 @@ export class LexExecutionEngine {
             ...workflowPlan.requiredFreshResources,
             ...(/^pisma-/.test(contract.skill) && args.documentContext && ownStep("shared/FAKTY_v2.md") ? ["shared/FAKTY_v2.md"] : [])
           ],
-          inContext
+          inContext,
+          ceiling: requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken)
         });
         for (const item of loaded.loaded) emit("resource_read", item.resource, "OK", "runtime-preload;executive-contract");
         emit(
@@ -1480,17 +1481,17 @@ export class LexExecutionEngine {
         // budget): Claude's 200k tokens take ~140k characters instead of 40k (real7: INTAKE-GAP and
         // WERYFIKACJA-SLAD left to the model, unread).
         const moduleBudget = windowModuleBudget(args.model, args.modelContextTokens, args.tokenCharsPerToken);
-        // The stage's modules share that budget, the skill's own first: with the fixed 40 000 characters the
-        // mandatory MOD-BUDOWA-ARGUMENTU was left to the model, which never read it (claim of 2026-12-27).
-        const ownModule = (entry: { resource: string }) => (entry.resource.startsWith(`${contract.skill}/`) ? 0 : 1);
-        const stageEntries = args.processWorkflowContext ? triggered.filter((entry) => entry.stage).sort((a, b) => ownModule(a) - ownModule(b)) : [];
-        const stage = loadModules(this.registry, contract.skill, stageEntries, already, moduleBudget);
+        // The mandatory ones whatever that budget (requiredCeiling).
+        const moduleCeiling = requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken);
+        const stageEntries = args.processWorkflowContext ? triggered.filter((entry) => entry.stage) : [];
+        const stage = loadModules(this.registry, contract.skill, stageEntries, already, moduleBudget, moduleCeiling);
         const modules = loadModules(
           this.registry,
           contract.skill,
           triggered.filter((entry) => !stageEntries.includes(entry)),
           new Set([...already, ...stage.loaded.map((item) => item.resource)]),
-          Math.max(0, moduleBudget - stage.loaded.reduce((sum, item) => sum + item.content.length, 0))
+          Math.max(0, moduleBudget - stage.loaded.reduce((sum, item) => sum + item.content.length, 0)),
+          moduleCeiling
         );
         // What did not fit the window's share (task 02): recorded, and said in the progress.
         if (modules.toRead.length || stage.toRead.length) {
@@ -1593,7 +1594,8 @@ export class LexExecutionEngine {
         args.processWorkflowContext.checkpoint,
         new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? [])]),
         checkpointBudget,
-        { witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText), documents: Boolean(args.documentContext?.trim()) }
+        { witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText), documents: Boolean(args.documentContext?.trim()) },
+        requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken)
       );
       for (const item of checkpointFiles.loaded) {
         emit("resource_read", item.resource, "OK", item.carriedFrom ? `runtime-preload;carried-from:${item.carriedFrom}` : "runtime-preload;process-checkpoint");
@@ -1686,7 +1688,10 @@ export class LexExecutionEngine {
       };
       if (acts.modules.length || acts.rejected.length) {
         const already = new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? [])]);
-        const loaded = loadActModules(this.registry, acts.modules, already);
+        const loaded = loadActModules(this.registry, acts.modules, already, undefined, {
+          ceiling: requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken),
+          is: (item) => seen.has(item.resource)
+        });
         for (const item of loaded.loaded) emit("resource_read", item.resource, "OK", `runtime-preload;act-map;${item.rule}`);
         for (const item of acts.modules.filter((module) => already.has(module.resource))) {
           emit("resource_read", item.resource, "OK", `runtime-preload;act-map;${item.rule};in-context`);
