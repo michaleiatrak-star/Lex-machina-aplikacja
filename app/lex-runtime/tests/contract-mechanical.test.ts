@@ -1,3 +1,4 @@
+import { contractCheckpointExcerpts } from "../src/checkpoint-skill-sections.js";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveActModules } from "../src/act-map-resolver.js";
@@ -100,6 +101,28 @@ describe("mechanical mode: analizator-umow-v1 per AU checkpoint", () => {
     expect(prompt).toContain("# HYBRID-VALIDATION — Walidacja hybrydowa");
     expect(prompt.indexOf("# ZASÓB PUNKTU AU-HYBRID")).toBeGreaterThan(prompt.indexOf("# ŚCIEŻKA OBOWIĄZKOWA"));
   }, 120_000);
+
+  it("the steps of one contract share the whole cached head: its modules are in it, the first step's scan of the files is not", async () => {
+    const request = "Popraw tę umowę B2B i przygotuj dokument Word.";
+    const first = await run({ query: request, contract: { mode: "REDACTION", stage: "INTAKE", checkpoint: "AU-F0" }, doc: B2B });
+    const next = await run({
+      query: `Użytkownik: ${request}\n\nAsystent: Założenia przyjęte.\n\nUżytkownik: Kontynuuj.`,
+      contract: { mode: "REDACTION", stage: "GENERATION", checkpoint: "AU-GENBUILD" },
+      doc: B2B
+    });
+    const head = (call: ProviderStreamParams) => (call.systemPrompt ?? "").slice(0, call.systemPromptCachePrefix);
+    expect(head(first)).toContain("WYZWOLONE W TEJ SPRAWIE");
+    expect(first.systemPrompt).toContain("# MANDATORY PATH RESOURCE: shared/MOD-SKAN-DOWODOW-KOMPLETNY.md");
+    expect(head(next)).toBe(head(first));
+  }, 120_000);
+
+  it("the step that writes the document reads the skill's workflow of its mode", () => {
+    const read = (mode: "REDACTION" | "DRAFT" | "SUPPLEMENT", request: string) => contractCheckpointExcerpts(mode, "AU-GENBUILD", request).map((item) => item.resource.split("/").pop());
+    expect(read("REDACTION", "Popraw tę umowę w interesie zamawiającego")).toEqual(["korekta-umowy.md", "style-format-generowania.md"]);
+    expect(read("DRAFT", "Napisz umowę najmu lokalu użytkowego")).toEqual(["generator-umowy.md", "style-format-generowania.md"]);
+    expect(read("DRAFT", "Napisz regulamin sklepu internetowego")).toEqual([]);
+    expect(read("SUPPLEMENT", "Dodaj do umowy karę")).toEqual([]);
+  });
 
   it("criminal thread in a contract matter (domain dr-02) still gets the criminal qualifier", async () => {
     const call = await run({

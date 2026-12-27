@@ -45,6 +45,26 @@ export function verificationOnlyBlock(event: Pick<AuditEvent, "type" | "target" 
   );
 }
 
+/**
+ * An answer kept for its file: a complete audit, or one whose only shortfall is references left marked unverified
+ * (DEGRADED finalization and the gates that follow from it). Such a letter was dropped, and the model wrote the whole
+ * letter again for the file: half the cost of a demand for payment (2.17 of 4.77 USD, run of 2026-12-27).
+ */
+export function auditKeepsAnswer(
+  audit: { result: string; missing?: readonly string[]; violations?: readonly string[] },
+  finalization: string,
+  events: ReadonlyArray<Pick<AuditEvent, "type" | "target" | "status">>
+): boolean {
+  if (audit.result === "PASS") return true;
+  return (
+    finalization === "DEGRADED" &&
+    (audit.missing ?? []).length === 0 &&
+    (audit.violations ?? []).length > 0 &&
+    (audit.violations ?? []).every((violation) => violation === "blocked_event_present") &&
+    events.filter((event) => event.status === "BLOCKED" && (event.type === "gate" || event.type === "route")).every(verificationOnlyBlock)
+  );
+}
+
 export type LocalHybridValidationReport = {
   result: "PASS" | "BLOCKED";
   // Only what makes a file impossible (no text at all) refuses it.

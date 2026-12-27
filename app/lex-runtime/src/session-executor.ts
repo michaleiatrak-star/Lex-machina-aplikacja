@@ -5077,7 +5077,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     // the provider; what this turn adds (mode, recognitions, act modules, evidence,
     // cited law, retrieval) goes after it.
     // Sections present only when this turn delivers such a document stay out of the cached head.
-    const turnScoped = new Set([qualifierResource ?? CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE]);
+    const turnScoped = new Set([qualifierResource ?? CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE,
+      // The completeness scan comes with the contract's first step only: in the cached head it made the next step
+      // write the whole system prompt to the cache again (contract correction, 2026-12-27: 400 thousand tokens a step).
+      ...(request.contractWorkflowContext ? ["shared/MOD-SKAN-DOWODOW-KOMPLETNY.md"] : [])]);
     const stablePath = (section: string): boolean => {
       const resource = /^# (?:MANDATORY PATH RESOURCE|ZASÓB SHARED WYMAGANY PRZEZ SKILL [^:]+): (\S+)/.exec(section)?.[1];
       // A part of a split module ("modules/kwalifikator-karnomaterialny/part-04-…") is this case's.
@@ -7974,7 +7977,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         ? confirmedSteps({
             register: documentRegister,
             documentsDelivered: recognisedDocuments.length > 0,
-            preW2: pleadingPreW2,
+            // The arguments as the letter stands now: the review's corrections come after the check of the draft.
+            preW2: pleadingPreW2 && { ...pleadingPreW2, schemaLeft: pleadingPreW2.schemaLeft.length ? argumentSchemaGaps(writtenLetter ?? demotedText, { refusalOnExplanations: pleadingPreW2.schemaLeft.includes("WNIOSEK O DOSTĘP DO AKT") }).map((gap) => gap.element) : [] },
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
             gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
             answer: writtenLetter ?? demotedText,

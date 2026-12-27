@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { auditKeepsAnswer } from "../src/document-generation-validation.js";
 import { answerDocumentMarkup, letterText } from "../src/answer-document.js";
 import { amountKeysIn } from "../src/amount-references.js";
 import { statedAmounts } from "../src/amount-references.js";
@@ -6,6 +7,7 @@ import { processDocumentCitationMarkers } from "../src/document-citations.js";
 import { addVerifiedJournalAddresses, FinalizationGate, detectLegalReferences, softenRemainingBlockers } from "../src/finalization-gate.js";
 import { statuteItems } from "../src/statute-content-check.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
+import { argumentSchemaGaps } from "../src/pleading-standard.js";
 import { fieldUnsourcedFigures, unsourcedFigures, type FigureSources } from "../src/unsourced-figures.js";
 
 // The demand of 2026-12-26 (invented parties): invoices of 9 840, 12 300 (5 000 paid) and 11 070 zł.
@@ -217,5 +219,38 @@ describe("an objection to an order for payment", () => {
     const figures = (text: string) => unsourcedFigures(text, { factKeys: ["9840Z", "12300Z"], factTexts: [], readTexts: ["wynosi: 13,75 % w stosunku rocznym"], provisionsRead: () => true });
     expect(figures(table("378,10", "442,97"))).toEqual([]);
     expect(figures(table("391,81", "456,68"))).toEqual(expect.arrayContaining(["391,81", "456,68"]));
+  });
+
+  it("checks the arguments of the letter, not the working part under it", () => {
+    const notes = `## Ocena szans\n\n${"Szanse są bardzo dobre, bo przedawnienie obejmuje całość żądania. ".repeat(6)}`;
+    const letter = (fallback: string) => ["SPRZECIW OD NAKAZU ZAPŁATY", "", "Wnoszę o:", "1. oddalenie powództwa w całości.", "", "UZASADNIENIE", "",
+      "### I. Przedawnienie", "", "Powód może twierdzić, że termin biegnie od wezwania. Zarzut jest bezzasadny. Dowód: pozew.", "", fallback, "",
+      "Z poważaniem", "Joanna Testowa", "", "Załączniki:", "1. odpis sprzeciwu.", "", "# CZĘŚĆ ROBOCZA (nie składać do sądu)", "", notes].join("\n");
+    const elements = (text: string) => argumentSchemaGaps(text).map((gap) => gap.element);
+    expect(elements(letter("Gdyby jednak Sąd nie uwzględnił zarzutu przedawnienia, powództwo podlega oddaleniu z innej przyczyny."))).toEqual([]);
+    expect(elements(letter("Koszty ponosi powód."))).toEqual(["ZAMKNIĘCIE FURTKI"]);
+  });
+});
+
+describe("the file of a letter with a reference left marked", () => {
+  const events = [
+    { type: "route", target: "prawny-router-v3", status: "OK" },
+    { type: "tool_decision", target: "verify_legal_reference", status: "BLOCKED" },
+    { type: "gate", target: "G8_HARD_GATE_FINALIZATION", status: "DEGRADED" },
+    { type: "gate", target: "G39I_COMMON_LEGAL_INVARIANTS", status: "BLOCKED" },
+    { type: "gate", target: "G39H_WORKFLOW_FINALIZATION", status: "BLOCKED" }
+  ] as Parameters<typeof auditKeepsAnswer>[2];
+  const audit = { result: "BLOCKED", missing: [], violations: ["blocked_event_present"] };
+
+  it("is made by the application, not written again by the model", () => {
+    expect(auditKeepsAnswer(audit, "DEGRADED", events)).toBe(true);
+    expect(auditKeepsAnswer({ result: "PASS" }, "PASS", [])).toBe(true);
+  });
+
+  it("another blocked gate, a missing step or a blocked finalization still keeps nothing", () => {
+    expect(auditKeepsAnswer(audit, "BLOCKED", events)).toBe(false);
+    expect(auditKeepsAnswer({ ...audit, missing: ["provider_end"] }, "DEGRADED", events)).toBe(false);
+    expect(auditKeepsAnswer({ ...audit, violations: ["router_not_first_skill"] }, "DEGRADED", events)).toBe(false);
+    expect(auditKeepsAnswer(audit, "DEGRADED", [...events, { type: "gate", target: "G16_PRIVACY", status: "BLOCKED" }] as typeof events)).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ import { SN_PROXY_PREFIX } from "./sn-proxy.js";
 import { browserSameOrigin } from "./browser-access.js";
 import type { LegalStyleProfile } from "../legal-document-ast.js";
 import { answerDocumentMarkup, answerValidationContext } from "../answer-document.js";
+import { auditKeepsAnswer } from "../document-generation-validation.js";
 import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
@@ -15396,7 +15397,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         internalState &&
         result.status === "DRAFT_PRESENTABLE" &&
         result.finalization !== "BLOCKED" &&
-        result.audit.result === "PASS" &&
+        auditKeepsAnswer(result.audit, result.finalization, internalState.auditEvents) &&
         result.answer &&
         !result.waitingForUser &&
         !result.longDocument &&

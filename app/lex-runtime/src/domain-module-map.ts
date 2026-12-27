@@ -780,8 +780,16 @@ export function withoutAuthors(text: string): string {
   return text.replace(LETTERHEAD, " ").replace(REPRESENTATIVE, " ");
 }
 
+// "… zwaną „Zamawiającym”" names a party of an ordinary contract (works, software, a specific task), not a public
+// contracting authority: a shop system ordered by a bakery was read with three modules of the procurement law
+// (contract test 2026-12-27). Any sign of a procurement procedure keeps the words.
+const ORDERING_PARTY = /zwan\p{L}*\s+(?:dalej\s+|w\s+dalszej\s+części\s+(?:umowy\s+)?)?[„"'*\s]*Zamawiając/iu;
+const PUBLIC_PROCUREMENT =
+  /(?<![\p{L}])(?:zamówie\p{L}*\s+publiczn|praw\p{L}*\s+zamówień|p\.?z\.?p\.?(?![\p{L}])|przetarg|SWZ|SIWZ|KIO(?![\p{L}])|Krajow\p{L}*\s+Izb\p{L}*\s+Odwoławcz|wadium|oferent|ofert|gmin|powiat|województw|skarb\p{L}*\s+państwa|jednostk\p{L}*\s+(?:samorządu|sektora)|fundusz\p{L}*\s+(?:europejsk|unijn))/iu;
+
 export function domainSubject(text: string): string {
-  return text
+  const own = ORDERING_PARTY.test(text) && !PUBLIC_PROCUREMENT.test(text) ? text.replace(/(?<![\p{L}])(?:zamawiając|zamówie(?:ni|ń))\p{L}*/giu, " ") : text;
+  return own
     .replace(PERJURY_CAUTION, " ")
     .replace(COURT_ACTION, " ")
     .replace(COURT_NAME, " ")

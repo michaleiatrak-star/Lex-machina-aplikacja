@@ -1,5 +1,5 @@
 import type { ChronologyCheckpoint } from "./chronology-state.js";
-import type { ContractCheckpoint } from "./contract-analysis-state.js";
+import type { ContractCheckpoint, ContractWorkflowMode } from "./contract-analysis-state.js";
 import type { CourtAnalysisCheckpoint } from "./court-analysis-state.js";
 
 // The runtime's checkpoint names are its own (PASS_II_SOURCES_VERIFIED); the skill names
@@ -60,6 +60,26 @@ export const CONTRACT_CHECKPOINT_EXCERPTS: Partial<Record<ContractCheckpoint, Ar
     { resource: "analizator-umow-v1/references/mod-core-checklist.md", heading: "## MODUŁ E" }
   ]
 };
+
+const CONTRACT_WORDS = /(?<![\p{L}])(?:umow|umów|kontrakt|porozumieni|ugod|NDA)\p{L}*/iu;
+const OTHER_DOCUMENT = /(?<![\p{L}])(?:regulamin|polityk|uchwał|statut|klauzul\p{L}*\s+informacyjn|wypowiedzeni|pełnomocnictw)\p{L}*/iu;
+
+/**
+ * What the step reads: its excerpts, and for the step that writes the document the skill's own workflow of the mode
+ * (a correction of a whole contract, a new contract) with the rules of style. A regulation, a resolution or a policy
+ * has its own generator, named in SKILL.md: none is chosen here.
+ */
+export function contractCheckpointExcerpts(mode: ContractWorkflowMode, checkpoint: ContractCheckpoint, request: string): Array<{ resource: string; heading?: string }> {
+  const own = CONTRACT_CHECKPOINT_EXCERPTS[checkpoint] ?? [];
+  const writes = checkpoint === "AU-GENBUILD" && (mode === "REDACTION" || mode === "DRAFT") && CONTRACT_WORDS.test(request) && !OTHER_DOCUMENT.test(request);
+  return writes
+    ? [
+        ...own,
+        { resource: `analizator-umow-v1/workflows/${mode === "REDACTION" ? "korekta-umowy" : "generator-umowy"}.md` },
+        { resource: "analizator-umow-v1/references/generator/style-format-generowania.md" }
+      ]
+    : own;
+}
 
 /** The "## heading" section of a markdown file up to the next "## " heading outside a code block. */
 export function markdownSection(body: string, heading: string): string {
