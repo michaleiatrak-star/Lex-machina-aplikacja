@@ -524,6 +524,14 @@ export function plainErrorMessage(code: string, technical: string, reason?: stri
   return PLAIN_ERROR;
 }
 
+/** The live draft is plain text: bold marks, heading marks and rules are not shown as characters. */
+function withoutMarkdownMarks(text: string): string {
+  return text
+    .replace(/\*\*([^*\n]+)\*\*/gu, "$1")
+    .replace(/^#{1,6}\s+/gmu, "")
+    .replace(/^[ \t]*(?:-{3,}|```\w*)[ \t]*$\n?/gmu, "");
+}
+
 /**
  * The draft shown while the answer is written: a ✅ in it is the model's own claim, the
  * verification has not run yet (live 2026-11-06: "art. 483 § 1 KC ✅" over the wording of
@@ -533,5 +541,5 @@ export function draftDisplayText(content: string, developer: boolean): string {
   const pending = content
     .replace(/✅\s*\[VER:[^\]\n]*\]/gu, "⏳ [weryfikacja w toku]")
     .replace(/✅/gu, "⏳");
-  return developer ? pending : plainStepCodes(withoutQualityGateLines(pending)).replace(/\n\n\*Kontrola jakości odpowiedzi \(bramki modułów\) została wykonana\.\*$/u, "");
+  return developer ? pending : withoutMarkdownMarks(plainStepCodes(withoutQualityGateLines(pending))).replace(/\n\n\*Kontrola jakości odpowiedzi \(bramki modułów\) została wykonana\.\*$/u, "");
 }

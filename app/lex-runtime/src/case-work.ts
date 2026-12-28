@@ -52,6 +52,22 @@ export function validCaseWork(value: unknown): CaseWorkItem[] | null {
   return items;
 }
 
+// Parts of one document a message may select.
+const MAX_SELECTED_CHUNKS = 32;
+
+/** Documents whose analysis is open and which the message does not carry: attached to the workflow's next step. */
+export function unfinishedDocumentSelections(
+  items: readonly CaseWorkItem[],
+  documents: ReadonlyArray<{ documentId: string; chunks: number }>,
+  carried: ReadonlySet<string>
+): Array<{ documentId: string; chunkIndices: number[] }> {
+  return items.flatMap((item) => {
+    const document = item.kind === "DOCUMENT_ANALYSIS" && item.status === "OPEN" ? documents.find((entry) => entry.documentId === item.documentId) : undefined;
+    if (!document || document.chunks < 1 || carried.has(document.documentId)) return [];
+    return [{ documentId: document.documentId, chunkIndices: Array.from({ length: Math.min(MAX_SELECTED_CHUNKS, document.chunks) }, (_, at) => at + 1) }];
+  });
+}
+
 const WORKFLOW_LABEL: Record<string, string> = {
   COURT_ANALYSIS_V1: "analiza sądowa (wszystkie etapy)",
   CONTRACT_ANALYSIS_V1: "analiza / redakcja umowy (wszystkie etapy)",

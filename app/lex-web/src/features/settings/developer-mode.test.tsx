@@ -170,8 +170,8 @@ describe("the draft while the answer is written (live 2026-11-06)", () => {
       "**OŚ-GATE** (daty: 9.10.2024): jeden reżim czasowy."
     ].join("\n");
     const shown = draftDisplayText(draft, false);
-    expect(shown).toContain("art. 483 § 1 KC** ⏳ [weryfikacja w toku]");
-    expect(shown).not.toMatch(/✅|CN-GATE|OŚ-GATE|Bloki techniczne|Oś 1/u);
+    expect(shown).toContain("art. 483 § 1 KC ⏳ [weryfikacja w toku]");
+    expect(shown).not.toMatch(/\*\*|✅|CN-GATE|OŚ-GATE|Bloki techniczne|Oś 1/u);
     expect(draftDisplayText(draft, true)).toContain("CN-GATE");
   });
 });
