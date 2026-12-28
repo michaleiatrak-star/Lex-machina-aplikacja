@@ -175,7 +175,7 @@ function fixture(shareable = false) {
     secureCaseUploadStore: uploads,
     sessionExecutor: { execute }
   }));
-  return { app, auth, cases, uploads, artifacts, received, documentService, caseKnowledgeSearch, keyEntries };
+  return { root, app, auth, cases, uploads, artifacts, received, documentService, caseKnowledgeSearch, keyEntries };
 }
 
 async function bootstrap(app: ReturnType<typeof fixture>["app"]) {
@@ -235,6 +235,37 @@ describe("case file tools over HTTP", () => {
     // A question between the steps gets no files the user did not pick.
     await send("Jaki jest termin zapłaty?");
     expect(current.received[2]?.documentAttachments ?? []).toEqual([]);
+  });
+
+  it("keeps the files picked for the chat in the case, for each user apart, and not in clear text on the disk", async () => {
+    const { app, auth, cases, root } = fixture();
+    const { authorization, caseId } = await bootstrap(app);
+    const url = `/api/cases/${caseId}/picked-documents`;
+    const read = async (as: string) => (await request(app).get(url).set("Authorization", as).expect(200)).body.documentIds;
+    expect(await read(authorization)).toEqual([]);
+    await request(app).patch(url).set("Authorization", authorization).send({ documentIds: [OUTSIDE] }).expect(200);
+    expect(await read(authorization)).toEqual([OUTSIDE]);
+
+    const actor = auth.authenticateAuthorization(authorization);
+    const join = async (role: "EDITOR" | "ANALYST" | null) => {
+      const loginName = `user-${String(role).toLowerCase()}`;
+      const password = "Fictional test account password!";
+      const account = await request(app).post("/api/admin/users").set("Authorization", authorization).send({ loginName, displayName: loginName, password }).expect(201);
+      if (role) await cases.grantAccess(actor, caseId, { userId: account.body.user.userId, role, canReidentify: false });
+      return `Bearer ${(await request(app).post("/api/auth/login").send({ loginName, password }).expect(200)).body.sessionToken}`;
+    };
+    const editor = await join("EDITOR");
+    expect(await read(editor)).toEqual([]);
+    const stranger = await join(null);
+    expect((await request(app).get(url).set("Authorization", stranger)).status).toBeGreaterThanOrEqual(403);
+    expect((await request(app).patch(url).set("Authorization", stranger).send({ documentIds: [] })).status).toBeGreaterThanOrEqual(403);
+    await request(app).patch(url).set("Authorization", authorization).send({ documentIds: ["../x"] }).expect(400);
+
+    const stored = fs.readdirSync(path.join(root, "cases", caseId), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+    for (const entry of stored) expect(fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8")).not.toContain("pickedDocuments");
+    // The other case findings can be cleared; unpicking all removes the entry.
+    await request(app).patch(url).set("Authorization", authorization).send({ documentIds: [] }).expect(200);
+    expect(await read(authorization)).toEqual([]);
   });
 
   it("protects the key and original content while an editor without reidentification can read a protected artifact", async () => {

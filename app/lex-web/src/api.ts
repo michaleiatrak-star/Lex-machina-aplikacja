@@ -2143,6 +2143,15 @@ export function updateCaseSummary(caseId: string, text: string): Promise<{ summa
   });
 }
 
+/** The case's files this user picked for the chat, kept in the encrypted case data. */
+export function getPickedDocuments(caseId: string): Promise<{ documentIds: string[] }> {
+  return json(`/api/cases/${caseId}/picked-documents`);
+}
+
+export function savePickedDocuments(caseId: string, documentIds: string[]): Promise<{ documentIds: string[] }> {
+  return json(`/api/cases/${caseId}/picked-documents`, { method: "PATCH", body: JSON.stringify({ documentIds }) });
+}
+
 export function clearCaseMemory(caseId: string): Promise<{ cleared: true }> {
   return json(`/api/cases/${caseId}/memory`, { method: "DELETE" });
 }

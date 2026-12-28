@@ -182,7 +182,28 @@ export type CaseMemory = {
   pastedDocuments?: Record<string, PastedCaseDocument>;
   // The court analysis's fact-norm and strategic matrices, the newest of each kind (analysis-matrices.ts).
   analysisMatrices?: AnalysisMatrix[];
+  // The case's files picked for the chat, by user: they come back when the case is opened again.
+  pickedDocuments?: Record<string, PickedDocuments>;
 };
+
+export type PickedDocuments = { documentIds: string[]; at: string };
+const PICKED_USERS_MAX = 50;
+const PICKED_MAX = 200;
+
+/** A list of document ids to keep, or null when it is not one. */
+export function validPickedIds(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length > PICKED_MAX || !value.every((id) => typeof id === "string" && /^doc_[a-f0-9]{24}$/u.test(id))) return null;
+  return [...new Set(value as string[])];
+}
+
+function validPickedDocuments(value: unknown): Record<string, PickedDocuments> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, Partial<PickedDocuments> | null>)
+    .filter(([userId, item]) => userId.length <= 200 && typeof item?.at === "string" && Boolean(validPickedIds(item.documentIds)?.length))
+    .sort((a, b) => b[1]!.at!.localeCompare(a[1]!.at!))
+    .slice(0, PICKED_USERS_MAX);
+  return entries.length ? (Object.fromEntries(entries) as Record<string, PickedDocuments>) : undefined;
+}
 
 export type PastedCaseDocument = { label: string; text: string; at: string };
 const PASTED_MAX = 40;
@@ -1482,7 +1503,9 @@ export class EncryptedCaseWorkspaceStore {
     const register = validCaseRegister(index.memory?.register);
     const pastedDocuments = validPastedDocuments(index.memory?.pastedDocuments);
     const analysisMatrices = validAnalysisMatrices(index.memory?.analysisMatrices);
+    const pickedDocuments = validPickedDocuments(index.memory?.pickedDocuments);
     return {
+      ...(pickedDocuments ? { pickedDocuments } : {}),
       ...(analysisMatrices ? { analysisMatrices } : {}),
       ...(pastedDocuments ? { pastedDocuments } : {}),
       ...(factMatrices ? { factMatrices } : {}),
@@ -1519,6 +1542,8 @@ export class EncryptedCaseWorkspaceStore {
     pastedDocument?: { documentId: string; label: string; text: string } | { documentId: string; remove: true };
     // Matrices added (each replaces the kept one of its kind) or null: all removed.
     analysisMatrices?: AnalysisMatrix[] | null;
+    // One user's picked files; an empty list removes the entry.
+    pickedDocuments?: { userId: string; documentIds: string[] };
   }): Promise<CaseMemory> {
     const index = await this.read(args.caseId, args.caseDataKey, args.keyVersion);
     const memory: CaseMemory = { ...(index.memory ?? {}) };
@@ -1527,6 +1552,13 @@ export class EncryptedCaseWorkspaceStore {
       if (args.register !== null && !register) throw new Error("CASE_MEMORY_REGISTER_INVALID");
       if (register) memory.register = register;
       else delete memory.register;
+    }
+    if (args.pickedDocuments !== undefined) {
+      const ids = validPickedIds(args.pickedDocuments.documentIds);
+      if (!ids) throw new Error("CASE_MEMORY_PICKED_INVALID");
+      const kept = validPickedDocuments({ ...(memory.pickedDocuments ?? {}), [args.pickedDocuments.userId]: { documentIds: ids, at: new Date().toISOString() } });
+      if (kept) memory.pickedDocuments = kept;
+      else delete memory.pickedDocuments;
     }
     if (args.pastedDocument !== undefined) {
       const next = { ...(memory.pastedDocuments ?? {}) };

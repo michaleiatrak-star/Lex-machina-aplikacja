@@ -135,7 +135,9 @@ import {
   getVisionOcrStatus,
   keepAllDirectives,
   listCaseArtifacts,
+  getPickedDocuments,
   listCaseFiles,
+  savePickedDocuments,
   processStoredCaseFile,
   resolveCaseLaw,
   type ProcessingProgress,
@@ -190,6 +192,7 @@ import { conversationTitle, isDefaultCaseName } from "./conversation-title.js";
 import { modelAvailable } from "./model-availability.js";
 import { markWebSearchPromptShown, requestWebSearchSetup, shouldPromptWebSearch, webSearchPromptShown } from "../settings/web-search-setup-prompt.js";
 import { declinesProcessStart, laneRecovery, workflowRecovery, type WorkflowRecovery } from "./workflow-recovery.js";
+import { pickedIdsOf, restoredPicks } from "./picked-documents.js";
 import { CoverageLine, RegisterLine, UnfinishedAnalysis, finishAnalysisMessage, unfinishedDocuments } from "../documents/document-coverage-view.js";
 import { CorrectionsDetails } from "./answer-corrections-view.js";
 import { CONTRACT_MODES, automaticContractMode, suggestedContractMode } from "./contract-mode.js";
@@ -2125,6 +2128,9 @@ export default function MatterChatApp({
   const [pickedDocuments, setDocumentAttachments] = useState<
     Array<DocumentAttachmentSelection & { shareableMaskedText?: boolean }>
   >([]);
+  // The case whose saved picks are already back, and the list last saved for it.
+  const [picksRestored, setPicksRestored] = useState<{ caseId: string; saved: string } | null>(null);
+  const picksSaving = useRef<Promise<unknown>>(Promise.resolve());
   const [firmKnowledgeWorkspace, setFirmKnowledgeWorkspace] =
     useState<CaseListItem | null>(null);
   const canReadFirmOriginals = firmKnowledgeWorkspace?.canReidentify === true;
@@ -2902,6 +2908,7 @@ export default function MatterChatApp({
   useEffect(() => {
     setDocumentDropQueue(createDocumentDropQueueState());
     setDocumentAttachments([]);
+    setPicksRestored(null);
     setFirmTemplateIds([]);
     setDirectImages([]);
     setLastDelivery(null);
@@ -3047,6 +3054,32 @@ export default function MatterChatApp({
       cancelled = true;
     };
   }, [caseId, workspaceRefresh, caseFilesReload]);
+
+  // The files picked for this case's chat come back with the case (kept in its encrypted data), once its
+  // list of files is known; until then nothing is saved, so an empty start does not erase them.
+  useEffect(() => {
+    if (!caseId || caseFilesLoad?.caseId !== caseId || caseFilesLoad.status !== "loaded" || picksRestored?.caseId === caseId) return;
+    let cancelled = false;
+    void getPickedDocuments(caseId)
+      .then(({ documentIds }) => {
+        if (cancelled) return;
+        setDocumentAttachments((current) => restoredPicks(current, documentIds, caseId, caseFiles, canReadUploadText));
+        setPicksRestored({ caseId, saved: documentIds.join() });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [caseId, caseFilesLoad, picksRestored?.caseId]);
+
+  useEffect(() => {
+    if (!caseId || picksRestored?.caseId !== caseId || !canWriteCase(selectedCase)) return;
+    const ids = pickedIdsOf(pickedDocuments, caseId);
+    if (ids.join() === picksRestored.saved) return;
+    setPicksRestored({ caseId, saved: ids.join() });
+    // One after another: the last choice is the one kept.
+    picksSaving.current = picksSaving.current.then(() => savePickedDocuments(caseId, ids)).catch(() => undefined);
+  }, [pickedDocuments, picksRestored, caseId, selectedCase]);
 
   // A failed load retries on its own while the picker is open (2 s, 5 s, 10 s), then waits for the button.
   const caseFilesRetrying =

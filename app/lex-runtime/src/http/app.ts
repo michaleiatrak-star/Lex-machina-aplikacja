@@ -239,6 +239,7 @@ import {
   assertStoredDocumentSignature,
   storedDocumentMediaType
 } from "../stored-document-source.js";
+import { validPickedIds } from "../case-workspace-store.js";
 import type {
   EncryptedCaseWorkspaceStore,
   WorkspaceFolderPurpose
@@ -4775,6 +4776,40 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         return;
       }
       res.json({ summary });
+    } catch (error) {
+      if (!sendCaseAccessError(res, error)) res.status(500).json({ error: "CASE_MEMORY_WRITE_FAILED" });
+    }
+  });
+
+  // The files picked for the case's chat, per user, in the encrypted case data: opening the case again or
+  // restarting the application left the next message without them (user, 2026-12-28).
+  app.get("/api/cases/:caseId/picked-documents", async (req, res) => {
+    if (!options.caseMemoryStore || !options.caseAccessService) {
+      res.status(503).json({ error: "CASE_MEMORY_UNAVAILABLE" });
+      return;
+    }
+    try {
+      const memory = await withCaseMemory(res, String(req.params.caseId ?? ""), "ANALYZE", (key) => options.caseMemoryStore!.getCaseMemory(key));
+      res.json({ documentIds: memory.pickedDocuments?.[responseAuthContext(res).user.userId]?.documentIds ?? [] });
+    } catch (error) {
+      if (!sendCaseAccessError(res, error)) res.status(500).json({ error: "CASE_MEMORY_READ_FAILED" });
+    }
+  });
+
+  app.patch("/api/cases/:caseId/picked-documents", async (req, res) => {
+    if (!options.caseMemoryStore || !options.caseAccessService) {
+      res.status(503).json({ error: "CASE_MEMORY_UNAVAILABLE" });
+      return;
+    }
+    const documentIds = validPickedIds(req.body?.documentIds);
+    if (!documentIds) {
+      res.status(400).json({ error: "INVALID_PICKED_DOCUMENTS" });
+      return;
+    }
+    try {
+      const { userId } = responseAuthContext(res).user;
+      await withCaseMemory(res, String(req.params.caseId ?? ""), "WRITE", (key) => options.caseMemoryStore!.saveCaseMemory({ ...key, pickedDocuments: { userId, documentIds } }));
+      res.json({ documentIds });
     } catch (error) {
       if (!sendCaseAccessError(res, error)) res.status(500).json({ error: "CASE_MEMORY_WRITE_FAILED" });
     }
