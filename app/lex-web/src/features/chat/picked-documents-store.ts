@@ -1,6 +1,6 @@
 // The files picked for a case's chat, kept on this computer (ids only, no names or text): opening the case
 // again or restarting the application left the next message and the workflow's steps without them.
-export type StoredPick = { caseId?: string; documentId: string; chunkIndices: number[]; shareableMaskedText?: boolean };
+export type StoredPick = { caseId: string; documentId: string; chunkIndices: number[]; shareableMaskedText?: boolean };
 
 const key = (userId: string, caseId: string) => `lex.pickedDocuments.${userId}.${caseId}`;
 
@@ -11,7 +11,7 @@ export function loadPickedDocuments(userId: string, caseId: string): StoredPick[
     if (!Array.isArray(value)) return [];
     return value.filter(
       (item): item is StoredPick =>
-        Boolean(item) && /^doc_[a-f0-9]{24}$/.test(String(item.documentId)) &&
+        Boolean(item) && typeof item.caseId === "string" && /^doc_[a-f0-9]{24}$/.test(String(item.documentId)) &&
         Array.isArray(item.chunkIndices) && item.chunkIndices.length > 0 && item.chunkIndices.every((index: unknown) => Number.isInteger(index))
     );
   } catch {
