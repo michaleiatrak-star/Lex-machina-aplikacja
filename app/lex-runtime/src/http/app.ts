@@ -4796,7 +4796,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     }
   });
 
-  app.put("/api/cases/:caseId/picked-documents", async (req, res) => {
+  app.patch("/api/cases/:caseId/picked-documents", async (req, res) => {
     if (!options.caseMemoryStore || !options.caseAccessService) {
       res.status(503).json({ error: "CASE_MEMORY_UNAVAILABLE" });
       return;

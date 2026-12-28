@@ -2149,7 +2149,7 @@ export function getPickedDocuments(caseId: string): Promise<{ documentIds: strin
 }
 
 export function savePickedDocuments(caseId: string, documentIds: string[]): Promise<{ documentIds: string[] }> {
-  return json(`/api/cases/${caseId}/picked-documents`, { method: "PUT", body: JSON.stringify({ documentIds }) });
+  return json(`/api/cases/${caseId}/picked-documents`, { method: "PATCH", body: JSON.stringify({ documentIds }) });
 }
 
 export function clearCaseMemory(caseId: string): Promise<{ cleared: true }> {

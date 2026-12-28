@@ -243,7 +243,7 @@ describe("case file tools over HTTP", () => {
     const url = `/api/cases/${caseId}/picked-documents`;
     const read = async (as: string) => (await request(app).get(url).set("Authorization", as).expect(200)).body.documentIds;
     expect(await read(authorization)).toEqual([]);
-    await request(app).put(url).set("Authorization", authorization).send({ documentIds: [OUTSIDE] }).expect(200);
+    await request(app).patch(url).set("Authorization", authorization).send({ documentIds: [OUTSIDE] }).expect(200);
     expect(await read(authorization)).toEqual([OUTSIDE]);
 
     const actor = auth.authenticateAuthorization(authorization);
@@ -258,13 +258,13 @@ describe("case file tools over HTTP", () => {
     expect(await read(editor)).toEqual([]);
     const stranger = await join(null);
     expect((await request(app).get(url).set("Authorization", stranger)).status).toBeGreaterThanOrEqual(403);
-    expect((await request(app).put(url).set("Authorization", stranger).send({ documentIds: [] })).status).toBeGreaterThanOrEqual(403);
-    await request(app).put(url).set("Authorization", authorization).send({ documentIds: ["../x"] }).expect(400);
+    expect((await request(app).patch(url).set("Authorization", stranger).send({ documentIds: [] })).status).toBeGreaterThanOrEqual(403);
+    await request(app).patch(url).set("Authorization", authorization).send({ documentIds: ["../x"] }).expect(400);
 
     const stored = fs.readdirSync(path.join(root, "cases", caseId), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
     for (const entry of stored) expect(fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8")).not.toContain("pickedDocuments");
     // The other case findings can be cleared; unpicking all removes the entry.
-    await request(app).put(url).set("Authorization", authorization).send({ documentIds: [] }).expect(200);
+    await request(app).patch(url).set("Authorization", authorization).send({ documentIds: [] }).expect(200);
     expect(await read(authorization)).toEqual([]);
   });
 
