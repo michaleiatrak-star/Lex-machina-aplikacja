@@ -187,7 +187,7 @@ jobs:
           (needs.macos_offline.result == 'success' ||
            (needs.macos_offline.result == 'skipped' && needs.version.outputs.offline != 'true')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
       OFFLINE: ${{ needs.version.outputs.offline }}
 
