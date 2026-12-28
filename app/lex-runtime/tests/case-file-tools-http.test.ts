@@ -135,7 +135,10 @@ function fixture(shareable = false) {
       blockedReferences: [],
       verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
       evidence: [],
-      audit: { result: "PASS", eventCount: 0, closed: true }
+      audit: { result: "PASS", eventCount: 0, closed: true },
+      ...(input.query.includes("Przeanalizuj")
+        ? { documentAnalysis: true as const, documentCoverage: [{ documentId: OUTSIDE, totalPages: 2, pages: [[1, 1]] as [number, number][], status: "PARTIAL" as const }] }
+        : {})
     };
     Object.defineProperty(result, SESSION_EXECUTION_INTERNAL, {
       value: { verificationRecords: [], auditEvents: [], documentAliasDocumentIds: input.caseFiles || input.documentAttachments?.length ? [OUTSIDE] : [] },
@@ -167,6 +170,7 @@ function fixture(shareable = false) {
     caseFileStore: files,
     caseAccessService: cases,
     caseKnowledgeSearch,
+    caseMemoryStore: new EncryptedCaseWorkspaceStore({ rootDir: root }),
     documentService,
     secureCaseUploadStore: uploads,
     sessionExecutor: { execute }
@@ -213,6 +217,24 @@ describe("case file tools over HTTP", () => {
     );
     expect(on.body.answer).toBe("Jan Kowalski nie zapłacił.");
     expect(JSON.stringify(on.body)).not.toContain("caseFiles");
+  });
+
+  it("attaches a half-read document to the workflow's next step when the chat no longer carries it", async () => {
+    const current = fixture();
+    const { authorization, caseId } = await bootstrap(current.app);
+    const send = (query: string) =>
+      request(current.app).post("/api/sessions/execute").set("Authorization", authorization)
+        .send({ query, provider: "anthropic", model: "claude-test", primarySkill: DR, mode: "PRAWNIK", knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 } })
+        .expect(200);
+
+    await send("Przeanalizuj dokumenty i przygotuj pismo.");
+    expect(current.received[0]?.documentAttachments ?? []).toEqual([]);
+    await send("Kontynuuj.");
+    expect(current.received[1]?.documentAttachments).toEqual([expect.objectContaining({ documentId: OUTSIDE, sourceScope: "MANUAL", totalPages: 2 })]);
+    expect(current.received[1]?.unreadPages).toEqual({ [OUTSIDE]: [[2, 2]] });
+    // A question between the steps gets no files the user did not pick.
+    await send("Jaki jest termin zapłaty?");
+    expect(current.received[2]?.documentAttachments ?? []).toEqual([]);
   });
 
   it("protects the key and original content while an editor without reidentification can read a protected artifact", async () => {

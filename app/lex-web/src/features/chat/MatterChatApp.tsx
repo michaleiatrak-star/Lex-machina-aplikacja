@@ -190,6 +190,7 @@ import { conversationTitle, isDefaultCaseName } from "./conversation-title.js";
 import { modelAvailable } from "./model-availability.js";
 import { markWebSearchPromptShown, requestWebSearchSetup, shouldPromptWebSearch, webSearchPromptShown } from "../settings/web-search-setup-prompt.js";
 import { declinesProcessStart, laneRecovery, workflowRecovery, type WorkflowRecovery } from "./workflow-recovery.js";
+import { loadPickedDocuments, savePickedDocuments } from "./picked-documents-store.js";
 import { CoverageLine, RegisterLine, UnfinishedAnalysis, finishAnalysisMessage, unfinishedDocuments } from "../documents/document-coverage-view.js";
 import { CorrectionsDetails } from "./answer-corrections-view.js";
 import { CONTRACT_MODES, automaticContractMode, suggestedContractMode } from "./contract-mode.js";
@@ -2125,6 +2126,11 @@ export default function MatterChatApp({
   const [pickedDocuments, setDocumentAttachments] = useState<
     Array<DocumentAttachmentSelection & { shareableMaskedText?: boolean }>
   >([]);
+  // The case whose picks are in the state: only those are saved for it.
+  const [picksCaseId, setPicksCaseId] = useState("");
+  useEffect(() => {
+    if (picksCaseId && picksCaseId === caseId) savePickedDocuments(user.userId, caseId, pickedDocuments);
+  }, [pickedDocuments, picksCaseId, caseId, user.userId]);
   const [firmKnowledgeWorkspace, setFirmKnowledgeWorkspace] =
     useState<CaseListItem | null>(null);
   const canReadFirmOriginals = firmKnowledgeWorkspace?.canReidentify === true;
@@ -2901,7 +2907,8 @@ export default function MatterChatApp({
   // files just anonymized and attached.
   useEffect(() => {
     setDocumentDropQueue(createDocumentDropQueueState());
-    setDocumentAttachments([]);
+    setDocumentAttachments(loadPickedDocuments(user.userId, caseId));
+    setPicksCaseId(caseId);
     setFirmTemplateIds([]);
     setDirectImages([]);
     setLastDelivery(null);

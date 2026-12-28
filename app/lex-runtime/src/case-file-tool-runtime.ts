@@ -16,6 +16,17 @@ const MAX_READ_CHUNKS = 6;
 // Reads in one turn: the files must not crowd out the answer.
 const DEFAULT_TURN_CHARS = 120_000;
 
+/**
+ * Characters of the case's files the model may read in one turn: 30% of its window, less when the
+ * documents already sent fill it. A fixed 120 000 stopped a model with a 1M window at page 22 of 40
+ * and 19 of 66 while a pleading was being written (user, 2026-12-28).
+ */
+export function caseFileTurnChars(windowTokens: number, charsPerToken: number, sentDocumentTokens: number): number {
+  const share = Math.floor(windowTokens * 0.3);
+  const free = Math.floor(windowTokens * 0.65) - sentDocumentTokens;
+  return Math.max(Math.min(DEFAULT_TURN_CHARS, Math.floor(share * charsPerToken)), Math.floor(Math.min(share, free) * charsPerToken));
+}
+
 export type CaseFileChunk = {
   index: number;
   pageStart: number;

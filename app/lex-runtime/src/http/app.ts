@@ -373,7 +373,7 @@ const ROUTED_WORKFLOW_SKILLS: ReadonlySet<string> = new Set(["analiza-sadowa-v6"
 import { overviewBlock, overviewFromAnswer, overviewRequested, queryWithOverviewTemplate } from "../case-overview.js";
 import { isStepMessage } from "../fact-matrix.js";
 import { missingPages } from "../document-coverage.js";
-import { MAX_WORK_LABEL, caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
+import { MAX_WORK_LABEL, caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, unfinishedDocumentSelections, type CaseWorkItem } from "../case-work.js";
 import { addresseeCourt, courtOfCaseDocuments, type CaseCourt } from "../courts/case-court.js";
 import { courtByName } from "../courts/court-base.js";
 import { checkWokanda, defaultFetchText, effectiveWokandaCourt, parseCommonSignature, type FetchText } from "../courts/wokanda.js";
@@ -11959,6 +11959,35 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             .slice(0, Math.max(0, documentLimit - sessionAttachments.length)),
           ...[...grouped.entries()].filter(([key]) => overflowGroups.has(key)).map(([, attachment]) => attachment)
         );
+      }
+
+      // A workflow's step continues on the documents its analysis has not read to the end, also when the
+      // chat no longer carries them (the case opened again, the application restarted): without them the
+      // step only had the file tool, and a pleading went on from half-read files (user, 2026-12-28).
+      if (!localModel && knowledge.caseId && options.caseMemoryStore && options.caseAccessService && options.caseKnowledgeSearch && isStepMessage(latestUserMessage(request.query))) {
+        try {
+          const stepCaseId = knowledge.caseId;
+          const caseView = options.caseAccessService.openCase(responseAuthContext(res), stepCaseId);
+          const unfinished = await options.caseAccessService.withCaseDataKey(responseAuthContext(res), stepCaseId, "ANALYZE", async (caseDataKey) => {
+            const key = { caseId: stepCaseId, caseDataKey, keyVersion: caseView.keyVersion };
+            const work = (await options.caseMemoryStore!.getCaseMemory(key)).work ?? [];
+            if (!work.some((item) => item.kind === "DOCUMENT_ANALYSIS" && item.status === "OPEN")) return [];
+            return unfinishedDocumentSelections(work, await (options.caseKnowledgeSearch as Pick<LocalCaseKnowledgeSearch, "listDocuments">).listDocuments({ ...key, reviewedOnly: true }), new Set(attachments.map((item) => item.documentId)));
+          });
+          const room = Math.max(0, documentLimit - attachments.length - firmTemplates.length);
+          const added = unfinished.length && room
+            ? await resolveSelectedAttachments(res, unfinished.slice(0, room).map((item) => ({ ...item, caseId: stepCaseId })), [], firmCaseId, evidencePolicyFor(req.body?.evidenceImages, request.model), true, [])
+            : [];
+          if (!added) return;
+          for (const document of added) {
+            // Passages of it found by the search give way to the whole document.
+            const passages = sessionAttachments.findIndex((item) => item.documentId === document.documentId);
+            if (passages >= 0) sessionAttachments.splice(passages, 1);
+            sessionAttachments.push(document);
+          }
+        } catch (error) {
+          console.error("UNFINISHED_DOCUMENTS_ATTACH_FAILED", error instanceof Error ? error.message : String(error));
+        }
       }
 
       // Documents of one case on its shared key: the message is pseudonymized

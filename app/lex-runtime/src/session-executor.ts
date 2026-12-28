@@ -125,7 +125,7 @@ import type {
   LegalSourceTier
 } from "./legal-source-policy.js";
 import { WidgetToolRuntime, widgetsFromAnswer, type WidgetSpec } from "./widget-runtime.js";
-import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from "./case-file-tool-runtime.js";
+import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, caseFileTurnChars, type CaseFileAccess } from "./case-file-tool-runtime.js";
 import { currentReferenceText } from "./skill-selection.js";
 import { euroRatesForDueMonths } from "./nbp-rates.js";
 import { editBlocks, secondReview, secondReviewSection } from "./second-review.js";
@@ -3198,9 +3198,10 @@ export class SafeSessionExecutor implements SessionExecutor {
             markPages,
             ...(request.modelContextTokens
               ? {
-                  maxTurnChars: Math.min(
-                    120_000,
-                    Math.floor(request.modelContextTokens * (request.tokenCharsPerToken ?? 3) * 0.3)
+                  maxTurnChars: caseFileTurnChars(
+                    request.modelContextTokens,
+                    request.tokenCharsPerToken ?? 3,
+                    contextSelection.report.estimatedDocumentTokens
                   )
                 }
               : {})

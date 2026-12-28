@@ -1,3 +1,4 @@
+import { unfinishedDocumentSelections } from "../src/case-work.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -5,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderAdapter, ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
-import { CaseFileToolRuntime, type CaseFileAccess } from "../src/case-file-tool-runtime.js";
+import { CaseFileToolRuntime, caseFileTurnChars, type CaseFileAccess } from "../src/case-file-tool-runtime.js";
 import {
   DocumentAliasRegistry,
   SESSION_EXECUTION_INTERNAL,
@@ -242,5 +243,24 @@ describe("case file tools in a session", () => {
       mode: "PRAWNIK"
     });
     expect(params?.tools?.some((tool) => tool.function.name === "search_case_files") ?? false).toBe(false);
+  });
+});
+
+describe("reading the case's files to the end", () => {
+  it("lets a large window read far more than 120 000 characters, a small one never less than before", () => {
+    expect(caseFileTurnChars(1_000_000, 3, 0)).toBe(900_000);
+    expect(caseFileTurnChars(1_000_000, 3, 600_000)).toBe(150_000);
+    expect(caseFileTurnChars(1_000_000, 3, 900_000)).toBe(120_000);
+    expect(caseFileTurnChars(100_000, 3, 0)).toBe(90_000);
+  });
+
+  it("selects the unfinished documents the message does not carry, whole", () => {
+    const id = (digit: string) => `doc_${digit.repeat(24)}`;
+    const item = (digit: string, status: "OPEN" | "DONE") =>
+      ({ key: `DOCUMENT_ANALYSIS:${id(digit)}`, kind: "DOCUMENT_ANALYSIS" as const, label: "akta.pdf", status, at: "2026-12-28T10:00:00.000Z", documentId: id(digit), totalPages: 40, pages: [[1, 22]] as [number, number][] });
+    const documents = ["1", "2", "3"].map((digit) => ({ documentId: id(digit), chunks: 4 }));
+    expect(unfinishedDocumentSelections([item("1", "OPEN"), item("2", "DONE"), item("3", "OPEN"), item("4", "OPEN")], documents, new Set([id("3")]))).toEqual([
+      { documentId: id("1"), chunkIndices: [1, 2, 3, 4] }
+    ]);
   });
 });
