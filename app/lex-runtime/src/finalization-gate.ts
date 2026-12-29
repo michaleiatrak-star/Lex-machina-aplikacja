@@ -1,3 +1,4 @@
+import { citedSuperscripts } from "./superscripts.js";
 import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
@@ -103,11 +104,11 @@ export function expectedVerificationMarker(
 // "art. 187 § 1 pkt 3 KPC": the point belongs to the provision, so a marker never splits it.
 // "§ 2¹" is its own paragraph (art. 30 § 2¹ KP), not § 2 with a stray digit after the marker;
 // "§ 2–3" is one reference with its act, the marker after the range (C12-007: "§ 2 ⚠️–3").
-const INDEX = "(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\\^\\d+|\\[\\d{1,3}\\]|\\^\\{\\d{1,3}\\}|<sup>\\d{1,3}</sup>)";
+const INDEX = "(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\\^\\d+|\\[\\d{1,3}[a-z]{0,2}\\]|\\^\\{\\d{1,3}[a-z]{0,2}\\}|<sup>\\d{1,3}[a-z]{0,2}</sup>)";
 const SUPERSCRIPT = `${INDEX}?`;
 const UNIT_RANGE = `(?:[–—-]\\d+${SUPERSCRIPT}[a-z]?(?![\\d\\p{L}]))?`;
 const ARTICLE_PATTERN = new RegExp(
-  `${ARTICLE_LEAD}\\d+${SUPERSCRIPT}[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*(?:\\s*§\\s*\\d+${SUPERSCRIPT}[a-zA-Z]*${UNIT_RANGE})?(?:\\s+ust\\.?\\s*\\d+${SUPERSCRIPT}[a-z]*${UNIT_RANGE})?(?:\\s+pkt\\s*\\d+${SUPERSCRIPT}[a-z]*${UNIT_RANGE})?(?:\\s+(?:${SPELLED_ACT_ALTERNATIVES}|${DOTTED_ACT_ALTERNATIVES}|KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP)(?![\\p{L}]))?`,
+  `${ARTICLE_LEAD}\\d+(?:[a-z]{1,4}(?=${INDEX}))?${SUPERSCRIPT}[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*(?:\\s*§\\s*\\d+${SUPERSCRIPT}[a-zA-Z]*${UNIT_RANGE})?(?:\\s+ust\\.?\\s*\\d+${SUPERSCRIPT}[a-z]*${UNIT_RANGE})?(?:\\s+pkt\\s*\\d+${SUPERSCRIPT}[a-z]*${UNIT_RANGE})?(?:\\s+(?:${SPELLED_ACT_ALTERNATIVES}|${DOTTED_ACT_ALTERNATIVES}|KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP)(?![\\p{L}]))?`,
   "giu"
 );
 
@@ -732,7 +733,7 @@ export function detectLegalReferences(text: string): DetectedLegalReference[] {
 }
 
 function comparableClaim(value: string): string {
-  return compactActAbbreviations(value)
+  return compactActAbbreviations(citedSuperscripts(value))
     .normalize("NFKC")
     .toLocaleLowerCase("pl")
     .replace(/[.,;:()[\]{}]/g, " ")

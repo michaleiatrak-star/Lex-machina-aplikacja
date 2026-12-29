@@ -1,3 +1,4 @@
+import { caretSuperscripts } from "./superscripts.js";
 import { quoteEvidenceHash } from "./case-law-verifier.js";
 import { courtOfSignature } from "./court-of-signature.js";
 import { compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
@@ -129,7 +130,7 @@ function ledgerRecordForScope(
 function normalizedClaim(
   value: string
 ): string {
-  return value
+  return caretSuperscripts(value)
     .normalize("NFKC")
     .toLocaleLowerCase("pl")
     .replace(/\s+/gu, " ")
@@ -168,10 +169,8 @@ function journalEli(claim: string): string | null {
 
 // The article number of a statute claim ("art. 385^1 § 1 KC" -> "385^1", "Art. 8a ust. 2" -> "8a").
 function articleNumberOf(claim: string): string | null {
-  const match = /art(?:ykuł\p{L}*|\.)\s*(\d+[a-z]*)(?:\s*\^\s*(\d+)|([¹²³⁴⁵⁶⁷⁸⁹⁰]+))?/iu.exec(claim);
-  if (!match) return null;
-  const sup = match[2] ?? (match[3] ? [...match[3]].map((digit) => String("⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(digit))).join("") : "");
-  return `${match[1]!.toLocaleLowerCase("pl")}${sup ? `^${sup}` : ""}`;
+  // The letter after the superscript too: "477^7b" is not art. 477^7.
+  return /art(?:ykuł\p{L}*|\.)\s*(\d+[a-z]*(?:\^\d+[a-z]*)?)/iu.exec(caretSuperscripts(claim))?.[1]?.toLocaleLowerCase("pl") ?? null;
 }
 
 /**

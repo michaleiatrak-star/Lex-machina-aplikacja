@@ -1,3 +1,4 @@
+import { caretSuperscripts } from "./superscripts.js";
 import { claimAt, statuteClaim, type CitedDocument } from "./case-content-grounding.js";
 import { detectLegalReferences } from "./finalization-gate.js";
 import { nationalRecord } from "./national-rag/references.js";
@@ -127,7 +128,7 @@ function quotesException(item: Record<string, unknown>, documents: CitedDocument
 }
 
 const comparable = (value: string): string =>
-  value.normalize("NFKC").toLocaleLowerCase("pl").replace(/[.,;:()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+  caretSuperscripts(value).normalize("NFKC").toLocaleLowerCase("pl").replace(/[.,;:()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
 
 export type StatuteItem = { document: CitedDocument; record: VerificationRecord };
 

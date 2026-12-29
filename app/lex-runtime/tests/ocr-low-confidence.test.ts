@@ -3,7 +3,7 @@ import request from "supertest";
 import { CompleteDocumentIngestor } from "../src/document-ingestion.js";
 import { LocalPrivateDocumentService } from "../src/document-service.js";
 import { createLexHttpApp } from "../src/http/app.js";
-import { lowConfidencePage, lowLineShare } from "../src/ocr-page-quality.js";
+import { lowConfidencePage, lowLineShare, unreadImagePage } from "../src/ocr-page-quality.js";
 
 const IMAGE = { jpeg: "/9j/AAAA", width: 10, height: 10, unread: [] as Array<[number, number, number, number]> };
 
@@ -63,5 +63,15 @@ describe("low-certainty OCR pages (task 06)", () => {
     const response = await request(app).post(`/api/documents/doc_${"a".repeat(24)}/pages/1/vision-read`).send({});
     expect(response.status).toBe(503);
     expect(response.body.error).toBe("VISION_MODEL_UNAVAILABLE");
+  });
+});
+
+describe("a photo without any read text", () => {
+  const scan = { jpeg: IMAGE.jpeg, width: 10, height: 10 } as never;
+  it("is marked for the preview; blank PDF pages, read photos and typed pages are not", () => {
+    expect(unreadImagePage({ source: "BLANK", text: "", image: IMAGE as never }, "image/jpeg")).toBe(true);
+    expect(unreadImagePage({ source: "BLANK", text: "", image: IMAGE as never }, "application/pdf")).toBe(false);
+    expect(unreadImagePage({ source: "OCR", text: "Pismo", image: IMAGE as never }, "image/jpeg")).toBe(false);
+    expect(unreadImagePage({ source: "BLANK", text: "Pismo", scan, editedByUser: true }, "image/jpeg")).toBe(false);
   });
 });

@@ -21,3 +21,8 @@ export function lowConfidencePage(page: Pick<IngestedPage, "source" | "confidenc
   const share = lowLineShare(page);
   return share !== null && share >= LOW_LINE_SHARE;
 }
+
+/** A photo or scan the OCR read no text from: not a blank page to the user, who sees the picture. */
+export function unreadImagePage(page: Pick<IngestedPage, "source" | "text" | "image" | "scan" | "editedByUser">, mediaType: string): boolean {
+  return mediaType.startsWith("image/") && page.source === "BLANK" && !page.editedByUser && !page.text.trim() && Boolean(page.image ?? page.scan);
+}

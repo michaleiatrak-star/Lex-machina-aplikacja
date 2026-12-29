@@ -10,13 +10,8 @@ import {
   hkdfSync,
   randomBytes
 } from "node:crypto";
-import {
-  mkdir,
-  open,
-  readFile,
-  rename,
-  rm
-} from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { open, rename, rm } from "../locked-file.js";
 import os from "node:os";
 import path from "node:path";
 import {

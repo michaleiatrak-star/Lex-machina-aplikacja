@@ -93,6 +93,7 @@ import { CaseCollaborationPanel } from "../cases/CaseCollaborationPanel.js";
 import { DocumentCitationContent } from "../documents/DocumentCitationContent.js";
 import type { SourceClaim } from "./SourceLinkedText.js";
 import { documentFailure, privacyConfirmFailure } from "../documents/document-errors.js";
+import { closePreview, type QueuedPreview } from "../documents/preview-queue.js";
 import { DocumentPrivacyPanel } from "../privacy/DocumentPrivacyPanel.js";
 import { PrivacyPreview, type PrivacyPreviewRequest } from "../privacy/PrivacyPreview.js";
 import { CaseLawLibrarySection } from "../library/CaseLawLibrarySection";
@@ -212,6 +213,7 @@ import {
   createDocumentStagingState,
   setStagedDocumentMode,
   stageDocuments,
+  skipStagedDocument,
   takeStagedDocuments,
   updateStagedDocument
 } from "../documents/document-staging.js";
@@ -925,6 +927,17 @@ export function pendingFileMessage(
 /** Files added to the chat that still wait for the anonymisation choice: a message sent now would go without them. */
 export function undecidedFilesMessage(names: readonly string[]): string {
   return `${t("Dodane pliki: zdecyduj o anonimizacji")}: ${names.join(", ")}. ${t("Odczyt (OCR tylko dla skanów) trwa w tle; plik trafi do rozmowy po Twoim wyborze.")}`;
+}
+
+/** What the files added in the chat hold a message back for right now; "" when nothing does. */
+export function heldMessageReason(
+  dropped: ReadonlyArray<{ name: string }>,
+  staged: ReadonlyArray<{ file?: { name: string }; status?: "PROCESSING" | "PENDING" | "SAVING" | "FAILED"; error?: string }>,
+  undecided: readonly string[]
+): string {
+  if (dropped.length > 0) return pendingFileMessage(dropped[0]?.name, "PROCESSING");
+  if (staged.length > 0) return pendingFileMessage(staged[0]?.file?.name, staged[0]?.status ?? "PENDING", staged[0]?.error);
+  return undecided.length > 0 ? undecidedFilesMessage(undecided) : "";
 }
 
 export function directDocumentRequest(
@@ -1799,10 +1812,15 @@ export default function MatterChatApp({
   const [caseFilesRetries, setCaseFilesRetries] = useState(0);
   const [caseFileErrors, setCaseFileErrors] = useState<Record<string, string>>({});
   // A processed document waiting for the user's confirmation in its preview.
-  const [privacyPreview, setPrivacyPreview] = useState<{
-    request: PrivacyPreviewRequest;
-    resolve: (result: Awaited<ReturnType<typeof finalizeCaseDocument>> | null) => void;
-  } | null>(null);
+  const [privacyPreviews, setPrivacyPreviews] = useState<
+    Array<QueuedPreview<PrivacyPreviewRequest, Awaited<ReturnType<typeof finalizeCaseDocument>>>>
+  >([]);
+  const privacyPreview = privacyPreviews[0] ?? null;
+  function endPrivacyPreview(documentId: string, result: Awaited<ReturnType<typeof finalizeCaseDocument>> | null): void {
+    closePreview(privacyPreviews, documentId, result);
+    // Previews queued while this one was being saved stay in the queue.
+    setPrivacyPreviews((current) => closePreview(current, documentId, result));
+  }
   const [privacyPreviewBusy, setPrivacyPreviewBusy] = useState(false);
   // A failed confirmation keeps the preview open with the user's marks and says why.
   const [privacyPreviewError, setPrivacyPreviewError] = useState("");
@@ -1814,7 +1832,7 @@ export default function MatterChatApp({
     keepClear: boolean
   ): Promise<Awaited<ReturnType<typeof finalizeCaseDocument>> | null> {
     return new Promise((resolve) =>
-      setPrivacyPreview({ request: { caseId: targetCase, review, fileName, keepClear }, resolve })
+      setPrivacyPreviews((current) => [...current, { request: { caseId: targetCase, review, fileName, keepClear }, resolve }])
     );
   }
   // Stage and page of documents processed from the chat (staged file id or upload id).
@@ -2180,6 +2198,16 @@ export default function MatterChatApp({
   const [documentDropQueue, setDocumentDropQueue] = useState(
     createDocumentDropQueueState
   );
+  // The notice that a file holds the message back follows the files: it stayed under a file already
+  // marked as ready (user report 2026-12-29). Another error shown meanwhile is left alone.
+  const heldNotice = useRef("");
+  const heldNow = heldMessageReason(documentDropQueue.files, documentStaging.items, filesToDecide.map((file) => file.filename));
+  useEffect(() => {
+    const shown = heldNotice.current;
+    if (!shown || shown === heldNow) return;
+    heldNotice.current = heldNow;
+    setExecutionError((current) => (current === shown ? heldNow : current));
+  }, [heldNow]);
   const [dropActive, setDropActive] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -3524,8 +3552,10 @@ export default function MatterChatApp({
     file: File,
     review: Awaited<ReturnType<typeof processStoredCaseFile>>
   ): Promise<void> {
+    if (skippedStaged.current.has(id)) return;
     const targetCase = caseId;
     const finalized = await previewThenFinalize(targetCase, review, file.name, true);
+    if (skippedStaged.current.has(id)) return;
     if (!finalized) {
       setDocumentStaging((current) => updateStagedDocument(current, id, { status: "PENDING" }));
       return;
@@ -3624,6 +3654,13 @@ export default function MatterChatApp({
         );
       }
     }
+  }
+
+  // Skipped while being read: the reading ends in the background, nothing is shown or attached.
+  const skippedStaged = useRef(new Set<string>());
+  function skipStaged(id: string): void {
+    skippedStaged.current.add(id);
+    setDocumentStaging((current) => skipStagedDocument(current, id));
   }
 
   function removeStagedDocuments(ids?: string[]): void {
@@ -4725,19 +4762,16 @@ export default function MatterChatApp({
     ) return;
     // Plik w kolejce (przetwarzany, czeka na decyzję albo z błędem odczytu) nie trafiłby do
     // wiadomości: model odpowiadałby bez niego ("nie widzę wyroku"). Najpierw decyzja o pliku.
-    if (documentDropQueue.files.length > 0 || documentStaging.items.length > 0) {
-      const staged = documentStaging.items[0];
-      setExecutionError(
-        documentDropQueue.files.length > 0
-          ? pendingFileMessage(documentDropQueue.files[0]?.name, "PROCESSING")
-          : pendingFileMessage(staged?.file?.name, staged?.status ?? "PENDING", staged?.error)
-      );
-      return;
-    }
     // The same for a file of the case added from the chat and not yet chosen: the model answered that there was no
     // document (live test 2026-12-26). "Później" under the file lets the message go without it.
-    if (options.fromComposer && filesToDecide.length > 0) {
-      setExecutionError(undecidedFilesMessage(filesToDecide.map((file) => file.filename)));
+    const held = heldMessageReason(
+      documentDropQueue.files,
+      documentStaging.items,
+      options.fromComposer ? filesToDecide.map((file) => file.filename) : []
+    );
+    if (held) {
+      heldNotice.current = held;
+      setExecutionError(held);
       return;
     }
     saveLastUsedModel(user.userId, { provider, model });
@@ -6031,12 +6065,8 @@ export default function MatterChatApp({
                       >
                         {t("Zapisz bez przetwarzania")}
                       </Button>
-                      <Button
-                        type="button"
-                        disabled={item.status === "SAVING"}
-                        onClick={() => removeStagedDocuments([item.id])}
-                      >
-                        {t("Usuń")}
+                      <Button type="button" onClick={() => skipStaged(item.id)}>
+                        {item.status === "SAVING" ? t("Pomiń ten plik") : t("Usuń")}
                       </Button>
                     </span>
                   </li>
@@ -6089,9 +6119,8 @@ export default function MatterChatApp({
               )
             }
             onCancel={() => {
-              privacyPreview.resolve(null);
               setPrivacyPreviewError("");
-              setPrivacyPreview(null);
+              endPrivacyPreview(privacyPreview.request.review.documentId, null);
             }}
             onConfirm={(directives) => {
               setPrivacyPreviewBusy(true);
@@ -6099,8 +6128,7 @@ export default function MatterChatApp({
               void finalizeCaseDocument(privacyPreview.request.caseId, privacyPreview.request.review.documentId, directives, undefined, true)
                 .then((result) => {
                   guideSignal("privacy-saved");
-                  privacyPreview.resolve(result);
-                  setPrivacyPreview(null);
+                  endPrivacyPreview(privacyPreview.request.review.documentId, result);
                 })
                 .catch((failure) => setPrivacyPreviewError(privacyConfirmFailure(failure)))
                 .finally(() => setPrivacyPreviewBusy(false));
@@ -7767,7 +7795,7 @@ export default function MatterChatApp({
                                       busy: pickerAnonymizing === item.uploadId,
                                       progress: documentProgress[item.uploadId],
                                       error: caseFileErrors[item.uploadId],
-                                      reviewing: privacyPreview?.request.caseId === caseId && privacyPreview?.request.fileName === item.filename
+                                      reviewing: privacyPreviews.some((entry) => entry.request.caseId === caseId && entry.request.fileName === item.filename)
                                     })}
                                   </small>
                                 </span>

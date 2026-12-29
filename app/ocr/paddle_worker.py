@@ -12,7 +12,7 @@ from pathlib import Path
 
 import fitz
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 try:  # HEIC photos (iPhone); without the package such a file fails with a named error.
     from pillow_heif import register_heif_opener
@@ -1148,6 +1148,11 @@ def load_engine(lang: str, unwarp: bool, device: str | None) -> dict:
     return {"ocr": ocr, "fold": fold, "kwargs": ocr_kwargs, "loadSeconds": time.perf_counter() - started}
 
 
+def photo_pixels(source: Image.Image) -> np.ndarray:
+    """A photo as it is meant to be seen: phones store it lying down and note the turn in EXIF."""
+    return np.array(ImageOps.exif_transpose(source).convert("RGB"))
+
+
 def run_job(engine: dict, input_path: str, output_path: str, pages: list[int], mode: str, dpi: int, evidence: str | None, line_crops: bool, load_seconds: float) -> None:
     """One document (or its pages) read with loaded models; the result file and the stats line."""
     ocr = engine["ocr"]
@@ -1165,7 +1170,7 @@ def run_job(engine: dict, input_path: str, output_path: str, pages: list[int], m
         if pages != [1]:
             raise ValueError("image mode accepts only page 1")
         with Image.open(input_path) as source:
-            image = np.array(source.convert("RGB"))
+            image = photo_pixels(source)
         results.append(
             predict_page(ocr, image, 1, evidence_dir, line_crops, stamps=stamp_split and not ocr_kwargs["use_doc_unwarping"], fold=fold)
         )

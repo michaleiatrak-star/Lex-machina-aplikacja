@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directImageType, pendingFileMessage, undecidedFilesMessage, directDocumentRequest, letterDocumentPlan, offersAnswerFile, pleadingPipelineNeeded, refersToLastAnswer } from "./MatterChatApp.js";
+import { heldMessageReason, directImageType, pendingFileMessage, undecidedFilesMessage, directDocumentRequest, letterDocumentPlan, offersAnswerFile, pleadingPipelineNeeded, refersToLastAnswer } from "./MatterChatApp.js";
 
 describe("rozpoznanie prośby o plik pisma", () => {
   it("doc, docx, Word i „plik” z czasownikiem to generowanie .docx", () => {
@@ -265,5 +265,14 @@ describe("przycisk „Pobierz .docx” przy odpowiedzi", () => {
     expect(offersAnswerFile([kept("a"), kept("b")], "b")).toBe(true);
     expect(offersAnswerFile([kept("a"), { id: "b", generatedDocument: { artifactId: "x" } as never }], "a")).toBe(false);
     expect(offersAnswerFile([{ id: "a" }], "a")).toBe(false);
+  });
+});
+
+describe("the notice that a file holds the message back", () => {
+  it("follows the files and is empty once they are ready", () => {
+    expect(heldMessageReason([{ name: "zdjecie.jpg" }], [], [])).toContain("Plik zdjecie.jpg jest jeszcze przetwarzany");
+    expect(heldMessageReason([], [{ file: { name: "umowa.pdf" }, status: "FAILED", error: "brak OCR" }], [])).toContain("nie został odczytany: brak OCR");
+    expect(heldMessageReason([], [], ["skan.png"])).toContain("skan.png");
+    expect(heldMessageReason([], [], [])).toBe("");
   });
 });

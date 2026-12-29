@@ -1,3 +1,4 @@
+import { citedSuperscripts } from "./superscripts.js";
 // Kotwica do jednostki redakcyjnej w oficjalnym tekście ELI: link źródła wskazuje
 // konkretny artykuł/§/ust./pkt, a nie sam akt. Reguły wyboru jednostki jak w
 // shared/tools/eli_art_extract.py (część „Tekst jednolity", przytoczenia pomijane,
@@ -51,12 +52,8 @@ export function articleIdsFromHeading(match: RegExpMatchArray): string[] {
 
 /** „11^1”, „11[1]”, „11 [1a]”, „art. 11¹” -> „11¹” / „11¹a”; inny zapis bez zmian (małe litery). */
 export function normalizeArticleId(raw: string): string {
-  const value = raw.replace(/^art\.?\s*/iu, "").replace(/\s+/gu, "").toLocaleLowerCase("pl");
-  const marked = /^(\d+[a-z]{0,4})(?:\[(\d+)([a-z]{0,4})\]|\^(\d+)([a-z]{0,4}))$/u.exec(value);
-  if (!marked) return value;
-  const digits = marked[2] ?? marked[4]!;
-  const letters = marked[3] ?? marked[5] ?? "";
-  return `${marked[1]}${[...digits].map((digit) => TO_SUPERSCRIPT[Number(digit)]).join("")}${letters}`;
+  const value = citedSuperscripts(`art. ${raw.replace(/^art\.?\s*/iu, "").replace(/\s+/gu, "")}`).slice(5).toLocaleLowerCase("pl");
+  return value;
 }
 
 const SUPERSCRIPT: Record<string, string> = {

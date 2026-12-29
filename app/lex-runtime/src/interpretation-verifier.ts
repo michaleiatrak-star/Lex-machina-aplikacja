@@ -1,3 +1,4 @@
+import { htmlSuperscripts } from "./superscripts.js";
 import type { VerificationRecord } from "./verification-ledger.js";
 
 // Interpretacje podatkowe (KIS, MF) wg PRAWO-HARDGATE: sygnatura sprawdzana w EUREKA
@@ -60,7 +61,7 @@ function normalized(value: string): string {
 }
 
 function textFromHtml(html: string): string {
-  return html
+  return htmlSuperscripts(html)
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, "\n")
     .replace(/<[^>]+>/g, " ")

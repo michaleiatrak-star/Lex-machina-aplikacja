@@ -1,3 +1,4 @@
+import { nfkcKeepingSuperscripts, htmlSuperscripts } from "./superscripts.js";
 import { pageRenderer } from "./browser-render.js";
 import { clearLawSourceSession, LAW_SOURCE_VERIFICATION_REQUIRED, lawSourceSessionHeaders, registerPageCheck } from "./eli/law-source-sessions.js";
 import { requestWindowPage, WINDOW_READ_HOSTS, WINDOW_READ_WAIT_MS, windowPresent } from "./eli/law-source-window-pages.js";
@@ -770,8 +771,8 @@ function textFromBody(
         "html"
       )
   ) {
-    return decodeEntities(
-      raw
+    return nfkcKeepingSuperscripts(decodeEntities(
+      htmlSuperscripts(raw)
         .replace(
           /<script\b[^>]*>[\s\S]*?<\/script>/giu,
           " "
@@ -788,10 +789,7 @@ function textFromBody(
           /<[^>]+>/gu,
           " "
         )
-    )
-      .normalize(
-        "NFKC"
-      )
+    ))
       .replace(
         /[ \t\f\v]+/gu,
         " "
@@ -942,7 +940,7 @@ async function officeText(body: Uint8Array, contentType: string, maxChars: numbe
     if (type === DOCX_TYPE || type === ODT_TYPE) {
       const { LocalOfficeDocumentTextExtractor } = await import("./office-document-extractor.js");
       const text = await new LocalOfficeDocumentTextExtractor().extract(new Uint8Array(body), type);
-      return text.normalize("NFKC").replace(/[ \t]+/g, " ").trim().slice(0, maxChars);
+      return nfkcKeepingSuperscripts(text).replace(/[ \t]+/g, " ").trim().slice(0, maxChars);
     }
     return legacyWordText(body).slice(0, maxChars);
   } catch {
@@ -961,14 +959,14 @@ export function legacyWordText(body: Uint8Array): string {
   const wide = runs(new TextDecoder("utf-16le").decode(body));
   const narrow = runs(new TextDecoder("windows-1250").decode(body));
   const letters = (items: string[]) => items.join("").replace(/[^\p{L}]/gu, "").length;
-  return (letters(wide) >= letters(narrow) ? wide : narrow).join("\n").normalize("NFKC").trim();
+  return nfkcKeepingSuperscripts((letters(wide) >= letters(narrow) ? wide : narrow).join("\n")).trim();
 }
 
 async function pdfText(body: Uint8Array, maxChars: number): Promise<string> {
   try {
     const { LocalPdfTextExtractor } = await import("./pdf-text-extractor.js");
-    const extracted = await new LocalPdfTextExtractor().extract(new Uint8Array(body));
-    return extracted.text.normalize("NFKC").replace(/[ \t]+/g, " ").trim().slice(0, maxChars);
+    const extracted = await new LocalPdfTextExtractor(undefined, { raised: true }).extract(new Uint8Array(body));
+    return nfkcKeepingSuperscripts(extracted.text).replace(/[ \t]+/g, " ").trim().slice(0, maxChars);
   } catch {
     return "";
   }

@@ -72,6 +72,16 @@ describe("preview before a document is finalized", () => {
     expect(html).not.toContain("privacy-preview-mark");
   });
 
+  it("a photo without read text says so and offers typing it, with the photo on screen", () => {
+    const empty: DocumentReviewResponse = { ...review, mediaType: "image/jpeg", pages: [{ page: 1, text: "", source: "BLANK", unread: true }], suggestions: [] };
+    const html = renderToStaticMarkup(
+      <PrivacyPreview caseId="case_1" review={empty} fileName="zdjecie.jpg" keepClear onConfirm={() => undefined} onCancel={() => undefined} />
+    );
+    expect(html).toContain("Na tym zdjęciu nie znaleziono tekstu");
+    expect(html).toContain("Wpisz tekst ręcznie");
+    expect(html).toContain("privacy-preview is-split");
+  });
+
   it("a scanned document: the original next to the text, doubtful lines and fixes point at it", () => {
     const html = renderToStaticMarkup(
       <PrivacyPreview caseId="case_1" review={review} fileName="pismo.pdf" keepClear={false} onConfirm={() => undefined} onCancel={() => undefined} />

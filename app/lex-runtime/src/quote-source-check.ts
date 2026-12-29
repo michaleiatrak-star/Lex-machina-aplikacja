@@ -4,6 +4,7 @@
 // (QUOTE_UNSOURCED_MARKER). Both go to the correction round with the source's own words, so the
 // model replaces the quote with the exact wording or drops the quotation marks (user, 2026-11-08:
 // "w przypadku błędu ustawa–cytat ma być korekta w rundzie poprawczej; to samo źródło–cytat").
+import { withSuperscripts } from "./superscripts.js";
 import { actIdentity, KNOWN_ACT_KEYS } from "./act-identity.js";
 import { QUOTE_UNSOURCED_MARKER } from "./document-citations.js";
 
@@ -21,7 +22,7 @@ const PROVISION = /\bart\.\s*(\d+[a-z]?(?:\^\d+|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 export function normalizedWords(value: string): string {
-  return value
+  return withSuperscripts(value)
     .normalize("NFKC")
     .replace(/­/gu, "")
     .replace(/(\p{L})-\s*\n\s*(\p{L})/gu, "$1$2")

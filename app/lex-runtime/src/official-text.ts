@@ -1,3 +1,4 @@
+import { htmlSuperscripts, raisedPiece } from "./superscripts.js";
 /** Readable text of an official decision page (HTML), shared by verification, preview and the local store. */
 
 export function decodeEntities(value: string): string {
@@ -15,7 +16,7 @@ export function decodeEntities(value: string): string {
 /** Readable text of a decision page: paragraphs kept, markup and scripts dropped. */
 export function documentText(html: string): string {
   return decodeEntities(
-    html
+    htmlSuperscripts(html)
       .replace(/<(script|style|head|title|nav|header|footer|noscript)\b[\s\S]*?<\/\1\s*>/gi, " ")
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<\/(p|div|li|h[1-6]|tr|table|section|article|blockquote)\s*>/gi, "\n")
@@ -52,7 +53,10 @@ export function snLinesInOrder(html: string): string {
         if (last && part.top - last.top <= 5) last.parts.push(part);
         else lines.push({ top: part.top, parts: [part] });
       }
-      const ordered = lines.map((line) => `<p>${line.parts.sort((a, b) => a.left - b.left).map((part) => part.text).join(" ")}</p>`).join("");
+      const ordered = lines.map((line) => `<p>${line.parts.sort((a, b) => a.left - b.left).reduce((text, part, index, all) => {
+        const above = raisedPiece(text, part.text, [all[index - 1], all[index + 1]].some((other) => other !== undefined && other.top > part.top), all[index + 1]?.text);
+        return above ? text.trimEnd() + above : text ? `${text} ${part.text}` : part.text;
+      }, "")}</p>`).join("");
       // The page's own tags stay around the lines ("</body>" ends the last page).
       return page.replace(placed, "").replace(/^(<div class=["']pg["'][^>]*>)?/iu, (tag) => `${tag}${ordered}`);
     })

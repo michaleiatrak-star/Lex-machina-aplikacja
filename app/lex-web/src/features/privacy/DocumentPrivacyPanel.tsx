@@ -425,6 +425,22 @@ export function DocumentPrivacyPanel({
     }
   }
 
+  // Also while the file is being read: a read that hangs must not hold the queue and the message.
+  function skipIncoming(): void {
+    openCall.current += 1;
+    if (incomingFile) prepared.current.delete(incomingFile);
+    setLoading(false);
+    setProgress(null);
+    setReview(null);
+    setDirectives([]);
+    setArchiveUpload(null);
+    activeFileRef.current = null;
+    setActiveFileName("");
+    setError("");
+    setFailure(null);
+    onIncomingFileConsumed?.("SKIPPED");
+  }
+
   // Back to one file of the batch: its preview with the decisions made so far.
   function editDraft(
     draft: DocumentPrivacyDraft
@@ -674,6 +690,9 @@ export function DocumentPrivacyPanel({
             }}
           />
         </label>
+        {incomingFile && loading ? (
+          <Button type="button" onClick={skipIncoming}>{t("Pomiń ten plik")}</Button>
+        ) : null}
         {loading && progress ? (
           <div className="workspace-progress" role="status" aria-live="polite">
             <progress max={100} value={progressPercent(progress)} />
@@ -750,20 +769,7 @@ export function DocumentPrivacyPanel({
                 }}
               />
               {incomingFile ? (
-                <Button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => {
-                    setReview(null);
-                    setDirectives([]);
-                    setArchiveUpload(null);
-                    activeFileRef.current = null;
-                    setActiveFileName("");
-                    setError("");
-                    setFailure(null);
-                    onIncomingFileConsumed?.("SKIPPED");
-                  }}
-                >
+                <Button type="button" onClick={skipIncoming}>
                   {t("Pomiń ten plik")}
                 </Button>
               ) : null}

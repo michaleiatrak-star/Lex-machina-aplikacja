@@ -12,7 +12,7 @@ import { documentWork } from "./document-work.js";
 import { restoreOcrSpacing } from "./ocr-spacing.js";
 import { markOcrReview } from "./ocr-review.js";
 import { correctWithVision, enoughMemoryForVision, withoutLineCrops, type ReadLine, type ReadPage } from "./ocr-vision.js";
-import { lowConfidencePage } from "./ocr-page-quality.js";
+import { lowConfidencePage, unreadImagePage } from "./ocr-page-quality.js";
 import {
   maskBoxes,
   protectedValues,
@@ -388,6 +388,8 @@ export type PublicDocumentReview = {
     editedByUser?: boolean;
     // OCR read with low certainty (ocr-page-quality.ts): to check against the scan.
     lowConfidence?: true;
+    // A photo the OCR read no text from: the user sees the picture and types or re-reads the text.
+    unread?: true;
   }>;
   // The local vision model can read a low-certainty page again (installed and able to read pages).
   visionReread?: true;
@@ -1173,9 +1175,10 @@ implements DocumentService {
         ...(page.review?.length
           ? { review: page.review }
           : {}),
-        ...(lowConfidencePage(page) ? { lowConfidence: true as const } : {})
+        ...(lowConfidencePage(page) ? { lowConfidence: true as const } : {}),
+        ...(unreadImagePage(page, mediaType) ? { unread: true as const } : {})
       })),
-      ...(source.pages.some((page) => lowConfidencePage(page)) && this.visionReader?.()?.readPage ? { visionReread: true as const } : {}),
+      ...(source.pages.some((page) => lowConfidencePage(page) || unreadImagePage(page, mediaType)) && this.visionReader?.()?.readPage ? { visionReread: true as const } : {}),
       suggestions
     };
   }

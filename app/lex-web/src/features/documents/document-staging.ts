@@ -91,6 +91,12 @@ export function takeStagedDocuments(
   };
 }
 
+/** "Pomiń ten plik": also a file still being read leaves the list, so it cannot hold a message back. */
+export function skipStagedDocument(state: DocumentStagingState, id: string): DocumentStagingState {
+  const items = state.items.filter((item) => item.id !== id);
+  return { items, rejected: items.length === 0 ? 0 : state.rejected };
+}
+
 export function setStagedDocumentMode(
   state: DocumentStagingState,
   id: string,

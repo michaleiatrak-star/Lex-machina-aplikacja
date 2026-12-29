@@ -6,6 +6,7 @@
 // gaps are. Without a boundary nothing is attributed to the court. Who says what is one mechanism
 // for the semantic judge and this reader: court-roles.ts.
 
+import { flattenedNumber, rulingSuperscripts } from "./superscripts.js";
 import { boundaryLine, reasoningRoles, rulingLevel } from "./court-roles.js";
 import { actIdentity, actMentions, actQueryKey, actResolver, settledAct, type ActSource } from "./act-identity.js";
 import { signaturesIn } from "./court-of-signature.js";
@@ -254,12 +255,12 @@ export function referenceKind(sentence: string): ReferenceKind {
 
 /** "art. 16 ust. 1 pkt 4" in the text: units exact (pkt 4 is not pkt 40), spaces and "ust."/"ust" free. */
 export function provisionPattern(provision: string): RegExp | null {
-  const match = /^\s*art\.?\s*(\d+[a-z]*)(?:\s*(?:ust\.?|§)\s*(\d+[a-z]*))?(?:\s*pkt\.?\s*(\d+[a-z]*))?(?:\s*lit\.?\s*([a-z]+))?\s*$/iu.exec(provision);
+  const match = /^\s*art\.?\s*(\d+[a-z]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-z]*)(?:\s*(?:ust\.?|§)\s*(\d+[a-z]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-z]*))?(?:\s*pkt\.?\s*(\d+[a-z]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-z]*))?(?:\s*lit\.?\s*([a-z]+))?\s*$/iu.exec(rulingSuperscripts(provision));
   if (!match) return null;
   const [, article, paragraph, point, letter] = match;
-  const unit = (prefix: string, value: string | undefined): string => (value ? `\\s*${prefix}\\s*${escape(value)}(?![\\p{L}\\d])` : "");
+  const unit = (prefix: string, value: string | undefined): string => (value ? `\\s*${prefix}\\s*${escape(value)}(?![\\p{L}\\d⁰¹²³⁴⁵⁶⁷⁸⁹])` : "");
   return new RegExp(
-    `(?<![\\p{L}\\d])art\\.?\\s*${escape(article!)}(?![\\p{L}\\d])${unit("(?:ust\\.?|§)", paragraph)}${unit("pkt\\.?", point)}${unit("lit\\.?", letter)}`,
+    `(?<![\\p{L}\\d])art\\.?\\s*(?:${[article!, flattenedNumber(article!)].filter((item) => item !== null).map((item) => escape(item!)).join("|")})(?![\\p{L}\\d⁰¹²³⁴⁵⁶⁷⁸⁹])${unit("(?:ust\\.?|§)", paragraph)}${unit("pkt\\.?", point)}${unit("lit\\.?", letter)}`,
     "giu"
   );
 }
@@ -285,7 +286,8 @@ const GLUED: Array<[RegExp, string]> = [
 export function unglue(text: string): string {
   let out = text;
   for (const [pattern, replacement] of GLUED) out = out.replace(pattern, replacement);
-  return out;
+  // "art. 385[1]", "385 1", "385(1)", "190 a k.k.": before, rulings on art. 385¹ were indexed under art. 385.
+  return rulingSuperscripts(out);
 }
 
 /**
@@ -354,12 +356,16 @@ export function provisionReferences(text: string, provision: string, court = "",
 // ── Provision index (held per document in the database: a provision is found by key, not by reading texts).
 
 const KIND_RANK: Record<ReferenceKind, number> = { cites: 0, applies: 1, interprets: 2, questions: 3 };
-export const REFERENCE = /(?<![\p{L}\d])art\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d])(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*lit\.?\s*([a-z]{1,2})(?![\p{L}\d]))?/giu;
+const NUMBERED = "(\\d+[a-z]{0,3}(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]{0,2})?)(?![\\p{L}\\d⁰¹²³⁴⁵⁶⁷⁸⁹])";
+export const REFERENCE = new RegExp(`(?<![\\p{L}\\d])art\\.?\\s*${NUMBERED}(?:\\s*(ust\\.?|§)\\s*${NUMBERED})?(?:\\s*pkt\\.?\\s*${NUMBERED})?(?:\\s*lit\\.?\\s*([a-z]{1,2})(?![\\p{L}\\d]))?`, "giu");
 
 /** The index key of a provision: "art. 16 ust. 1 pkt 4" to "16 ust 1 pkt 4 " (prefix of its sub-units' keys); null when not one. */
 export function provisionKey(provision: string): string | null {
-  const match = /^\s*art\.?\s*(\d+[a-z]{0,3})(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3}))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3}))?(?:\s*lit\.?\s*([a-z]{1,2}))?\s*$/iu.exec(provision);
-  return match ? keyOf(match) : null;
+  const written = rulingSuperscripts(provision);
+  REFERENCE.lastIndex = 0;
+  const match = REFERENCE.exec(written);
+  REFERENCE.lastIndex = 0;
+  return match && !written.slice(0, match.index).trim() && !written.slice(match.index + match[0].length).trim() ? keyOf(match) : null;
 }
 
 function keyOf(match: RegExpExecArray | RegExpMatchArray): string {
@@ -493,7 +499,7 @@ export function basisIndexEntries(bases: readonly string[], text: string | null,
   const entries = new Map<string, ProvisionIndexEntry>();
   for (const basis of bases.slice(0, 60)) {
     const publication = PUBLICATION.exec(basis);
-    const body = expandBasis(publication ? basis.slice(publication[0].length) : basis);
+    const body = rulingSuperscripts(expandBasis(publication ? basis.slice(publication[0].length) : basis));
     const pub = publication ? publicationKey(basis)! : null;
     const fromPublication = publication
       ? (text ? actOfPublication(text, publication[1]!, publication[3]!, publication[2]) : null) ?? known(pub!) ?? publishedAs(pub!) ?? pub
