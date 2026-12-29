@@ -62,3 +62,12 @@ describe("SPO / SPR: reklamacja, rękojmia, odstąpienie od umowy", () => {
     expect(code("Jak odstąpić od umowy?")).toBeNull();
   });
 });
+
+describe("a question that only names a letter", () => {
+  it.each(["Czy wysłanie wezwania do zapłaty przerywa bieg przedawnienia?", "Kiedy wypowiedzenie umowy najmu jest skuteczne?", "Czy skarga do UODO jest płatna?"])("%s", (text) => {
+    expect(code(text)).toBeNull();
+  });
+  it.each(["Czy możesz przygotować wezwanie do zapłaty?", "Wezwanie do zapłaty 5000 zł dla kontrahenta"])("an order stays one: %s", (text) => {
+    expect(code(text)).toBe("SPE");
+  });
+});

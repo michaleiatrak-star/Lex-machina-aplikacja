@@ -60,7 +60,10 @@ export type SupremeCourtCaseVerificationResult = {
     form?: string;
     sourceUrl: string;
     contentScope: "FULL_TEXT";
+    /** For comparison only (upper case, no full stops, no paragraphs). */
     normalizedFullText: string;
+    /** The official text as written: what the model reads and quotes. */
+    text?: string;
   };
   reason?: string;
 };
@@ -919,7 +922,8 @@ export class SupremeCourtCaseVerifier {
             ...(local.form ? { form: local.form } : {}),
             sourceUrl: local.cardUrl,
             contentScope: "FULL_TEXT",
-            normalizedFullText: officialText
+            normalizedFullText: officialText,
+            text: local.text
           }
         };
       }
@@ -1253,7 +1257,8 @@ export class SupremeCourtCaseVerifier {
         contentScope:
           "FULL_TEXT",
         normalizedFullText:
-          officialText
+          officialText,
+        text: documentText(html)
       }
     };
   }

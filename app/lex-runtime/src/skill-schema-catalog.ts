@@ -112,6 +112,15 @@ const REVIEW =
 const HOW_TO =
   /(?:^|[.!?]\s+|,\s*)(?:a\s+)?(?:jak|co\s+(?:w\s+(?:niej|nim)\s+)?)\s*(?:mam\s+|można\s+|się\s+)?(?:napisać|złożyć|wnieść|przygotować|sporządzić|zaskarżyć|odwołać|wypowiedzieć|rozwiązać|odstąpić)(?![\p{L}])[^.!]*\?\s*$/iu;
 
+// A question that only names a letter ("Czy wysłanie wezwania do zapłaty przerywa bieg przedawnienia?", "Kiedy
+// wypowiedzenie umowy najmu jest skuteczne?"): about the law, not an order for the letter. "Czy możesz…?" is an order.
+const LAW_QUESTION =
+  /(?:^|[.!?]\s+)(?:(?:a|i)\s+)?(?:czy(?!\s+(?:mo[żz]esz|mo[żz]ecie|m[óo]g[łl]|mog[łl]aby|da[łl]|dasz))|(?:od\s+|do\s+)?kiedy|ile|jak\p{L}*|kto|kogo|komu|gdzie|co|na\s+czym|dlaczego|w\s+jakim)(?![\p{L}])[^.!?]*\?\s*$/iu;
+
+/** The letter is named only in the question: "Wniosek o przywrócenie terminu. Co mogę zrobić?" still names the letter wanted. */
+const asksAboutLetter = (entries: SchemaEntry[], text: string): boolean =>
+  LAW_QUESTION.test(text) && !matchSchema(entries, text.replace(LAW_QUESTION, " "));
+
 const REPLY_TO_DEMAND = /(?<![\p{L}])odpow\p{L}*\s+na\s+(?:\p{L}+\s+)?wezwani/iu;
 // "Napisz umowę sprzedaży z prawem odstąpienia": the contract itself is drafted (analizator-umow-v1),
 // not a letter about it, though its words name a letter's row.
@@ -135,7 +144,7 @@ export function draftingSchema(
   if (demand && REPLY_TO_DEMAND.test(text)) return null;
   if (DRAFT.test(text)) return schema;
   // No drafting verb: a question about the letter, or the same letter delivered, is analysis.
-  if (REVIEW.test(text) || HOW_TO.test(text) || (demand && delivered.demand)) return null;
+  if (REVIEW.test(text) || HOW_TO.test(text) || asksAboutLetter(entries, text) || (demand && delivered.demand)) return null;
   return schema;
 }
 

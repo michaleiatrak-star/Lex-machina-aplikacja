@@ -65,7 +65,8 @@ export const QUOTE_UNSOURCED_MARKER = "⚠️ [CYTAT NIEODNALEZIONY W AKTACH]";
 
 // ":u<N>" is the application's own: a numbered unit ("pkt 5") of the document, highlighted.
 // ":a<N>" likewise: an anchor of the answer (a §, an exhibit, an amount, a date) found in it.
-const MARKER = /\[\[LEXDOC:([^:\]\r\n]{1,180}):(\d{1,7})(?::(u|a)(\d{1,4}))?\]\]/g;
+// A document pasted into the chat is "message:<hash>": its colon is part of the name.
+const MARKER = /\[\[LEXDOC:((?:message:)?[^:\]\r\n]{1,180}):(\d{1,7})(?::(u|a)(\d{1,4}))?\]\]/g;
 const MAX_QUOTE_SCAN = 4_500;
 
 function quoteBefore(text: string, markerStart: number): string | undefined {
@@ -668,6 +669,10 @@ function rejectedStatement(text: string, start: number, end: number): boolean {
   return /(?<![\p{L}])(?:odpada|odrzucon\p{L}*|niedopuszczaln\p{L}*|nie\s+(?:może|mogą|wolno|należy)\s+(?:zawiera|pisa|twierdzi|używ|podnosi)\p{L}*)/iu.test(`${title} ${header}`);
 }
 
+const RELIEF_LABEL = /(?:^|\n)[\s>#*_-]*(?:Żądanie|Petitum)(?:\s+(?:w|do)\s+(?:pozwie|pozwu|piśmie|pisma))?[\s*_:>]*$/u;
+const RELIEF_TEMPLATE = /(?:^|\n)[\s>#*_-]*(?:Wzór|Proponowan\p{L}+|Jak\s+(?:sformułować|zapisać))\s+(?:treś\p{L}+\s+)?(?:żądani\p{L}+|petitum)[^\n„”]{0,40}[\s*_:>]*$/iu;
+const RELIEF_WORDS = /^(?:wnoszę\s+)?o\s+(?:zasądz|ustaleni|nakazani|zobowiązani|uchyleni|oddaleni|zmian)/iu;
+
 // Quotes without a marker: linked when found in a case document; flagged when attributed to
 // a document yet found neither there nor in the thread or the case law read in this turn.
 function linkUnmarkedQuotes(
@@ -721,6 +726,10 @@ function linkUnmarkedQuotes(
     // "zmień żądanie albo dopisz: „Wnoszę o wstrzymanie wykonania wyroku”": words the answer tells the user to write;
     // asked to give their source, the model spent a whole round on them (live letter 2026-12-27).
     if (/(?<![\p{L}])(?:dopisz|wpisz|dodaj|wstaw|napisz)(?:\s+(?:zdanie|punkt|wiersz|słowa|w\s+piśmie|w\s+pkt\s+\S+))?\s*:\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
+    // "**Żądanie w pozwie**\n> „o zasądzenie od pozwanego kwoty 12 000 zł…”": the relief the answer proposes (live
+    // AUTO 2026-12-29). A bare label counts only without case documents: with them it may head the opponent's claim.
+    const heading = text.slice(Math.max(0, match.index - 160), match.index);
+    if (RELIEF_WORDS.test(quote) && (RELIEF_TEMPLATE.test(heading) || (!entries.length && RELIEF_LABEL.test(heading)))) continue;
     // "Czy dostała Pani też decyzję, że „nie podlega Pani ubezpieczeniom”?": a question to the
     // user about a document's wording, not a quote from it (live C12-027). A quote given after
     // a colon ("pozwany napisał: „…”, prawda?") is still presented as the document's text.
@@ -728,6 +737,8 @@ function linkUnmarkedQuotes(
     // "[[LEXDOC…]] (tłum. robocze: „…”)": the answer's own translation of the foreign passage it quotes.
     if (TRANSLATION_BEFORE.test(text.slice(Math.max(0, match.index - 60), match.index)) || FOREIGN_SCRIPT_BEFORE.test(text.slice(Math.max(0, match.index - 500), match.index))) continue;
     if (rejectedStatement(text, match.index, end)) continue;
+    // The application's own note under the answer quotes the ruling it has just checked (live 2026-12-29).
+    if (/^⚠️ Kontrola aplikacji: [^\n]*Tekst dokumentu: $/u.test(text.slice(text.lastIndexOf("\n", match.index) + 1, match.index))) continue;
     if (otherTexts.some((other) => textContainsInflectedQuote(other, quote))) continue;
     // A report's table quotes the pleading itself ("zmieniam powództwo wobec pozwanej 1", the old wording and
     // the new one; live replica 2026-12-22): its own words, no case document's. A quote inside the pleading
@@ -793,7 +804,7 @@ function documentLabel(attachment: SessionDocumentAttachment): string {
 
 // Some models write the marker with single brackets ("[LEXDOC:doc_x:1]") or put it alone on the
 // line after the quote; left so, the raw token stood in the letter (a live case, 2026-11-20).
-const SINGLE_MARKER = /(?<!\[)\[LEXDOC:([^:\[\]\r\n]{1,180}):(\d{1,7})((?::(?:u|a)\d{1,4})?)\](?!\])/g;
+const SINGLE_MARKER = /(?<!\[)\[LEXDOC:((?:message:)?[^:\[\]\r\n]{1,180}):(\d{1,7})((?::(?:u|a)\d{1,4})?)\](?!\])/g;
 const ORPHAN_MARKER_LINE = /[ \t]*\n[ \t]*(?:>[ \t]*)?(\[\[LEXDOC:[^\]\r\n]{1,200}\]\])[ \t]*(\.?)[ \t]*(?=\n|$)/g;
 
 /** Single-bracket and stand-alone markers as the canonical marker after the quote they source. */

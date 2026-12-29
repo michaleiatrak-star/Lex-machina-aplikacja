@@ -11,6 +11,7 @@ import {
   foreignJurisdiction,
   loadMandatoryPathModel,
   pathProfile,
+  messageTriggeredResources,
   preloadForTurn,
   type TurnFacts
 } from "../src/mandatory-path.js";
@@ -349,5 +350,11 @@ describe("evidence completeness scan (MOD-SKAN) only when the material itself is
     expect(preloadForTurn(model, { ...base, profile: "PELNY", query: "art. 415 KC", documentsTruncated: true })).toContain(SKAN);
     expect(preloadForTurn(model, { ...base, profile: "PELNY", query: "art. 415 KC", documentGeneration: true })).toContain(SKAN);
     expect(preloadForTurn(model, { ...base, documents: false, profile: "PELNY", query: "Oceń dowody" })).not.toContain(SKAN);
+    // What one message brings in and the next one not stays out of the cached head (2026-12-29).
+    const dated = preloadForTurn(model, { ...base, documents: false, profile: "PELNY", query: "Umowa z 10 marca 2024 r., termin zwrotu 10 marca 2025 r., art. 720 KC" });
+    const plain = preloadForTurn(model, { ...base, documents: false, profile: "PELNY", query: "Skróć raport" });
+    const scoped = messageTriggeredResources(model);
+    expect(dated.length).toBeGreaterThan(plain.length);
+    expect(dated.filter((resource) => !scoped.has(resource))).toEqual(plain.filter((resource) => !scoped.has(resource)));
   });
 });

@@ -59,4 +59,51 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
     expect(other).not.toContain("tajne");
     expect(JSON.stringify(JSON.parse(claudeCachedInput(prompt([module]), [], stable([...turn(1), ...turn(2)])).stdin))).not.toContain("tajne");
   });
+
+  describe("pierwsza wiadomość rozmowy (2026-12-29)", () => {
+    const opening = `${rules}\n\n# GATE I — PLAN\nkrok\n\n${module}\n\nCONVERSATION:\nUSER:\npytanie 1\n\n[DATA DZISIEJSZA (zegar aplikacji): 2026-12-29]`;
+    const first = (text = opening) => JSON.parse(claudeCachedInput(text, [], "INSTRUKCJE", "sprawa-1").stdin).message.content as Array<{ text: string; cache_control?: unknown }>;
+
+    it("dziedzina i moduł przed pytaniem, za nimi znacznik; dopytanie zaczyna się od tego samego, litera w literę", () => {
+      const start = first();
+      const marked = start.findIndex((item) => item.cache_control);
+      expect(marked).toBe(1);
+      expect(start[1]!.text).toContain("# MODUŁ KC");
+      expect(start.at(-1)!.text).toContain("pytanie 1");
+      expect(start.at(-1)!.text).not.toContain("# MODUŁ KC");
+      const next = blocks(turn(1), []).filter((item) => !item.text.startsWith("[LOCAL_DOCUMENT_CONTEXT"));
+      expect(next.slice(1, 2)).toEqual([{ type: "text", text: start[1]!.text }]);
+      expect(next[0]!.text).toBe(start[0]!.text);
+      expect(next.filter((item) => item.cache_control)).toHaveLength(1);
+      // The module once, though the follow-up brings it again.
+      expect(JSON.stringify(blocks([...turn(1), ...turn(2)], [module])).split("# MODUŁ KC").length - 1).toBe(2); // the second one is the user's own text
+    });
+
+    it("AUTO (bez wybranego zadania): moduł raz, przed pytaniem, i ten sam początek w dopytaniu", () => {
+      const auto = (question: string) => `Jesteś modelem.\n\nSYSTEM:\n${module}\n\nCONVERSATION:\nUSER:\n${question}`;
+      const start = JSON.parse(claudeCachedInput(auto("pytanie 1"), [], "INSTRUKCJE", "sprawa-1").stdin).message.content as Array<{ text: string; cache_control?: unknown }>;
+      expect(start[0]!.cache_control).toBeTruthy();
+      expect(start.map((item) => item.text).join("\n").split("# MODUŁ KC").length - 1).toBe(1);
+      expect(start.at(-1)!.text).toContain("pytanie 1");
+      const next = JSON.parse(claudeCachedInput(auto("pytanie 2"), [], stable(turn(1)).replace(/\[LOCAL_DOCUMENT_CONTEXT[^\n]*\nakta\n\n/u, ""), "sprawa-1").stdin).message.content as Array<{ text: string }>;
+      expect(next[0]!.text).toBe(start[0]!.text);
+      expect(next.map((item) => item.text).join("\n").split("# MODUŁ KC").length - 1).toBe(1);
+    });
+
+    it("runda poprawek pierwszej wiadomości nie dokłada działów przed znacznikiem", () => {
+      const start = first();
+      const round = first(opening.replace("\n\nCONVERSATION:", `\n\n# POPRAWKI\n${"popraw ".repeat(120)}\n\nCONVERSATION:`));
+      expect(round.slice(0, 2)).toEqual(start.slice(0, 2));
+      expect(round.at(-1)!.text).toContain("# POPRAWKI");
+    });
+
+    it("nowe nazwisko w rozmowie (klucz i legenda symboli) nie zmienia początku", () => {
+      const symbols = `# LEGENDA: JAK ODPOWIADAĆ Z SYMBOLAMI ZASTĘPCZYMI (HARD GATE)\n${"zasada symboli ".repeat(60)}\n\n# KLUCZ SYMBOLI ZASTĘPCZYCH (HARD GATE)\n- [PII:PERSON:0001]\n\n`;
+      const start = first();
+      const named = first(`${symbols}${opening}`);
+      expect(named[0]!.text.trim()).toBe(start[0]!.text.trim());
+      expect(named.map((item) => item.text).join("\n")).toContain("LEGENDA: JAK ODPOWIADAĆ");
+      expect(named.at(-1)!.text).toContain("[PII:PERSON:0001]");
+    });
+  });
 });

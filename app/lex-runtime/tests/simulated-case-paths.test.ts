@@ -38,6 +38,8 @@ type Body = Record<string, any>;
 const prompts: string[] = [];
 const steps: string[] = [];
 const cachedParts: string[] = [];
+// The first block of the message: the domain's skill and the map of resources.
+const heads: string[] = [];
 let app: express.Express;
 let authorization = "";
 let root = "";
@@ -91,7 +93,7 @@ function answer(system: string): string {
     return listed.map((item) => special?.(item) ?? [`## [${item}] Krok`, REPORTS[item] ?? `Krok ${item} wykonany: umowa z 12 marca, 40 000 zł.`, `✅ CHECKPOINT [${item}] — ZAMKNIĘTY`, ...(ASKING.has(item) && !auto ? ["Czy zatwierdzasz? [CZEKAM NA ODPOWIEDŹ]"] : [])].join("\n")).join("\n\n");
   }
   steps.push(step);
-  if (!step) return "Pożyczkę należy zwrócić w umówionym terminie. Co chcesz zrobić dalej?";
+  if (!step) return special?.("") ?? "Pożyczkę należy zwrócić w umówionym terminie. Co chcesz zrobić dalej?";
   const own = special?.(step);
   if (own) return own;
   return [`✅ CHECKPOINT [${step}]`, REPORTS[step] ?? `Krok ${step} wykonany: umowa z 12 marca, 40 000 zł.`, ...(WRITERS.has(step) ? [LETTER(step)] : []), ...(ASKING.has(step) && !(auto && step.startsWith("CP-")) ? ["Czy zatwierdzasz? [CZEKAM NA ODPOWIEDŹ]"] : [])].join("\n");
@@ -123,7 +125,9 @@ beforeAll(async () => {
       prompts.push(text);
       // What the Claude account reads from the provider's cache: the system prompt, only when it repeats exactly.
       const cached = claudeStableSystem(params);
-      cachedParts.push(claudeCachedInput(cached.params.systemPrompt, [], cached.stable).system ?? "");
+      const input = claudeCachedInput(cached.params.systemPrompt, [], cached.stable);
+      cachedParts.push(input.system ?? "");
+      heads.push(input.args.length ? String(JSON.parse(input.stdin).message.content[0].text) : "");
       return { fullText: answer(text) };
     }
   } as never);
@@ -170,6 +174,7 @@ beforeEach(() => {
   prompts.length = 0;
   steps.length = 0;
   cachedParts.length = 0;
+  heads.length = 0;
 });
 
 /** Every step of the workflow sent the same instructions, most of them: a part that changes with the step belongs after them. */
@@ -181,15 +186,15 @@ const expectOneCachedPart = () => {
 const newCase = async () => String((await request(app).post("/api/cases").set("Authorization", authorization).send({ displayName: "Kowalski przeciwko Nowakowi" }).expect(201)).body.caseId);
 
 /** A conversation as the chat sends it. */
-function conversation(caseId: string | null, skill: string) {
+function conversation(caseId: string | null, skill: string | null, pinned = true) {
   const turns: string[] = [];
   return async (message: string): Promise<Body> => {
     const history = turns.length ? `${turns.join("\n\n")}\n\nUżytkownik: ${message}` : message;
-    const query = `__LEX_SKILLS_V1__ ${JSON.stringify({ auto: false, manual: [CIVIL, skill], caseType: [skill] })}\n${history}`;
+    const query = `__LEX_SKILLS_V1__ ${JSON.stringify(skill ? { auto: false, manual: pinned ? [CIVIL, skill] : [skill], caseType: [skill] } : { auto: true, manual: [], caseType: "AUTO" })}\n${history}`;
     const response = await request(app)
       .post("/api/sessions/execute")
       .set("Authorization", authorization)
-      .send({ query, provider: "openai", model: "gpt-test", primarySkill: CIVIL, mode: "PRAWNIK", knowledge: { ...(caseId ? { caseId } : {}), includeCase: false, includeFirm: false, limit: 8 } });
+      .send({ query, provider: "openai", model: "gpt-test", primarySkill: skill ? CIVIL : "AUTO", ...(skill ? {} : { auxiliaryText: message }), mode: "PRAWNIK", knowledge: { ...(caseId ? { caseId } : {}), includeCase: false, includeFirm: false, limit: 8 } });
     expect(response.status, `${message}: ${JSON.stringify(response.body).slice(0, 400)}`).toBe(200);
     turns.push(`${turns.length ? "" : ""}Użytkownik: ${message}`, `Asystent: ${String(response.body.answer ?? "")}`);
     return response.body as Body;
@@ -485,5 +490,64 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
       expect(body.status, brief(body)).not.toBe("BLOCKED");
       expect(prompts.some((prompt) => prompt.includes(`SEMANTIC CONTRACT: ${skill}`))).toBe(true);
     }
+  }, 60_000);
+
+  // Live 2026-12-28: dates in the first question, acts named by the answer and a word of another domain in the
+  // follow-up each made the next message write the whole prompt anew (about 200 thousand tokens).
+  it.each(["raport-klienta-v1", "raport-sytuacyjny-v2", "analizator-przepisow-v2", "pisma-proste-v2", "orzeczenia-sadowe-v2"])("mały skill %s: dopytania czytają stałą część z pamięci podręcznej, bez obcych modułów", async (skill) => {
+    special = () => "Pożyczka jest wymagalna (art. 720 KC, Dz.U. 2026 poz. 795; art. 278 KPC, Dz.U. 2026 poz. 468). Mediacja, przewóz i biegły nie mają tu znaczenia.";
+    const send = conversation(null, skill);
+    await send("Przygotuj opracowanie: umowa pożyczki 12 000 zł z 10 marca 2024 r., termin zwrotu 10 marca 2025 r., art. 720 KC.");
+    await send("Jak liczyć ten termin, gdy wypowiedzenie doręczono 3 marca?");
+    await send("Skróć to do najważniejszych punktów.");
+    // A small check of the answer (its own short instructions) reads nothing of the prompt.
+    const main = (parts: string[]) => parts.filter(Boolean);
+    expect(main(cachedParts).length).toBeGreaterThanOrEqual(3);
+    expect(new Set(main(cachedParts)).size).toBe(1);
+    expect(new Set(main(heads)).size).toBe(1);
+    expect(heads[0]!.length).toBeGreaterThan(20_000);
+    for (const prompt of prompts) expect(prompt).not.toMatch(/## MODUŁ AKTU: \S*(?:CMR|arbitraz|biegli)/u);
+  });
+
+  it("dopytanie nazywające wprost inną dziedzinę zmienia ją; moduł przepisu z samej odpowiedzi zostaje przy dopytaniu", async () => {
+    special = () => "Roszczenie opiera się na art. 415 KC (Dz.U. 2026 poz. 795).";
+    // The domain the user picked stays; here the application settles it.
+    const send = conversation(null, "raport-sytuacyjny-v2", false);
+    await send("Sąsiad zniszczył mi ogrodzenie, przygotuj raport sytuacyjny.");
+    prompts.length = 0;
+    await send("Rozwiń część o ryzykach.");
+    expect(prompts[0]).toContain("mod-KC-current-state-COV.md [PRZEPIS]");
+    heads.length = 0;
+    await send("A teraz inna sprawa: pracodawca wręczył mi wypowiedzenie umowy o pracę, czy mogę odwołać się do sądu pracy?");
+    expect(heads[0]).toContain("# SKILL: dr-04-");
+  });
+
+  it("mały skill: sama zapowiedź odpowiedzi nie trafia do użytkownika", async () => {
+    let calls = 0;
+    special = () => (++calls === 1 ? "Sprawdziłem przepisy, więc teraz składam odpowiedź." : "Pożyczka jest wymagalna od 11 marca 2025 r. (art. 720 KC).");
+    const body = await conversation(null, "analizator-przepisow-v2")("Przeanalizuj art. 720 KC.");
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect(body.answer).toContain("wymagalna od 11 marca 2025");
+    expect(body.answer).not.toContain("teraz składam odpowiedź");
+  });
+
+  it("AUTO: dopytania zostają w dziedzinie sprawy, a pytanie o wezwanie nie ładuje skilla pism", async () => {
+    const send = conversation(null, null);
+    const turn = async (message: string) => {
+      prompts.length = 0;
+      await send(message);
+      return prompts[0]!;
+    };
+    const first = await turn("Pożyczyłem znajomemu 12 000 zł na podstawie pisemnej umowy. Nie oddał. Kiedy przedawni się moje roszczenie?");
+    expect(first).toContain("mod-KC-cywilne-zobowiazania-odpowiedzialnosc");
+    expect(first).not.toContain("## dr-02-prawo-cywilne-rodzinne-gospodarcze/modules/mod-prawo-wekslowe-czekowe.md");
+    for (const question of ["A od kiedy mogę liczyć odsetki za opóźnienie?", "Czy wysłanie wezwania do zapłaty przerywa bieg przedawnienia?", "A co jeśli nie odbierze listu?"]) {
+      const prompt = await turn(question);
+      expect(prompt, question).not.toContain("ROUTING BŁYSKAWICZNY — PEŁNA TABELA (");
+      expect(prompt, question).not.toContain("# SKILL WYKONAWCZY WG ROUTERA");
+    }
+    expect(await turn("Napisz wezwanie do zapłaty.")).toContain("# SKILL WYKONAWCZY WG ROUTERA: pisma-proste-v2");
+    const labour = await turn("A teraz inna sprawa: pracodawca wręczył mi wypowiedzenie umowy o pracę, czy mogę odwołać się do sądu pracy?");
+    expect(labour).toMatch(/dr-04-\S+\/modules\//u);
   }, 60_000);
 });

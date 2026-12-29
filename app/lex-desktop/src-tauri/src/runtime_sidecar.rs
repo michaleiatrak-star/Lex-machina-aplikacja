@@ -253,7 +253,8 @@ fn run_runtime(root: &Path) -> Result<i32, String> {
         .env("STANZA_RESOURCES_DIR", stanza)
         .env("PYTHONNOUSERSITE", "1")
         .env("PYTHONUTF8", "1")
-        // Never rewrite locked __pycache__ files of the private runtime.
+        // Never rewrite locked __pycache__ files of the private runtime; the server moves the
+        // compiled modules to the user data folder instead (python-cache.ts).
         .env("PYTHONDONTWRITEBYTECODE", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())

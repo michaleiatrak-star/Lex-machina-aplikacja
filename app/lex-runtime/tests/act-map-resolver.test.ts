@@ -35,6 +35,11 @@ describe("MAPA-AKTOW resolved mechanically", () => {
     expect(names("Wniosek o zabezpieczenie roszczenia.")).toEqual([]);
   });
 
+  it("numer Dz.U. całego kodeksu wskazuje kodeks, nie wiersze o jego części (przewóz, arbitraż, biegli)", () => {
+    expect(names("Dz.U. 2026 poz. 795")).toEqual(["DZU:mod-KC-current-state-COV.md"]);
+    expect(names("Dz.U. 2026 poz. 468")).toEqual(["DZU:mod-KPC-current-state-COV.md"]);
+  });
+
   it("DZU and NAZWA", () => {
     expect(names("Dz.U. 2025 poz. 1490 — licencja")).toEqual(["DZU:mod-ustawa-transport-drogowy-kolejowy-lotniczy-morski.md"]);
     expect(names("Szkody łowieckie w uprawach")).toEqual(["NAZWA:mod-szkody-lowieckie-szacowanie-odszkodowanie.md"]);

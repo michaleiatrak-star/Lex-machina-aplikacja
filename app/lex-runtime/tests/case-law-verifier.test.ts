@@ -707,6 +707,8 @@ describe("SN repository in a verification (user 2026-12-22: read the SN through 
       const now = () => "2027-01-05T10:00:00.000Z";
       const fresh = await new SupremeCourtCaseVerifier(repository(asked) as never, now).verify(request);
       expect(fresh.judgment?.normalizedFullText).toContain("PRZEPIS ART 433 KC NIE MA ZASTOSOWANIA DO ODPOWIEDZIALNOŚCI");
+      // The model reads and quotes the text as written, not its comparison form.
+      expect(fresh.judgment?.text?.replace(/\s+/gu, " ")).toContain("Przepis art. 433 k.c. nie ma zastosowania do odpowiedzialności");
       expect(asked).toHaveLength(2);
       await new SupremeCourtCaseVerifier(repository(asked) as never, now).verify(request);
       expect(asked).toHaveLength(2);

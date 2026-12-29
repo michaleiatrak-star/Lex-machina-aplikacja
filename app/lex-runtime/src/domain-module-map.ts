@@ -477,9 +477,15 @@ export function signalModules(domain: { skill?: string; matched: string[]; modul
     while (length < stem.length && length < word.length && stem[length] === word[length]) length++;
     return length >= 5;
   };
-  return domain.modules.filter((module) =>
-    enough((module.matched ?? []).filter((stem) => hit(stem, signal) || signal.some((word) => shared(stem.replace(/^=/u, ""), word))))
-  );
+  const named = domain.modules
+    .map((module) => ({ module, stems: (module.matched ?? []).filter((stem) => hit(stem, signal) || signal.some((word) => shared(stem.replace(/^=/u, ""), word))) }))
+    .filter((item) => enough(item.stems));
+  // A module named only by words a better-ranked one names with more besides ("przedawnienie roszczenia" of a loan: the
+  // bills of exchange and personal rights rows mention it too) is listed, not read for the model (live 2026-12-29).
+  const same = (stem: string, other: string) => stem.startsWith(other) || other.startsWith(stem);
+  const covers = (more: string[], less: string[]) =>
+    less.every((stem) => more.some((other) => same(stem, other))) && more.some((stem) => !less.some((other) => same(stem, other)));
+  return named.filter((item, index) => !named.slice(0, index).some((better) => covers(better.stems, item.stems))).map((item) => item.module);
 }
 
 /**

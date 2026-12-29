@@ -3,6 +3,7 @@ import { cachedEliFetch } from "../eli/eli-response-cache.js";
 import { setRoutingModel } from "../model-routing.js";
 import { patternMaterialsRoute } from "../routing-materials.js";
 import { applyPendingRagMoves } from "../rag-location.js";
+import { configurePythonCache, primeOcr } from "../python-cache.js";
 import { DocumentComponents, usesDocumentTools } from "../document-components.js";
 import { configureUsageLog } from "../usage-log.js";
 import { PublicWebSearch } from "../web-search.js";
@@ -129,7 +130,8 @@ import { articleInAct } from "../core-law-verification.js";
 import { LocalPdfTextExtractor } from "../pdf-text-extractor.js";
 import { CompleteDocumentIngestor } from "../document-ingestion.js";
 import { PdfJsDocumentPageSource } from "../pdf-document-page-source.js";
-import { LocalPaddleOcrEngine, removeOcrLeftovers } from "../ocr/paddle-ocr-engine.js";
+import { LocalPaddleOcrEngine, ocrWorkerPath, removeOcrLeftovers } from "../ocr/paddle-ocr-engine.js";
+import { CURRENT_APPLICATION_VERSION } from "../update-discovery.js";
 import { LocalPaddleImageOcrEngine } from "../ocr/paddle-image-ocr-engine.js";
 import { configureAccountModelWebSearch } from "../providers/account-session.js";
 import { CompleteImageIngestor } from "../image-ingestion.js";
@@ -1486,7 +1488,14 @@ if (
   installRuntimeDiagnosticLog();
   // A move of the RAG chosen in Settings runs now, before any database is opened.
   applyPendingRagMoves();
+  const pythonCache = configurePythonCache(CURRENT_APPLICATION_VERSION);
   const server = await startLocalServer();
+  // After the names' recognizers and the chat's indexes, and never beside the user's own task.
+  if (pythonCache && new DocumentComponents().status().phase === "ready") {
+    setTimeout(() => {
+      void userWork.idle().then(() => primeOcr(pythonCache, ocrWorkerPath()));
+    }, 45_000).unref();
+  }
   process.stdout.write(
     `Lex Machina runtime listening on http://${server.host}:${server.port}\n`
   );

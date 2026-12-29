@@ -24,6 +24,34 @@ function actLine(act: KnowledgeMapAct): string {
   return `- ${act.labels[0] ?? oneLine(act.title, 80)} (${notes.join("; ")})`;
 }
 
+const act = (value: KnowledgeMapAct) => ({
+  rank: value.origin === "USER" ? 0 : /^rozporządzenie|^obwieszczenie/iu.test(value.labels[0] ?? value.title ?? "") ? 2 : 1,
+  at: value.eli.split("/").slice(-2).map(Number)
+});
+/** The user's own acts, statutes, then regulations; newest text first: by number alone regulations of 2016 filled the list and the companies code fell out (2026-12-29). */
+function byUse(a: KnowledgeMapAct, b: KnowledgeMapAct): number {
+  const [x, y] = [act(a), act(b)];
+  return x.rank - y.rank || (y.at[0] ?? 0) - (x.at[0] ?? 0) || (y.at[1] ?? 0) - (x.at[1] ?? 0);
+}
+
+// The list stands before the conversation in the cached prompt, and on a new installation acts arrive in the
+// background for hours: each one changed the list and the follow-up wrote everything after it anew (26 thousand
+// tokens, live 2026-12-29). Held while messages keep coming within the cache's life, an hour at most.
+const HELD_IDLE_MS = 6 * 60_000;
+const HELD_MOST_MS = 60 * 60_000;
+const held = new Map<string, { lines: string[]; since: number; used: number }>();
+export function heldLines(key: string, lines: string[], now = Date.now()): string[] {
+  const before = held.get(key);
+  const kept = before && now - before.used < HELD_IDLE_MS && now - before.since < HELD_MOST_MS ? before : { lines, since: now, used: now };
+  kept.used = now;
+  held.set(key, kept);
+  return kept.lines;
+}
+/** Test seam. */
+export function resetHeldLines(): void {
+  held.clear();
+}
+
 const TEXT_FILE = /\.(md|txt|json|ya?ml|csv)$/i;
 // Packaging and history files: no legal content for the model.
 const NOISE = /(^|\/)(agents\/|CHANGELOG\.md$|PORTABILITY-MANIFEST\.md$)/i;
@@ -129,7 +157,7 @@ export function knowledgeMapPrompt(args: {
     // The whole catalogue of in-force acts (eli-catalog.ts) is thousands: the acts of the turn's
     // domains and the users' own are named, the rest counted and found with search_core_law.
     const hostedCap = 80;
-    const ofDomains = acts.filter((act) => act.origin === "USER" || act.domains.some((domain) => domains.has(domain.slice(0, 5))));
+    const ofDomains = acts.filter((act) => act.origin === "USER" || act.domains.some((domain) => domains.has(domain.slice(0, 5)))).sort(byUse);
     const relevant = args.local
       ? [
           ...acts.filter((act) => act.origin === "USER").slice(0, 15),
@@ -145,8 +173,10 @@ export function knowledgeMapPrompt(args: {
     lines.push(
       "",
       `## Rdzeń aktów prawnych (lokalnie, teksty z ELI)`,
-      ...relevant.map(actLine),
-      ...(relevant.length < acts.length ? ["… oraz inne akty (search_core_law)."] : []),
+      ...heldLines(
+        [args.local, ...[...domains].sort(), "|", ...acts.filter((act) => act.origin === "USER").map((act) => act.eli)].join(","),
+        [...relevant.map(actLine), ...(relevant.length < acts.length ? ["… oraz inne akty (search_core_law)."] : [])]
+      ),
       args.toolNames.has("read_core_law_article")
         ? "Brzmienie przepisu: read_core_law_article / search_core_law; aktualność: verify_legal_reference."
         : "Brzmienie przepisu bierz z tych tekstów lub weryfikacji ELI, nigdy z pamięci."

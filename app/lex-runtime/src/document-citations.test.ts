@@ -23,6 +23,13 @@ const attachments = [
 ];
 
 describe("local document citations", () => {
+  it("a document pasted into the chat (message:<hash>) gets a link, never a raw marker", () => {
+    const pasted = [{ ...attachments[0]!, documentId: "message:0fbb347f23465686", chunks: [{ ...attachments[0]!.chunks[0]!, index: 0 }] }];
+    const result = processDocumentCitationMarkers("Termin upływa 15 maja 2026 r. Kwota 10 000 zł.", pasted);
+    expect(result.text).not.toContain("[[LEXDOC:");
+    expect(result.citations.length).toBeGreaterThan(0);
+  });
+
   it("creates an in-chat reference and exact highlight only for a real attached chunk", () => {
     const result = processDocumentCitationMarkers(
       `Z dokumentu wynika: „Pozwany zobowiązał się zapłacić kwotę 10 000 zł do dnia 15 maja 2026 r.”[[LEXDOC:${attachments[0]!.documentId}:1]]`,
@@ -228,6 +235,22 @@ describe("local document citations", () => {
     });
 
     expect(result.text).toBe(text);
+  });
+
+  it("does not ask for the source of the relief the answer proposes", () => {
+    const relief = "„o zasądzenie od pozwanego kwoty 12 000 zł wraz z odsetkami ustawowymi za opóźnienie od dnia 11 marca 2025 r.”";
+    const own = `**Żądanie w pozwie**\n> ${relief}\n\nTak sformułowane żądanie obejmuje odsetki.`;
+    expect(processDocumentCitationMarkers(own, [], {}).quoteFindings.unsourced).toBe(0);
+    expect(processDocumentCitationMarkers(`**Wzór żądania:**\n${relief}`, [pleading], {}).quoteFindings.unsourced).toBe(0);
+    // With case documents the bare label may head the opponent's claim: still checked.
+    expect(processDocumentCitationMarkers(own, [pleading], {}).quoteFindings.unsourced).toBe(1);
+    expect(processDocumentCitationMarkers(`Pozwany w piśmie napisał: ${relief}`, [], {}).quoteFindings.unsourced).toBe(1);
+  });
+
+  it("leaves the application's own note about a checked ruling alone", () => {
+    const note = "⚠️ Kontrola aplikacji: III CSK 17/21 dotyczy pytania. Według pozwu i pisma pozwanego. Tekst dokumentu: „Przepis ten stanowi normę dyspozytywną, a zatem strony mogą oznaczyć inny termin.”";
+    expect(processDocumentCitationMarkers(`Odpowiedź.\n\n${note}`, [pleading], {}).quoteFindings.unsourced).toBe(0);
+    expect(processDocumentCitationMarkers(note.replace("Kontrola aplikacji", "Uwaga").replace("Tekst dokumentu", "Pozwany w piśmie napisał"), [pleading], {}).quoteFindings.unsourced).toBe(1);
   });
 
   it("prepares a long source once, not for every quote", () => {

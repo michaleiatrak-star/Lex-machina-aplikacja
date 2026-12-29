@@ -474,6 +474,13 @@ const CASE_TOOL_SCHEMA: NormalizedToolSchema = {
           type: "string",
           description:
             "Optional: the decision's card on sn.pl (https://www.sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=ID or the bare ID) when the user gave it or one signature has several decisions."
+        },
+        find: {
+          type: "array",
+          maxItems: 8,
+          items: { type: "string" },
+          description:
+            "Literal phrases or word stems of the question (e.g. [\"art. 723\", \"wymagaln\"]). For a long ruling the paragraphs with them come back in this same result (passages), so no separate read_case_law_text is needed. Give them whenever you verify a ruling to use its reasoning."
         }
       }
     }
@@ -701,6 +708,34 @@ function caseTextForModel(signature: string, source: string, text: string): { te
   return { text: excerpt.text, textTruncated: excerpt.truncated, textChars: excerpt.chars };
 }
 
+const PASSAGES_MAX = 8_000;
+
+/**
+ * The paragraphs of a long verified ruling with the phrases asked for, in the same result: only the ruling's
+ * beginning came back, so every ruling cost one more round of the whole context (live 2026-12-29: 13 rounds).
+ */
+export function withPassages(content: string, find: unknown): string {
+  if (!Array.isArray(find) || !find.some((phrase) => typeof phrase === "string" && phrase.trim())) return content;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(content) as Record<string, unknown>;
+  } catch {
+    return content;
+  }
+  if (parsed.status !== "VERIFIED" || parsed.textTruncated !== true || typeof parsed.signature !== "string") return content;
+  const read = (context: number) => caseTextSelection(parsed.signature as string, { find: find.map(String), findMode: "normalized", context });
+  // Several rulings are verified side by side: a frequent phrase must not bring the whole text of each.
+  const near = read(1);
+  const selected = near && near.length > PASSAGES_MAX ? read(0) : near;
+  if (!selected) return content;
+  return JSON.stringify({
+    ...parsed,
+    passages: selected.length > PASSAGES_MAX
+      ? { status: "TOO_MANY", instruction: "The phrases occur too often in this ruling: call read_case_law_text with a rarer phrase in find." }
+      : JSON.parse(selected)
+  });
+}
+
 function publicCaseToolResult(
   record: VerificationRecord,
   judgment: {
@@ -709,6 +744,7 @@ function publicCaseToolResult(
     form?: string;
     contentScope: "FULL_TEXT";
     normalizedFullText?: string;
+    text?: string;
   }
 ): string {
   if (record.status !== "VERIFIED") {
@@ -739,7 +775,9 @@ function publicCaseToolResult(
     marker,
     // The official text itself (2026-11-12: the model got the metadata only and wrote
     // "the fragment holds no content" for SDI 9/12, verified on sn.pl with the user's session).
-    ...(judgment.normalizedFullText ? caseTextForModel(judgment.signature, record.sourceUrl ?? "sn.pl", judgment.normalizedFullText) : {}),
+    // As written, not the comparison form: "ART 723 KC" in capitals went into the answer as a verbatim quote and
+    // cost more tokens (live 2026-12-29).
+    ...(judgment.text ?? judgment.normalizedFullText ? caseTextForModel(judgment.signature, record.sourceUrl ?? "sn.pl", (judgment.text ?? judgment.normalizedFullText)!) : {}),
     instruction:
       "The signature/metadata and official full-text identity are verified; `text` is the official text of the judgment. " +
       "Copy the marker onto the same line as the exact signature. State the holding only from `text`; " +
@@ -1508,7 +1546,7 @@ export class LegalVerificationToolRuntime {
           signature: result.judgment.signature,
           cardUrl: result.record.sourceUrl ?? "",
           fetchedAt: result.record.fetchedAt,
-          text: result.judgment.normalizedFullText,
+          text: result.judgment.text ?? result.judgment.normalizedFullText,
           ...(result.judgment.date ? { date: result.judgment.date } : {}),
           ...(result.judgment.form ? { form: result.judgment.form } : {})
         });
@@ -2610,9 +2648,7 @@ export class LegalVerificationToolRuntime {
         results.push({
           tool_use_id: call.id,
           content: result.ok
-            ? String(
-                result.output ?? ""
-              )
+            ? withPassages(String(result.output ?? ""), call.input.find)
             : JSON.stringify({
                 status: "OUT_OF_SCOPE",
                 error:

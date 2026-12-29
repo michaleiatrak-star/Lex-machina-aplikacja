@@ -2,7 +2,7 @@ import { withoutRepeatedModules } from "./repeated-modules.js";
 import { withToday } from "./warsaw-date.js";
 import { assistantAnswers } from "./conversation-turns.js";
 import { stepFindingsPrompt, type StepFindings } from "./workflow-findings.js";
-import { facadeForModel } from "./domain-register.js";
+import { facadeForModel, facadeRoutingTable } from "./domain-register.js";
 import { ORDERED_CASE_WORKFLOW_SEQUENCES } from "./ordered-case-workflow-state.js";
 import { COURT_ANALYSIS_CHECKPOINTS } from "./court-analysis-state.js";
 import { CHRONOLOGY_CHECKPOINTS } from "./chronology-state.js";
@@ -26,7 +26,7 @@ import { CONTRACT_EDITS_FORM } from "./contract-final-edits.js";
 import { compactForModel, stageTailPrompt, type StageTail } from "./skill-sections.js";
 import { lawSectionsFor, lawSectionsPrompt } from "./law-sections.js";
 import { reductionOffer } from "./skill-switch.js";
-import { ANNOUNCED_ACTION_PROMPT, leavesLawUnchecked, onlyAnnouncesWork, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
+import { ANNOUNCED_ACTION_PROMPT, ANNOUNCED_ANSWER_PROMPT, leavesLawUnchecked, onlyAnnouncesAnswer, onlyAnnouncesWork, withoutAnnouncement, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
 import { defenceCount, opponentPleadingTrigger } from "./task-routing.js";
 import { classifyDocument } from "./document-kind.js";
 import { contractAutomaticModules, extraFilesCeiling, pleadingStepResources, type PleadingFacts } from "./large-skill-resources.js";
@@ -728,7 +728,9 @@ export class LexExecutionEngine {
         args.chronologyWorkflowContext ||
         args.orderedCaseWorkflowContext
     );
-    const moduleTriggerText = workflowTurn ? withoutOutputContract(threadUserText(effectiveQuery)) : decisionQuery;
+    // Every other turn too: the assistant's own answer names the acts it checked ("Dz.U. 2026 poz. 795"), and a
+    // follow-up then got the modules on carriage, arbitration and experts as mandatory for a loan (live 2026-12-28).
+    const moduleTriggerText = withoutOutputContract(threadUserText(effectiveQuery));
     if (!effectiveQuery) {
       emit("route", "query", "BLOCKED", "EMPTY_QUERY_AFTER_SKILL_ENVELOPE");
       throw new LexExecutionError(
@@ -1767,7 +1769,15 @@ export class LexExecutionEngine {
       // The question by every rule; the case documents only by a Dz.U. number or a code's article: a
       // name in a document ("faktura VAT", "transport") loaded the VAT and carriage modules into a
       // dispute over a solar installation (2026-11-13, 37k characters in every step).
-      const fromQuestion = resolveActModulesWithChecks(this.registry, moduleTriggerText);
+      const asked = resolveActModulesWithChecks(this.registry, moduleTriggerText);
+      // An article the last answer rests on, when the user named no act ("sąsiad zalał mi mieszkanie"): its module, within
+      // the matter's domains; never by the Dz.U. numbers and names an answer lists besides.
+      const lastAnswer = workflowTurn ? "" : (decisionQuery.split(/\n\n(?=Użytkownik: |Asystent: )/u).filter((part) => part.startsWith("Asystent: ")).at(-1) ?? "");
+      const matterDomains = new Set([args.route.primarySkill, ...skillSelection.domainSkills]);
+      const answered = lastAnswer && !asked.modules.length
+        ? resolveActModulesWithChecks(this.registry, lastAnswer.replace(/Dz\.\s?U\.[^);\n]*/gu, "")).modules.filter((module) => module.rule === "PRZEPIS" && matterDomains.has(module.skill))
+        : [];
+      const fromQuestion = { modules: [...asked.modules, ...answered], rejected: asked.rejected };
       const fromDocuments = args.documentContext ? resolveActModulesWithChecks(this.registry, documentTriggerText(args.documentContext, 30_000)) : { modules: [], rejected: [] };
       const seen = new Set(fromQuestion.modules.map((module) => module.resource));
       const acts = {
@@ -2761,7 +2771,33 @@ export class LexExecutionEngine {
       );
     }
 
+    // The answer only announced ("teraz składam odpowiedź."): one more round writes it, as in AUTO. The workflows of
+    // several steps have their own checks of what a step gave.
+    if (!workflowTurn && args.fixedAnswer === undefined && onlyAnnouncesWork(response.fullText)) {
+      const followed = await this.providers.stream(args.provider, {
+        model: args.model,
+        systemPrompt,
+        ...promptCache,
+        ...(args.continuityKey ? { continuityKey: args.continuityKey } : {}),
+        ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
+        messages: [
+          ...workflowMessages,
+          { role: "assistant", content: response.fullText },
+          { role: "user", content: onlyAnnouncesAnswer(response.fullText) ? ANNOUNCED_ANSWER_PROMPT : ANNOUNCED_ACTION_PROMPT }
+        ],
+        ...(args.tools?.length ? { tools: args.tools } : {}),
+        ...(args.runTools ? { runTools: args.runTools } : {}),
+        ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
+        reasoning: "none"
+      }).catch(() => null);
+      const text = followed?.fullText.trim() ?? "";
+      emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
+      if (text) response.fullText = text;
+    }
+
     // The checkpoint's report contract: one correcting round, then the output gate decides.
+    if (args.fixedAnswer === undefined) response.fullText = withoutAnnouncement(response.fullText);
     let output = response.fullText;
     if (args.processWorkflowContext && workflowPlan.id === "PROCESS_PLEADING_V1") {
       const checkpoint = args.processWorkflowContext.checkpoint;
@@ -2990,6 +3026,7 @@ export class LexExecutionEngine {
     // native corpus - and counted as read: router-v3 first by construction and
     // two tool rounds less on every legal question.
     const onPreloaded = native ? native.onRead : args.onCorpusPreloaded;
+    let routingTable = "";
     const preloaded: Array<{ name: string; relative: string; text: string }> = onPreloaded
       ? ["prawny-router-v3", activeJurisdictionPack()].flatMap((name) => {
           const skill = this.registry.get(name);
@@ -3003,7 +3040,8 @@ export class LexExecutionEngine {
             emit("gate", "SECTIONS_EXECUTED_BY_APP", "OK", `${relative}:${compact.compacted.map((item) => `${item.component}:${item.heading}`).join("|")}`);
           }
           if (name === activeJurisdictionPack() && process.env.LEX_COMPACT_INSTRUCTIONS !== "0") {
-            const text = facadeForModel(compact.text, args.domainSettled === true);
+            const text = facadeForModel(compact.text, true);
+            if (args.domainSettled !== true) routingTable = facadeRoutingTable(compact.text);
             if (text !== compact.text) emit("gate", "FACADE_FOR_MODEL", "OK", `${relative}:${args.domainSettled ? "dziedzina ustalona" : "pełna tabela"}:${compact.text.length}->${text.length}`);
             return [{ name, relative, text }];
           }
@@ -3163,6 +3201,7 @@ export class LexExecutionEngine {
     ) {
       promptParts.push(PERSON_CASE_PROTOCOL);
     }
+    if (routingTable) promptParts.push(routingTable);
     if (args.toolSystemPromptTurn) {
       promptParts.push(args.toolSystemPromptTurn);
     }
@@ -3306,7 +3345,7 @@ export class LexExecutionEngine {
         messages: [
           { role: "user", content: effectiveQuery },
           { role: "assistant", content: response.fullText },
-          { role: "user", content: unchecked ? UNCHECKED_LAW_PROMPT : ANNOUNCED_ACTION_PROMPT }
+          { role: "user", content: unchecked ? UNCHECKED_LAW_PROMPT : onlyAnnouncesAnswer(response.fullText) ? ANNOUNCED_ANSWER_PROMPT : ANNOUNCED_ACTION_PROMPT }
         ],
         tools: args.tools,
         runTools: args.runTools,
@@ -3318,6 +3357,7 @@ export class LexExecutionEngine {
       emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", unchecked ? (text && !leavesLawUnchecked(text) && !onlyAnnouncesWork(text) ? "law-checked" : "law-unchecked") : text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
       if (text && !(unchecked && onlyAnnouncesWork(text))) response.fullText = text;
     }
+    response.fullText = withoutAnnouncement(response.fullText);
     emit("provider_end", args.provider, "OK", args.model);
     emit(
       "gate",

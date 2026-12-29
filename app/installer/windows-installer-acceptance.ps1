@@ -164,7 +164,7 @@ try {
         Get-Content -LiteralPath $_.FullName -Tail 150 -ErrorAction SilentlyContinue | Out-Host
       }
     Get-Process -ErrorAction SilentlyContinue | Where-Object {
-      $_.Path -and $_.Path.StartsWith($InstallRoot, [StringComparison]::OrdinalIgnoreCase)
+      ([string]$_.Path).StartsWith($InstallRoot, [StringComparison]::OrdinalIgnoreCase)
     } | ForEach-Object { Write-Host "Install timeout process: $($_.ProcessName) pid=$($_.Id) $($_.Path)" }
     Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
     throw "INSTALLER_ACCEPTANCE_INSTALL_TIMEOUT:$InstallTimeoutSeconds"
@@ -375,9 +375,10 @@ try {
 # user's computer (UPDATE_INSTALLER_FAILED:2). The installed copy is marked as an older version and
 # updated with this installer. The offline installer and a signed release are not updated this way.
 if ($ExpectedNetworkRequiredAtInstall -and -not $RequireAuthenticode) {
+  # A process may end between two reads of its Path: read once, null as an empty string.
   function Stop-InstalledProcesses {
     Get-Process -ErrorAction SilentlyContinue |
-      Where-Object { $_.Path -and $_.Path.StartsWith($InstallRoot, [StringComparison]::OrdinalIgnoreCase) } |
+      Where-Object { ([string]$_.Path).StartsWith($InstallRoot, [StringComparison]::OrdinalIgnoreCase) } |
       Stop-Process -Force -ErrorAction SilentlyContinue
   }
 

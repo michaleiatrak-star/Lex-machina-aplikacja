@@ -175,6 +175,15 @@ function resolveTitleOnce(
   index: Pick<CoreLawIndex, "summaries">,
   act: string
 ): string | null {
+  act = act.replace(NUMERIC_DAY, (whole, day: string, month: string, year: string) => (MONTHS[Number(month) - 1] ? ` z dnia ${Number(day)} ${MONTHS[Number(month) - 1]} ${year} r.` : whole));
+  // A statute named by its day alone ("art. 5 ustawy z 13.04.2018 r."): the one passed that day, never the shortest
+  // title that holds the word "ustawa" (live 2026-12-29: confirmed in Prawo o stowarzyszeniach).
+  if (KIND_ONLY.test(act.replace(PASSED_ON, " ").trim())) {
+    const day = PASSED_ON.exec(act)?.[1]?.replace(/\s+/gu, " ").toLocaleLowerCase("pl");
+    const kind = actKind(act);
+    const same = day ? index.summaries().filter((summary) => summary.title && summary.articleCount > 0 && actKind(summary.title) === kind && !/^obwieszczenie/iu.test(summary.title) && PASSED_ON.exec(summary.title)?.[1]?.replace(/\s+/gu, " ").toLocaleLowerCase("pl") === day) : [];
+    return same.length === 1 ? same[0]!.eli : null;
+  }
   // The day a statute was passed is in no title of its consolidated text: without it the name matches better.
   const passed = PASSED_ON.exec(act)?.[1]?.replace(/\s+/gu, " ").toLocaleLowerCase("pl") ?? null;
   if (passed) {
@@ -184,7 +193,10 @@ function resolveTitleOnce(
   return matchTitle(index, act, passed);
 }
 
-const PASSED_ON = /\s+z\s+dnia\s+(\d{1,2}\s+\p{L}+\s+\d{4})\s*r(?:\.|oku)?(?=\s|$)/iu;
+const MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"];
+const NUMERIC_DAY = /\s+z\s+(?:dnia\s+)?(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})(?:\s*r(?:\.|oku)?(?![\p{L}]))?/iu;
+const KIND_ONLY = /^(?:ustaw|rozporządzeni)\p{L}*[\s.,]*$/iu;
+const PASSED_ON = /\s+z\s+(?:dnia\s+)?(\d{1,2}\s+\p{L}+\s+\d{4})\s*r(?:\.|oku)?(?=\s|$)/iu;
 
 /** What kind of act a name or a title says it is; null when it says neither ("Prawo budowlane"). */
 function actKind(text: string): "STATUTE" | "REGULATION" | null {

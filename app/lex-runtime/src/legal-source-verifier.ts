@@ -168,7 +168,8 @@ export function superscriptsAsCaret(value: string): string {
     .replace(/<sup\b[^>]*>\s*(\d{1,3})\s*<\/sup>/giu, "^$1")
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, (digits) => `^${[...digits].map((digit) => SUPERSCRIPT_DIGITS[digit]).join("")}`)
     // The PDF text extractor writes a superscript as " [1] " ("Art. 449 [1] .").
-    .replace(/(\d)\s*\[(\d{1,3})\](?=\s|[.,;§)]|$)/gu, "$1^$2")
+    // One with a letter too ("Art. 505 [29a] ." is art. 505²⁹ᵃ k.p.c., live 2026-12-29: never confirmed).
+    .replace(/(\d)\s*\[(\d{1,3}[a-z]{0,2})\](?=\s|[.,;§)]|$)/gu, "$1^$2")
     .replace(/(\d)\s+\^(\d)/gu, "$1^$2");
 }
 

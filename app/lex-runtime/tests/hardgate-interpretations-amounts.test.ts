@@ -144,6 +144,16 @@ describe("HARD GATE: rates, deadlines and penalties", () => {
     expect(alone.text).toContain("14 dni ⚠️ [NIEWERYFIKOWANE]");
     expect(alone.after.result).toBe("DEGRADED");
   });
+
+  it("a provision read also in an old wording is checked against the one in force", () => {
+    const ledger = new VerificationLedger();
+    const base = { claim: "art. 118 KC", kind: "statute" as const, status: "VERIFIED" as const, sourceTier: "R1" as const };
+    ledger.add({ ...base, sourceUrl: "https://eli.gov.pl/kc", fetchedAt: "2026-11-19T00:00:00Z", temporalMode: "CURRENT", evidence: "Art. 118. Termin przedawnienia wynosi sześć lat, a dla roszczeń o świadczenia okresowe – trzy lata." });
+    ledger.add({ ...base, sourceUrl: "https://eli.gov.pl/kc-2005", fetchedAt: "2026-12-29T00:00:00Z", temporalMode: "HISTORICAL", evidence: "Art. 118. Termin przedawnienia wynosi lat dziesięć, a dla roszczeń o świadczenia okresowe lat trzy." });
+    const amounts = (text: string) => new FinalizationGate().evaluate(text, ledger).findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.status);
+    expect(amounts("Termin przedawnienia wynosi 6 lat, a dla odsetek 3 lata (art. 118 KC).")).toEqual(["VERIFIED", "VERIFIED"]);
+    expect(amounts("Termin przedawnienia wynosi 5 lat (art. 118 KC).")).toEqual(["UNVERIFIED_NOT_MARKED"]);
+  });
 });
 
 describe("HARD GATE: a quarter of a read court fee", () => {

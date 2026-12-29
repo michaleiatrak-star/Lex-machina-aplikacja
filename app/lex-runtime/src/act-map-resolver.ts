@@ -495,6 +495,15 @@ export function resolveActModulesWithChecks(
   for (const [year, position] of dzuPairs(text)) {
     const pattern = new RegExp(`Dz\\.\\s?U\\.\\s*(?:z\\s*)?${year}\\s*(?:r\\.)?\\s*,?\\s*poz\\.\\s*${position}(?!\\d)`, "u");
     for (const row of rows.filter((item) => pattern.test(item.basis) || pattern.test(item.label))) {
+      // The number of a whole code (KC, KPC) names the code, not the rows on one part of it ("KPC — arbitraż"):
+      // those come with an article of theirs or their name.
+      if (row.codes.length && !row.index) {
+        for (const code of row.codes) {
+          const index = rows.find((item) => item.index && item.codes.includes(code));
+          if (index) add(index, "DZU", `Dz.U. ${year} poz. ${position} → ${index.label}`);
+        }
+        continue;
+      }
       // The row may list several acts: the module must carry this one (number or the row's phrase).
       const word = distinctive(row.label);
       const mention = new RegExp(`${year}\\s*(?:r\\.)?\\s*,?\\s*poz\\.\\s*${position}(?!\\d)|${year}\\/${position}(?!\\d)${word ? `|${word.source}` : ""}`, "u");
