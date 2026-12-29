@@ -1671,6 +1671,15 @@ export class CaseLawDatabase {
     return this.files([source]).reduce((sum, file) => sum + file.countPrefix(source, prefix), 0);
   }
 
+  /** A held document's card. */
+  cardOf(source: CaseLawSource, sourceId: string): CaseLawCard | null {
+    for (const file of this.files([source])) {
+      const [card] = file.cards([`${source}:${sourceId}`]);
+      if (card) return card;
+    }
+    return null;
+  }
+
   titleOnly(source: CaseLawSource, after: string, limit: number): { cards: CaseLawCard[]; last: string | null } {
     const parts = this.files([source]).map((file) => file.titleOnly(source, after, limit)).filter((part) => part.last !== null);
     // Up to where every file has been read, so that none is passed over.

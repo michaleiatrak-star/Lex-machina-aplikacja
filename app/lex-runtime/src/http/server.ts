@@ -808,7 +808,13 @@ export async function startLocalServer(options?: {
   // Official ELI texts of every act named in the domain act maps; refreshed
   // in the background, kept locally for offline and local-model use. Scanned
   // PDFs (old Dz.U.) are read with the local OCR.
-  const quietOcr = new LocalPaddleOcrEngine({ quiet: true, persistent: true });
+  // On the graphics card when it was measured faster here, as the files of a case (a page of a treaty
+  // takes the processor about a minute); while a local model is loaded the card is left to it.
+  const quietOcr = new LocalPaddleOcrEngine({
+    quiet: true,
+    persistent: true,
+    acceleration: () => (localModels.resident ? null : ocrAcceleration.environment())
+  });
   void removeOcrLeftovers();
   const coreLawIndex =
     new CoreLawIndex(undefined, undefined, undefined, undefined, undefined, quietOcr);

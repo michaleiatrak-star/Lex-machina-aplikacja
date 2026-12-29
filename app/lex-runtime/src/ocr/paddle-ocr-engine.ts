@@ -188,6 +188,7 @@ export function ocrWorkerCount(args: {
 export const OCR_BATCH_PAGES = 30;
 // A quiet reading: a page can take minutes, and the computer's load is measured before each.
 const QUIET_BATCH_PAGES = 1;
+const QUIET_CARD_THREADS = "2";
 // A page being read stops when the user's programs have less than this left; it is read again later.
 const QUIET_LEAST_MEMORY = 0.6 * 1024 ** 3;
 const LOW_MEMORY = "OCR_STOPPED_LOW_MEMORY";
@@ -332,7 +333,8 @@ implements OcrEngine {
       const passThreads = async (): Promise<string | undefined> => {
         if (!this.quiet) return threads;
         const given = await this.room({ needs: () => (ocrServePool.holds(QUIET_GROUP) ? 0 : OCR_WORKER_MEMORY_BYTES), onWait: () => ocrServePool.closeIdle(QUIET_GROUP) });
-        return threads ?? String(given);
+        // On the card the cores hardly matter: one number, so that a change of the load does not load the models anew.
+        return threads ?? (acceleration?.env.LEX_OCR_ACCEL === "dml" ? QUIET_CARD_THREADS : String(given));
       };
       const done = batches.map(() => 0);
       const report = onPage ? () => onPage(done.reduce((sum, value) => sum + value, 0)) : undefined;
