@@ -165,6 +165,42 @@ describe("the rarer documents", () => {
   });
 });
 
+describe("documents known by one title only", () => {
+  // Per kind: the whole text gives nothing; without the marked sentence exactly that element is missing.
+  const END = "\n\n…………………………\nJan Próbny";
+  const FILLER = "Dokument sporządzono w Zmyślowie w dwóch jednobrzmiących egzemplarzach, po jednym dla każdej z osób.";
+  const cases: Array<[title: string, text: string, cut: string, missing: RegExp]> = [
+    ["WEKSEL", "Zmyślowo, dnia 2 grudnia 2026 r., na 5 000 zł. Dnia 2 marca 2027 r. zapłacę za ten weksel własny na zlecenie Anny Zmyślonej sumę pięciu tysięcy złotych. Płatny w Zmyślowie.", " na zlecenie Anny Zmyślonej", /na czyje zlecenie/],
+    ["ŚWIADECTWO PRACY", "Jan Próbny był zatrudniony w Zmyślona sp. z o.o. od 2 maja 2024 r. do 30 listopada 2026 r. na stanowisku magazyniera. Stosunek pracy ustał za wypowiedzeniem pracodawcy. Wykorzystał 20 dni urlopu.", " Wykorzystał 20 dni urlopu.", /urlop/],
+    ["INFORMACJA O WARUNKACH ZATRUDNIENIA", "Pracownika obowiązuje norma czasu pracy 8 godzin na dobę i 40 na tydzień. Przerwa trwa 15 minut. Odpoczynek wynosi 11 i 35 godzin. Praca w godzinach nadliczbowych wymaga polecenia. Urlop wynosi 26 dni. Okres wypowiedzenia określa Kodeks pracy. Pracodawca zapewnia szkolenia.", " Odpoczynek wynosi 11 i 35 godzin.", /odpoczynek/],
+    ["ZGODA NA PRZETWARZANIE DANYCH OSOBOWYCH", "Wyrażam zgodę na przetwarzanie mojego adresu e-mail przez Zmyślona sp. z o.o. w celu wysyłki newslettera. Zgodę mogę w każdej chwili wycofać.", " Zgodę mogę w każdej chwili wycofać.", /wycofania/],
+    ["REJESTR CZYNNOŚCI PRZETWARZANIA", "Administrator: Zmyślona sp. z o.o., ul. Leśna 4. Cel: obsługa kadr. Kategorie osób: pracownicy. Odbiorcy: biuro rachunkowe. Termin usunięcia: 10 lat. Środki techniczne: szyfrowanie dysków.", " Odbiorcy: biuro rachunkowe.", /odbiorców/],
+    ["ZGŁOSZENIE NARUSZENIA OCHRONY DANYCH OSOBOWYCH", "Naruszenie stwierdzono 2 grudnia 2026 r.; dotyczy adresów 40 osób. Inspektor: iod@example.com. Możliwe konsekwencje to niechciane wiadomości. Zastosowane środki to zmiana haseł.", " Możliwe konsekwencje to niechciane wiadomości.", /konsekwencje/],
+    ["PROTOKÓŁ Z POSIEDZENIA ZARZĄDU", "Posiedzenie odbyło się 2 grudnia 2026 r. O posiedzeniu zawiadomiono wszystkich członków. Obecni byli wszyscy. Uchwałę nr 1 podjęto jednogłośnie.", " O posiedzeniu zawiadomiono wszystkich członków.", /zawiadomienie/],
+    ["PROTOKÓŁ ZDAWCZO-ODBIORCZY", "Dnia 2 grudnia 2026 r. przekazano lokal przy ul. Leśnej 4 wraz z kompletem kluczy. Stan lokalu jest dobry, licznik prądu wskazuje 100.", " Stan lokalu jest dobry, licznik prądu wskazuje 100.", /stan rzeczy/],
+    ["OFERTA HANDLOWA", "Zmyślona sp. z o.o., NIP 0000000000, oferuje dostawę 10 krzeseł. Cena wynosi 2 000 zł. Oferta jest ważna do 31 grudnia.", " Cena wynosi 2 000 zł.", /cena/],
+    ["ZAWIADOMIENIE O CESJI", "Zawiadamiam, że wierzytelność z faktury 1/2026 przelałem na rzecz Anny Zmyślonej. Zapłaty proszę dokonać na jej rachunek bankowy.", " Zapłaty proszę dokonać na jej rachunek bankowy.", /rachunek/],
+    ["WEZWANIE DO USUNIĘCIA NARUSZEŃ", "Wzywam do usunięcia mojego zdjęcia ze strony internetowej w terminie 7 dni, ponieważ jego publikacja narusza moje prawo do wizerunku.", " w terminie 7 dni", /termin/],
+    ["OŚWIADCZENIE O SKORZYSTANIU Z SANKCJI KREDYTU DARMOWEGO", "Oświadczam, że korzystam z uprawnienia z art. 45 ustawy o kredycie konsumenckim co do umowy nr 7 z dnia 2 maja 2025 r. Kredytodawca zaniżył rzeczywistą stopę procentową, co jest naruszeniem.", " Kredytodawca zaniżył rzeczywistą stopę procentową, co jest naruszeniem.", /naruszenie/]
+  ];
+  it.each(cases)("%s", (title, text, cut, expected) => {
+    const whole = `${title}\n\n${text} ${FILLER}${END}`;
+    expect(text).toContain(cut);
+    expect(missing(whole)).toEqual([]);
+    expect(missing(whole.replace(cut, ""))).toEqual([expect.stringMatching(expected)]);
+  });
+  it("reminds of the deadline and the durable medium in an answer to a complaint", () => {
+    const answer = `ODPOWIEDŹ NA REKLAMACJĘ\n\nPo rozpatrzeniu reklamacji pralki ${"informujemy o wyniku sprawdzenia sprzętu przez serwis. ".repeat(3)}`;
+    expect(missing(answer)).toEqual(["rozstrzygnięcie reklamacji"]);
+    expect(documentFormalities(`${answer} Reklamację uznajemy i wymienimy pralkę.`)).toMatchObject({ missing: [], form: [expect.stringMatching(/14 dni/)] });
+  });
+  it("knows a contract under a name of its own, but not an opinion about one", () => {
+    expect(documentFormalities(contract("ZASADY WSPÓŁDZIAŁANIA PARTNERÓW", ["Przedmiotem jest wspólna sprzedaż.", "Wynagrodzenie wynosi 900 zł."]))).toEqual({ kind: "umowa", missing: [], form: [] });
+    expect(documentFormalities(contract("OPINIA O PROJEKCIE", ["Przedmiotem jest wspólna sprzedaż.", "Wynagrodzenie wynosi 900 zł."]))).toBeNull();
+    expect(documentFormalities(contract("RAMOWA UMOWA WSPÓŁPRACY", ["Przedmiotem jest wspólna sprzedaż."]))?.kind).toBe("umowa");
+  });
+});
+
 describe("what is no such document", () => {
   it("leaves analyses, chapters, templates of provisions and letters to a court alone", () => {
     expect(documentFormalities(`# Analiza umowy najmu\n\n1. Strony są oznaczone.\n2. Czynsz jest podany.\n3. Kaucja przekracza limit.\n${FILL}`)).toBeNull();

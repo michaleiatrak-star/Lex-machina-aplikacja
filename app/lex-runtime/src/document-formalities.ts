@@ -223,6 +223,147 @@ const RULES: Rule[] = [
     }
   },
   {
+    kind: "weksel", title: /^weksel(?!\p{L}|\s+(?:jest|nie|może|musi))/iu, shape: "STATEMENT", words: /zapłac/iu,
+    check: (doc, need) => {
+      const b = "art. 1 i 101 Prawa wekslowego";
+      need(/weks(?:el|l)/iu.test(doc.body), "słowo „weksel” w samym tekście dokumentu", b);
+      need(MONEY.test(doc.body), "oznaczona suma pieniężna", b);
+      need(/dnia|termin|okazani|płatn/iu.test(doc.body), "termin płatności", b);
+      need(/[Pp]łatn\p{L}*[^\n]{0,30}\s(?:w|we)\s+\p{Lu}|miejsc\p{L}*\s+płatności|domicyl/u.test(doc.body), "miejsce płatności", b);
+      need(/na\s+(?:zlecenie|rzecz)/iu.test(doc.body), "na czyje zlecenie lub rzecz ma nastąpić zapłata", b);
+      need(DATED.test(doc.whole), "data i miejsce wystawienia", b);
+      need(signed(doc.body), "podpis wystawcy", b);
+    }
+  },
+  {
+    kind: "świadectwo pracy", title: /^świadectwo\s+pracy/iu, shape: "STATEMENT", words: /zatrudnion|stosun\p{L}*\s+pracy/iu,
+    check: (doc, need) => {
+      const b = "art. 97 § 2 KP";
+      need(/(?<!\p{L})od[^\n]{0,60}(?<!\p{L})do(?!\p{L})/iu.test(doc.body), "okres pracy", b);
+      need(/stanowisk|rodzaj\p{L}*\s+(?:wykonywanej\s+)?pracy/iu.test(doc.body), "rodzaj pracy i stanowiska", b);
+      need(/rozwiązan|wygaś|wypowiedzeni|porozumieni/iu.test(doc.body), "tryb rozwiązania albo wygaśnięcia stosunku pracy", b);
+      need(/urlop/iu.test(doc.body), "wykorzystany urlop i inne dane do uprawnień", `${b} i rozporządzenie o świadectwie pracy`);
+      need(signed(doc.body), SIGNATURE, "rozporządzenie o świadectwie pracy");
+    }
+  },
+  {
+    kind: "informacja o warunkach zatrudnienia", title: /^informacja\s+o\s+(?:\p{L}+\s+)?warunkach\s+zatrudnienia/iu, shape: "STATEMENT", words: /pracownik|czas\p{L}*\s+pracy/iu,
+    check: (doc, need) => {
+      const b = "art. 29 § 3 KP";
+      need(/norm\p{L}*\s+czasu\s+pracy|wymiar\p{L}*\s+czasu\s+pracy/iu.test(doc.body), "dobowa i tygodniowa norma oraz wymiar czasu pracy", b);
+      need(/przerw/iu.test(doc.body), "przerwy w pracy", b);
+      need(/odpoczyn/iu.test(doc.body), "odpoczynek dobowy i tygodniowy", b);
+      need(/nadgodzin|godzin\p{L}*\s+nadliczbow/iu.test(doc.body), "praca w godzinach nadliczbowych", b);
+      need(/urlop/iu.test(doc.body), "wymiar płatnego urlopu", b);
+      need(/wypowiedzeni|rozwiązani/iu.test(doc.body), "zasady rozwiązania stosunku pracy", b);
+      need(/szkole/iu.test(doc.body), "prawo do szkoleń, jeśli pracodawca je zapewnia", b);
+    }
+  },
+  {
+    kind: "zgoda na przetwarzanie danych", title: /^zgoda\s+na\s+przetwarzanie/iu, shape: "STATEMENT", words: /zgod/iu,
+    check: (doc, need) => {
+      need(/(?:przez|administrator)/iu.test(doc.body), "administrator, któremu udziela się zgody", "art. 7 ust. 1 RODO");
+      need(/cel|w\s+związku|aby|żeby/iu.test(doc.body), "cel przetwarzania", "art. 6 ust. 1 lit. a RODO");
+      need(/wycofa|cofn/iu.test(doc.body), "informacja o prawie wycofania zgody", "art. 7 ust. 3 RODO");
+    }
+  },
+  {
+    kind: "rejestr czynności przetwarzania", title: /^rejestr\s+(?:kategorii\s+)?czynności\s+przetwarzania/iu, shape: "STATEMENT", words: /przetwarza|dan\p{L}+|administrator/iu,
+    check: (doc, need) => {
+      const processor = /kategorii/iu.test(doc.title);
+      const b = processor ? "art. 30 ust. 2 RODO" : "art. 30 ust. 1 RODO";
+      need(/administrator/iu.test(doc.body) && (/@|tel|adres|ul\./iu.test(doc.body) || /⬛/u.test(doc.body)), "nazwa i dane kontaktowe administratora", b);
+      if (!processor) {
+        need(/cel/iu.test(doc.body), "cele przetwarzania", b);
+        need(/kategori\p{L}*\s+(?:osób|danych)/iu.test(doc.body), "kategorie osób i danych", b);
+        need(/odbiorc/iu.test(doc.body), "kategorie odbiorców", b);
+        need(/termin|okres|usuni/iu.test(doc.body), "planowane terminy usunięcia danych", b);
+      }
+      need(/środk\p{L}*[^\n]{0,60}(?:bezpiecz|techniczn|organizacyjn)|zabezpiecz|szyfrow/iu.test(doc.body), "opis środków bezpieczeństwa", b);
+    }
+  },
+  {
+    kind: "zgłoszenie naruszenia ochrony danych", title: /^zgłoszenie\s+naruszenia\s+(?:ochrony\s+)?danych/iu, shape: "STATEMENT", words: /naruszeni/iu,
+    check: (doc, need) => {
+      const b = "art. 33 ust. 3 RODO";
+      need(/kategori|liczb|osób/iu.test(doc.body), "charakter naruszenia, kategorie i liczba osób oraz wpisów", b);
+      need(/inspektor|kontakt|@/iu.test(doc.body), "inspektor ochrony danych lub punkt kontaktowy", b);
+      need(/konsekwencj|skut/iu.test(doc.body), "możliwe konsekwencje naruszenia", b);
+      need(/środk|zaradz|zablokowa|zmieni\p{L}*\s+hasł/iu.test(doc.body), "środki zastosowane lub proponowane", b);
+      need(DATED.test(doc.body), "data stwierdzenia naruszenia (termin 72 godzin)", "art. 33 ust. 1 RODO");
+    }
+  },
+  {
+    kind: "upoważnienie do przetwarzania danych", title: /^upoważnienie(?!\p{L})/iu, shape: "STATEMENT", words: /upoważnia(?:m|my|\s)/iu,
+    check: (doc, need) => {
+      need((doc.whole.match(PARTY_ID) ?? []).length >= 1 || /pan\p{L}*\s+\p{Lu}|imię/iu.test(doc.body), "osoba upoważniona", "art. 29 RODO albo art. 98 KC");
+      need(/(?<!\p{L})do\s+\p{L}|w\s+zakresie/iu.test(doc.body), "zakres upoważnienia", "art. 29 RODO albo art. 98 KC");
+      need(signed(doc.body), SIGNATURE, "do wykazania upoważnienia");
+    }
+  },
+  {
+    kind: "protokół posiedzenia organu spółki", title: /^protokół\s+(?:nr\s+\S+\s+)?(?:z\s+)?posiedzenia\s+(?:zarządu|rady)/iu, shape: "STATEMENT", words: /uchwał|porząd|obecn/iu,
+    check: (doc, need) => {
+      const board = /rady/iu.test(doc.title);
+      const b = board ? "art. 222 KSH" : "art. 208 § 5 KSH";
+      need(/zawiadomi|zaprosz|zwoła/iu.test(doc.body), "zawiadomienie wszystkich członków o posiedzeniu", b);
+      need(/obecn|uczestnic/iu.test(doc.body), board ? "obecni i kworum (co najmniej połowa członków)" : "obecni członkowie zarządu", b);
+      need(/głos|jednogłośn|jednomyśln/iu.test(doc.body), "wynik głosowania", b);
+      need(DATED.test(doc.whole), "data posiedzenia", b);
+      need(signed(doc.body), SIGNATURE, "umowa spółki lub regulamin organu");
+    }
+  },
+  {
+    kind: "protokół odbioru lub przekazania", title: /^protokół\s+(?:\p{L}+\s+){0,2}(?:zdawczo|odbioru|przekazania)/iu, shape: "STATEMENT", words: /przekaza(?:no|ł|li)|przekazuj|odebra|odbiera|wydan|wydał/iu,
+    check: (doc, need) => {
+      const b = "dla celów dowodowych; ustawa nie zastrzega formy";
+      need(DATED.test(doc.whole), "data odbioru", b);
+      need(/stan|wad|usterk|uwag|zastrzeże|licznik/iu.test(doc.body), "stan rzeczy, wady lub zastrzeżenia", b);
+      need(contractSigned(doc), "podpisy przekazującego i odbierającego", b);
+    }
+  },
+  {
+    kind: "oferta", title: /^oferta(?!\p{L})/iu, shape: "STATEMENT", words: /oferuj(?:ę|emy|e\s)|(?:składa|przedstawia)(?:m|my)[^\n]{0,40}ofert/iu,
+    check: (doc, need) => {
+      need(MONEY.test(doc.body), "cena lub sposób jej ustalenia", "art. 66 § 1 KC (istotne postanowienia umowy)");
+      need((doc.whole.match(PARTY_ID) ?? []).length >= 1 || /@|tel\./iu.test(doc.whole), "kto składa ofertę", "art. 66 § 1 KC");
+    }
+  },
+  {
+    kind: "odpowiedź na reklamację", title: /^odpowiedź\s+na\s+reklamację/iu, shape: "STATEMENT", words: /reklamacj/iu,
+    check: (doc, need, form) => {
+      need(/uznaj|uznan|uwzględni|odrzuc|odmaw|odmow|nie\s+(?:znajd|zasługuj)/iu.test(doc.body), "rozstrzygnięcie reklamacji", "art. 7a ustawy o prawach konsumenta");
+      form(/trwał\p{L}*\s+nośnik|papier|e-?mail|(?<!\p{L})list/iu.test(doc.whole), "odpowiedź trzeba przekazać konsumentowi na papierze lub trwałym nośniku w 14 dni od otrzymania reklamacji; po terminie reklamację uważa się za uznaną (art. 7a ustawy o prawach konsumenta)");
+    }
+  },
+  {
+    kind: "zawiadomienie o przelewie wierzytelności", title: /^zawiadomienie\s+o\s+(?:cesji|przelewie)/iu, shape: "STATEMENT", words: /cesj|przela|przele|naby/iu,
+    check: (doc, need) => {
+      need(/umow|faktur|tytuł/iu.test(doc.body), "oznaczenie wierzytelności", "art. 512 KC");
+      need(/nabywc|cesjonariusz|na\s+rzecz/iu.test(doc.body), "nabywca wierzytelności", "art. 512 KC");
+      need(/rachun/iu.test(doc.body) || /⬛/u.test(doc.body), "rachunek do zapłaty", "do prawidłowej zapłaty nabywcy");
+      need(signed(doc.body), "podpis zbywcy (zawiadamia zbywca)", "art. 512 KC");
+    }
+  },
+  {
+    kind: "wezwanie do wykonania lub zaniechania", title: /^(?:\p{L}+\s+)?wezwanie\s+do\s+(?!zapłaty)/iu, shape: "STATEMENT", words: /wzywa(?:m|my)(?!\p{L})/iu,
+    check: (doc, need) => {
+      const b = "do wykazania żądania i jego terminu; art. 455 KC";
+      need(/w\s+(?:\p{L}+\s+){0,2}terminie|do\s+dnia|w\s+ciągu|niezwłocznie|natychmiast|(?<!\p{L})dni(?!\p{L})/iu.test(doc.body), "termin wykonania", b);
+      need(/umow|art\.|ustaw|praw|narusz/iu.test(doc.body), "podstawa żądania", b);
+      need(signed(doc.body), SIGNATURE, b);
+    }
+  },
+  {
+    kind: "oświadczenie o sankcji kredytu darmowego", title: /^oświadczenie[^\n]{0,60}(?:kredytu\s+darmowego|art\.?\s*45)/iu, shape: "STATEMENT", words: /oświadcza(?:m|my)|korzysta/iu,
+    check: (doc, need) => {
+      const b = "art. 45 ust. 1 ustawy o kredycie konsumenckim";
+      need(/umow\p{L}*[^\n]{0,200}?(?:\d{4}|⬛|\[|nr)/iu.test(doc.whole), "oznaczenie umowy kredytu", b);
+      need(/art\.\s*(?:29|30|31|32|33|36)|narusz/iu.test(doc.body), "wskazane naruszenie kredytodawcy", b);
+      need(signed(doc.body), "własnoręczny podpis (oświadczenie pisemne)", b);
+    }
+  },
+  {
     kind: "ogólne warunki ubezpieczenia", title: /^ogólne\s+warunki\s+(?:\p{L}+\s+){0,3}ubezpiecze/iu, shape: "ACT",
     check: (doc, need) => {
       const b = "art. 16 ustawy o działalności ubezpieczeniowej i reasekuracyjnej";
@@ -369,14 +510,14 @@ const RULES: Rule[] = [
     }
   },
   {
-    kind: "umowa majątkowa małżeńska lub zrzeczenie się dziedziczenia", title: /^umowa\s+(?:(?:majątkowa\s+małżeńska|małżeńska\s+majątkowa)|o\s+zrzeczeni\p{L}\s+się\s+dziedziczenia|(?:o\s+)?ustan\p{L}+\s+rozdzielnoś)/iu, shape: "CONTRACT",
+    kind: "umowa majątkowa małżeńska lub zrzeczenie się dziedziczenia", title: /^umowa\s+(?:(?:majątkowa\s+małżeńska|małżeńska\s+majątkowa)|o\s+zrzeczeni\p{L}\s+się\s+dziedziczenia|(?:o\s+)?ustan\p{L}+\s+rozdzielnoś)|^intercyza/iu, shape: "CONTRACT",
     check: (doc, need, form) => {
       need((doc.whole.slice(0, 4_000).match(PARTY_ID) ?? []).length >= 2, "dane obu stron", "art. 47 KRO, art. 1048 KC");
       form(NOTARY.test(doc.whole), "umowa wymaga aktu notarialnego (art. 47 § 1 KRO, art. 1048 § 1 KC)");
     }
   },
   {
-    kind: "regulamin", title: /^(?:regulamin|ogólne\s+warunki|polityka|procedura|instrukcja)(?!\p{L})/iu, shape: "ACT",
+    kind: "regulamin", title: /^(?:regulamin|ogólne\s+warunki|OWU|polityka|procedura|instrukcja|kodeks\s+(?:etyk|postępowania\s+dla)\p{L}*)(?!\p{L})/iu, shape: "ACT",
     check: (doc, need) => {
       need(/w(?:chodzi|ejdzie|ejści\p{L}*)\s+w\s+życie|obowiązuje\s+od/iu.test(doc.body), "data obowiązywania", "potrzebna do ustalenia, kogo wiąże");
       need(PARTY_ID.test(doc.whole) || /organizator|spółk|wspólnot|spółdzielni|zarząd|właściciel/iu.test(doc.whole), "kto wydaje regulamin i kogo on dotyczy", "art. 384 KC");
@@ -510,7 +651,7 @@ const RULES: Rule[] = [
     }
   },
   { kind: "umowa przedwstępna", title: /^(?:umowa\s+przedwstępna|przedwstępna\s+umowa)/iu, shape: "CONTRACT", check: (doc, need, form) => { contract("art. 389 § 1 KC", /przyrzeczon|przedmiot|sprzeda/iu, "istotne postanowienia umowy przyrzeczonej", "cena lub wynagrodzenie z umowy przyrzeczonej")(doc, need); if (PLOT.test(doc.whole)) form(NOTARY.test(doc.whole), "tylko akt notarialny pozwala żądać przed sądem zawarcia umowy przyrzeczonej o nieruchomość (art. 390 § 2 KC)"); } },
-  { kind: "umowa", title: /^(?:umowa|kontrakt|porozumienie|list\s+intencyjny)(?!\p{L})/iu, shape: "CONTRACT", check: (doc, need) => contract("ustalenie stron i treści umowy", /przedmiot|zobowiązuj|cel|zakres|postanawia|sprzeda|zbywa|kupuje|zleca|powierza|dostarcz|świadcz/iu, "przedmiot umowy", /poufnoś|NDA|współprac|porozumieni|przejęci|przelew|cesj|użyczeni|intencyjn|konsorcj/iu.test(doc.title) ? null : "wynagrodzenie lub cena (albo zapis o nieodpłatności)")(doc, need) }
+  { kind: "umowa", title: /^(?:(?:ramowa|dwustronna|wzajemna|generalna|jednostronna)\s+umowa|umowa|kontrakt|porozumienie|list\s+intencyjny|NDA|term\s+sheet|founders)(?!\p{L})/iu, shape: "CONTRACT", check: (doc, need) => contract("ustalenie stron i treści umowy", /przedmiot|zobowiązuj|cel|zakres|postanawia|sprzeda|zbywa|kupuje|zleca|powierza|dostarcz|świadcz/iu, "przedmiot umowy", /poufnoś|NDA|term\s+sheet|founders|wspólnik|rozwiąz|współprac|porozumieni|przejęci|przelew|cesj|użyczeni|intencyjn|konsorcj/iu.test(doc.title) ? null : "wynagrodzenie lub cena (albo zapis o nieodpłatności)")(doc, need) }
 ];
 // The narrower rule wins: shares, an enterprise and an occasional lease before a plain sale or lease.
 const SALE = RULES.find((rule) => rule.kind === "sprzedaż, darowizna")!;
@@ -540,6 +681,16 @@ function documentIn(text: string): { doc: Doc; notes: string; rule: Rule } | nul
     if (!capitals(line) && !/^\s{0,3}#{1,3}\s|^\s*\*\*/u.test(raw) && rule.shape === "STATEMENT") continue;
     const above = lines.slice(Math.max(0, at - 14), at).map(plain).filter((item) => item.length <= 140).join("\n");
     return { rule, notes: end < 0 ? "" : lines.slice(end).map(plain).join("\n"), doc: { title: line, body, whole: `${above}\n${line}\n${body}` } };
+  }
+  // A contract under a name of its own: the parties conclude it and it is divided into paragraphs.
+  const at = lines.findIndex((line) => /^\s{0,3}#{1,2}\s+\p{Lu}/u.test(line) || (capitals(plain(line)) && plain(line).length > 3));
+  if (at >= 0 && !/[.?!:;,]$|(?<!\p{L})(?:analiz|opini|raport|ocen|porównani|uwag)/iu.test(plain(lines[at]!))) {
+    const end = lines.findIndex((next, index) => index > at && AFTER_LETTER.test(plain(next)));
+    const body = lines.slice(at + 1, end < 0 ? undefined : end).map(plain).join("\n");
+    if ((body.match(UNIT) ?? []).length >= 3 && /zawart\p{L}+[^\n]{0,80}(?:po)?między/iu.test(body.slice(0, 1_500))) {
+      const title = plain(lines[at]!);
+      return { rule: LAST, notes: end < 0 ? "" : lines.slice(end).map(plain).join("\n"), doc: { title, body, whole: `${title}\n${body}` } };
+    }
   }
   return null;
 }
