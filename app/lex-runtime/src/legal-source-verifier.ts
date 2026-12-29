@@ -8,6 +8,7 @@ import {
   PdfTextExtractionError,
   type PdfTextExtractor
 } from "./pdf-text-extractor.js";
+import { provisionExcerpt } from "./provision-excerpt.js";
 import { articleWording, extractPageFootnotes } from "./core-law-footnotes.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import {
@@ -300,7 +301,7 @@ export function articleSection(
     ? afterHeading + nextHeading.index
     : readable.length;
   const section = withoutTrailingStructure(readable.slice(start, end)).trim();
-  return section ? section.slice(0, MAX_EVIDENCE_CHARS) : null;
+  return section ? provisionExcerpt(section, claim, superscriptsAsCaret(claim), MAX_EVIDENCE_CHARS) : null;
 }
 
 function normalizeOf(value: string): string {

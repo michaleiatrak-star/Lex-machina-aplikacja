@@ -7,7 +7,8 @@ import { anchoredUrl, normalizeArticleId } from "./source-anchor.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { markSuperscripts } from "./amended-divisions.js";
 import { amendmentMentionsArticle, amendmentPartFor, transitionalProvisions } from "./temporal-source-freshness.js";
-import { claimedUnitState } from "./legal-source-verifier.js";
+import { claimedUnitState, superscriptsAsCaret } from "./legal-source-verifier.js";
+import { provisionExcerpt } from "./provision-excerpt.js";
 import {
   FRESHNESS_MAX_AGE_MS,
   QUOTE_CONTRADICTS_UNIT,
@@ -522,7 +523,8 @@ export function verifyFromCoreLaw(args: {
         retrieval: "RAG",
         temporalFreshnessStatus: "CURRENT",
         freshnessCheckedAt: checkedAt,
-        evidence: evidence.slice(0, 4_000)
+        // comparable text above is the whole article; the model gets the unit it asked about.
+        evidence: provisionExcerpt(evidence, args.claim, superscriptsAsCaret(args.claim), 4_000)
       }
     : {
         ...base,
