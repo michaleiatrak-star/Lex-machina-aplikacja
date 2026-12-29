@@ -1345,7 +1345,13 @@ export class FinalizationGate {
       // Nagłówek lub wstęp nad przepisem ("## Termin przedawnienia: 2 lata"): przepisy całej odpowiedzi;
       // liczba nadal musi stać w brzmieniu jednego z nich.
       if (claims.length === 0) claims = references.filter((reference) => reference.kind === "statute").map((reference) => reference.claim);
-      const recordsOf = (list: readonly string[]) => list.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
+      // The same provision read also as of an old day (a ruling of 2005 cited next to it): its wording in force too, or
+      // "6 lat" of today's art. 118 KC was marked against the wording of 2005 (live 2026-12-29).
+      const inForce = (claim: string) => ledger.find(claim).filter((record) => record.kind === "statute" && record.status === "VERIFIED" && record.evidence && record.temporalMode === "CURRENT");
+      const recordsOf = (list: readonly string[]) => list.flatMap((claim) => {
+        const record = statuteRecord(claim);
+        return record ? [record, ...(record.temporalMode === "HISTORICAL" ? inForce(claim) : [])] : [];
+      });
       const lineRecords = recordsOf(claims);
       const marked = amountMarkerSpans(lineText);
       const monthSums = new Set(monthsProductKeys(lineText, caseAmounts));

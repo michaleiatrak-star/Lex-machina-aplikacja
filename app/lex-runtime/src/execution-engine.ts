@@ -26,7 +26,7 @@ import { CONTRACT_EDITS_FORM } from "./contract-final-edits.js";
 import { compactForModel, stageTailPrompt, type StageTail } from "./skill-sections.js";
 import { lawSectionsFor, lawSectionsPrompt } from "./law-sections.js";
 import { reductionOffer } from "./skill-switch.js";
-import { ANNOUNCED_ACTION_PROMPT, leavesLawUnchecked, onlyAnnouncesWork, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
+import { ANNOUNCED_ACTION_PROMPT, ANNOUNCED_ANSWER_PROMPT, leavesLawUnchecked, onlyAnnouncesAnswer, onlyAnnouncesWork, withoutAnnouncement, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
 import { defenceCount, opponentPleadingTrigger } from "./task-routing.js";
 import { classifyDocument } from "./document-kind.js";
 import { contractAutomaticModules, extraFilesCeiling, pleadingStepResources, type PleadingFacts } from "./large-skill-resources.js";
@@ -2771,7 +2771,33 @@ export class LexExecutionEngine {
       );
     }
 
+    // The answer only announced ("teraz składam odpowiedź."): one more round writes it, as in AUTO. The workflows of
+    // several steps have their own checks of what a step gave.
+    if (!workflowTurn && args.fixedAnswer === undefined && onlyAnnouncesWork(response.fullText)) {
+      const followed = await this.providers.stream(args.provider, {
+        model: args.model,
+        systemPrompt,
+        ...promptCache,
+        ...(args.continuityKey ? { continuityKey: args.continuityKey } : {}),
+        ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
+        messages: [
+          ...workflowMessages,
+          { role: "assistant", content: response.fullText },
+          { role: "user", content: onlyAnnouncesAnswer(response.fullText) ? ANNOUNCED_ANSWER_PROMPT : ANNOUNCED_ACTION_PROMPT }
+        ],
+        ...(args.tools?.length ? { tools: args.tools } : {}),
+        ...(args.runTools ? { runTools: args.runTools } : {}),
+        ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
+        reasoning: "none"
+      }).catch(() => null);
+      const text = followed?.fullText.trim() ?? "";
+      emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
+      if (text) response.fullText = text;
+    }
+
     // The checkpoint's report contract: one correcting round, then the output gate decides.
+    if (args.fixedAnswer === undefined) response.fullText = withoutAnnouncement(response.fullText);
     let output = response.fullText;
     if (args.processWorkflowContext && workflowPlan.id === "PROCESS_PLEADING_V1") {
       const checkpoint = args.processWorkflowContext.checkpoint;
@@ -3319,7 +3345,7 @@ export class LexExecutionEngine {
         messages: [
           { role: "user", content: effectiveQuery },
           { role: "assistant", content: response.fullText },
-          { role: "user", content: unchecked ? UNCHECKED_LAW_PROMPT : ANNOUNCED_ACTION_PROMPT }
+          { role: "user", content: unchecked ? UNCHECKED_LAW_PROMPT : onlyAnnouncesAnswer(response.fullText) ? ANNOUNCED_ANSWER_PROMPT : ANNOUNCED_ACTION_PROMPT }
         ],
         tools: args.tools,
         runTools: args.runTools,
@@ -3331,6 +3357,7 @@ export class LexExecutionEngine {
       emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", unchecked ? (text && !leavesLawUnchecked(text) && !onlyAnnouncesWork(text) ? "law-checked" : "law-unchecked") : text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
       if (text && !(unchecked && onlyAnnouncesWork(text))) response.fullText = text;
     }
+    response.fullText = withoutAnnouncement(response.fullText);
     emit("provider_end", args.provider, "OK", args.model);
     emit(
       "gate",

@@ -12,7 +12,33 @@ const RESULT =
 
 const DISCLAIMER_START = /\n\s*(?:⚖️|\*\*?Ważna informacja|Ważna informacja|Informacja ma charakter|To wyjaśnienie ma charakter)/u;
 
+// The answer itself announced and not given ("Sprawdziłem w Kodeksie cywilnym terminy (…), więc teraz składam
+// odpowiedź." — the whole answer after nine tool rounds, live 2026-12-29).
+const ANSWER_ANNOUNCED =
+  /(?<!\p{L})(?<!nie\s)(?:(?:składam|formułuję|piszę|podaję|przygotowuję|przedstawiam|udzielam|redaguję|przechodzę\s+do)|(?:teraz|zaraz)\s+(?:sformułuję|napiszę|podam|przygotuję|przedstawię|udzielę|zredaguję|przejdę\s+do))\s+(?:(?:teraz|już)\s+)?(?:\p{L}+\s+){0,2}(?:odpowied\p{L}*|analiz\p{L}*|raport\p{L}*|pism\p{L}*|podsumowani\p{L}*|rozwinięci\p{L}*|wyjaśnieni\p{L}*)\s*[.:…]*\s*$/iu;
+// Something is asked of the user first: a finished answer.
+const ASKS_USER = /\?|(?<!\p{L})(?:podaj|prześlij|wskaż|uzupełnij|dołącz|proszę)(?!\p{L})/iu;
+const ANNOUNCED_ANSWER_CHARS = 400;
+
+/** The answer is only announced: the text ends where it should begin. */
+export function onlyAnnouncesAnswer(answer: string): boolean {
+  const body = answer.split(DISCLAIMER_START)[0]!.replace(/\n\s*-{3,}\s*$/u, "").trim();
+  return body.length > 0 && body.length <= ANNOUNCED_ANSWER_CHARS && ANSWER_ANNOUNCED.test(body) && !ASKS_USER.test(body);
+}
+
+/** An answer that opens with that announcement ("Sprawdziłem już podstawy zwrotu (…). Teraz składam odpowiedź."): without it. */
+export function withoutAnnouncement(answer: string): string {
+  const opening = /^\s*([^\n]+)\n+/u.exec(answer);
+  if (!opening || !onlyAnnouncesAnswer(opening[1]!)) return answer;
+  const rest = answer.slice(opening[0].length).replace(/^(?:-{3,}\s*\n)?\s*/u, "");
+  return rest.trim() ? rest : answer;
+}
+
+export const ANNOUNCED_ANSWER_PROMPT =
+  "Twoja odpowiedź tylko zapowiada odpowiedź i na tym się kończy; użytkownik nie dostał treści. Napisz ją teraz w całości, na podstawie tego, co już sprawdzono; narzędzi użyj tylko do tego, czego brakuje. Nie zapowiadaj dalszych czynności i nie pisz o poprzedniej wersji ani o tym poleceniu.";
+
 export function onlyAnnouncesWork(answer: string): boolean {
+  if (onlyAnnouncesAnswer(answer)) return true;
   const body = answer.split(DISCLAIMER_START)[0]!.trim();
   return body.length > 0 && body.length <= 700 && ANNOUNCEMENT.test(body) && !RESULT.test(body);
 }

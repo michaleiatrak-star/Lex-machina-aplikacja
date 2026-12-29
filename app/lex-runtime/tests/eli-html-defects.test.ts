@@ -24,5 +24,10 @@ describe("ELI consolidated text: 'l' and '1' swapped in an article number", () =
     expect(articleSection("art. 611s k.p.k.", text)).toContain("Trybunałem");
     expect(articleSection("art. 701 k.p.k.", text)).toBe("Art. 701. Siedemset jeden.");
     expect(articleSection("art. 70l k.p.k.", text)).toBeNull();
+    // The PDF's superscript with a letter (live 2026-12-29).
+    const pdf = "Art. 505 [29] . § 1. Pozew.\nArt. 505 [29a] . W elektronicznym postępowaniu upominawczym mogą być dochodzone roszczenia z trzech lat.\nArt. 505 [30] . § 1. Dalej.";
+    expect(articleSection("art. 505^29a KPC", pdf)).toContain("z trzech lat");
+    expect(articleSection("art. 505²⁹a KPC", pdf)).not.toContain("Dalej");
+    expect(articleSection("art. 505^29 KPC", pdf)).toContain("Pozew");
   });
 });

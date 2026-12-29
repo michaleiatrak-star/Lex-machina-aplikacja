@@ -24,4 +24,11 @@ describe("akt po tytule w kopii ELI", () => {
     expect(resolveActByTitle(index, "ustawy o zmianie ustawy o podatku od towarów i usług")).toBe("DU/2021/2076");
   });
 
+  it("ustawa nazwana samą datą to ustawa z tego dnia albo żadna (na żywo 2026-12-29: Prawo o stowarzyszeniach)", () => {
+    expect(resolveActByTitle(index, "ustawy z 13.04.2018 r")).toBeNull();
+    expect(resolveActByTitle(index, "ustawy z dnia 13 kwietnia 2018 r.")).toBeNull();
+    expect(resolveActByTitle(index, "ustawy")).toBeNull();
+    expect(resolveActByTitle(index, "ustawy z 29.10.2021 r.")).toBe("DU/2021/2076");
+    expect(resolveActByTitle(index, "ustawy z 11.03.2004 r. o podatku od towarów i usług")).toBe("DU/2026/1263");
+  });
 });

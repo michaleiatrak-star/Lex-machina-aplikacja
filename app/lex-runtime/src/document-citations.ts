@@ -65,7 +65,8 @@ export const QUOTE_UNSOURCED_MARKER = "⚠️ [CYTAT NIEODNALEZIONY W AKTACH]";
 
 // ":u<N>" is the application's own: a numbered unit ("pkt 5") of the document, highlighted.
 // ":a<N>" likewise: an anchor of the answer (a §, an exhibit, an amount, a date) found in it.
-const MARKER = /\[\[LEXDOC:([^:\]\r\n]{1,180}):(\d{1,7})(?::(u|a)(\d{1,4}))?\]\]/g;
+// A document pasted into the chat is "message:<hash>": its colon is part of the name.
+const MARKER = /\[\[LEXDOC:((?:message:)?[^:\]\r\n]{1,180}):(\d{1,7})(?::(u|a)(\d{1,4}))?\]\]/g;
 const MAX_QUOTE_SCAN = 4_500;
 
 function quoteBefore(text: string, markerStart: number): string | undefined {
@@ -793,7 +794,7 @@ function documentLabel(attachment: SessionDocumentAttachment): string {
 
 // Some models write the marker with single brackets ("[LEXDOC:doc_x:1]") or put it alone on the
 // line after the quote; left so, the raw token stood in the letter (a live case, 2026-11-20).
-const SINGLE_MARKER = /(?<!\[)\[LEXDOC:([^:\[\]\r\n]{1,180}):(\d{1,7})((?::(?:u|a)\d{1,4})?)\](?!\])/g;
+const SINGLE_MARKER = /(?<!\[)\[LEXDOC:((?:message:)?[^:\[\]\r\n]{1,180}):(\d{1,7})((?::(?:u|a)\d{1,4})?)\](?!\])/g;
 const ORPHAN_MARKER_LINE = /[ \t]*\n[ \t]*(?:>[ \t]*)?(\[\[LEXDOC:[^\]\r\n]{1,200}\]\])[ \t]*(\.?)[ \t]*(?=\n|$)/g;
 
 /** Single-bracket and stand-alone markers as the canonical marker after the quote they source. */

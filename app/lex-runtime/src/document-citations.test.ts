@@ -23,6 +23,13 @@ const attachments = [
 ];
 
 describe("local document citations", () => {
+  it("a document pasted into the chat (message:<hash>) gets a link, never a raw marker", () => {
+    const pasted = [{ ...attachments[0]!, documentId: "message:0fbb347f23465686", chunks: [{ ...attachments[0]!.chunks[0]!, index: 0 }] }];
+    const result = processDocumentCitationMarkers("Termin upływa 15 maja 2026 r. Kwota 10 000 zł.", pasted);
+    expect(result.text).not.toContain("[[LEXDOC:");
+    expect(result.citations.length).toBeGreaterThan(0);
+  });
+
   it("creates an in-chat reference and exact highlight only for a real attached chunk", () => {
     const result = processDocumentCitationMarkers(
       `Z dokumentu wynika: „Pozwany zobowiązał się zapłacić kwotę 10 000 zł do dnia 15 maja 2026 r.”[[LEXDOC:${attachments[0]!.documentId}:1]]`,

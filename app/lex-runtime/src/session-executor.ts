@@ -4570,7 +4570,15 @@ export class SafeSessionExecutor implements SessionExecutor {
       const plainQuestion = rankDomains(this.registry, this.flashRoutes(), questionText);
       // Routing by meaning (semantic-routing.ts) where no strong phrase settles the domain; a follow-up
       // naming no domain keeps the thread's (below), not the domain of its own few words.
-      const followUp = !plainQuestion.length && !headingDomains.length && !request.auxiliaryText && laterTurn(request.query);
+      // The domain an earlier message of the thread settled, the latest first. The chat always sends the message apart
+      // (auxiliaryText), so this never applied there: "A od kiedy odsetki?" lost the matter's domain (2026-12-29).
+      const threadDomains = laterTurn(request.query)
+        ? earlierUserTurns(request.query)
+            .map((earlier) => withoutOutputContract(earlier))
+            .map((earlier) => orderTurnDomains(this.registry, earlier, [], rankDomains(this.registry, this.flashRoutes(), earlier)))
+            .find((ranked) => ranked[0]?.strong) ?? []
+        : [];
+      const followUp = !plainQuestion.length && !headingDomains.length && laterTurn(request.query) && (!request.auxiliaryText || threadDomains.length > 0);
       // Asked also where a strong phrase settles it: the phrases and the vote agreeing are right in 97%, disagreeing in
       // 58% (2026-12-24, 547 strong questions of routing-dr-50): then the arbiter below decides.
       // In a language of the chosen country's acts (Rwanda: English, French, Kinyarwanda) the acts themselves vote.
@@ -4586,8 +4594,23 @@ export class SafeSessionExecutor implements SessionExecutor {
         const brief = (list: Array<{ skill: string; strong: boolean; matched: string[] }>) => list.map((domain) => `${domain.skill.slice(0, 5)}${domain.strong ? "!" : ""}(${domain.matched.slice(0, 2).join(",")})`).join(" ");
         console.error(`DOMAIN_TRACE:headings=${brief(headingDomains)};phrases=${brief(plainQuestion)};question=${brief(questionDomains)};own=${brief(ownDomains)};later=${laterTurn(request.query)}`);
       }
+      // A message naming nothing strongly stays in the thread's domain when its own words or the vote point there or
+      // nowhere; pointing elsewhere it goes the usual way.
+      const votedDomain = meaning ? Object.entries(meaning.domains).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
+      const threadFirst = threadDomains[0]?.skill;
+      const inThread =
+        Boolean(threadFirst) &&
+        !headingDomains.length &&
+        !ownDomains.some((domain) => domain.strong) &&
+        (!ownDomains.length || ownDomains[0]!.skill === threadFirst || (votedDomain !== undefined && threadFirst!.startsWith(`${votedDomain}-`)));
       let domains: Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> =
-        ownDomains.length || request.auxiliaryText || !laterTurn(request.query)
+        inThread
+          ? threadDomains.map((domain) => {
+              // What the new question's words suggest is listed besides the matter's own modules.
+              const suggested = ownDomains.find((own) => own.skill === domain.skill)?.modules ?? [];
+              return { ...domain, modules: [...domain.modules, ...suggested.filter((module) => !domain.modules.some((other) => other.resource === module.resource))] };
+            })
+          : ownDomains.length || request.auxiliaryText || !laterTurn(request.query)
           ? ownDomains
           : rankDomains(this.registry, this.flashRoutes(), [threadUserText(request.query), caseText].join("\n"));
       // A borderline vote (two best domains within BORDERLINE_MARGIN) or a vote naming another first domain
@@ -4596,8 +4619,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       // maps and boundary rules, and may name another domain (domain-fallback.ts: 66.8% -> 91.1% on the
       // borderline questions, measured blind).
       const strongFirst = domains[0]?.strong ? domains[0] : null;
-      const voted = meaning ? Object.entries(meaning.domains).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
-      const contradicted = Boolean(strongFirst && voted && plainQuestion[0]?.skill === strongFirst.skill && voted !== strongFirst.skill.slice(0, 5) && !strongFirst.matched.includes("przepis powołany w pytaniu"));
+      const voted = votedDomain;
+      const contradicted = Boolean(!inThread && strongFirst && voted && plainQuestion[0]?.skill === strongFirst.skill && voted !== strongFirst.skill.slice(0, 5) && !strongFirst.matched.includes("przepis powołany w pytaniu"));
       const candidates = meaning && !headingDomains.length && (!strongFirst || contradicted)
         ? borderlineCandidates(meaning.domains, domains.map((domain) => domain.skill))
         : null;
@@ -8627,6 +8650,9 @@ export function resourceReadOrigins(events: ReadonlyArray<{ type: string; target
 export function pastedCaseDocument(text: string): { documentId: string; label: string; text: string } | null {
   const body = text.trim();
   if (body.length < 400 || !/\[PII:PERSON:\d{4}/u.test(body)) return null;
+  // An order with its data in one paragraph ("Przygotuj wezwanie do zapłaty …, pożyczkodawca: …") is no document: its
+  // own words came back as "case files" cited at every date of the letter (live 2026-12-29).
+  if (body.length < 1_500 && !/\n/u.test(body) && /^(?:proszę\s+(?:o\s+)?)?(?:przygotuj|przygotowa|napisz|napisa|sporządź|sporządz|zredaguj|zredagowa|stwórz|utwórz|wygeneruj|opracuj|zrób)/iu.test(body)) return null;
   const kind = classifyDocument({ text: body, images: 0 });
   if (kind.category === "INNE" && body.length < 1_500) return null;
   const documentId = `message:${createHash("sha256").update(body).digest("hex").slice(0, 16)}`;

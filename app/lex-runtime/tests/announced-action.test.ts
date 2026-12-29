@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { leavesLawUnchecked, onlyAnnouncesWork } from "../src/announced-action.js";
+import { leavesLawUnchecked, onlyAnnouncesAnswer, onlyAnnouncesWork, withoutAnnouncement } from "../src/announced-action.js";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
@@ -23,6 +23,33 @@ describe("an answer that only announces the work", () => {
     "Termin przedawnienia roszczenia o zapłatę ceny wynosi dwa lata."
   ])("a finished answer is not: %s", (answer) => {
     expect(onlyAnnouncesWork(answer + DISCLAIMER)).toBe(false);
+  });
+});
+
+describe("an answer only announced (live 2026-12-29)", () => {
+  it.each([
+    "Sprawdziłem w Kodeksie cywilnym terminy, początek biegu i wyjątki, więc teraz składam odpowiedź.",
+    "Mam już wszystkie przepisy. Przygotowuję raport.",
+    "Przepisy zweryfikowane. Teraz napiszę pełną odpowiedź:"
+  ])("%s", (answer) => {
+    expect(onlyAnnouncesAnswer(answer + DISCLAIMER)).toBe(true);
+    expect(onlyAnnouncesWork(answer + "\n\n---" + DISCLAIMER)).toBe(true);
+  });
+  it.each([
+    "Bez daty doręczenia nie przygotuję pisma.",
+    "Podaj datę doręczenia, a przygotuję pismo.",
+    "Nie, wezwanie do zapłaty nie przerywa przedawnienia. Jeśli chcesz, przygotuję pismo.",
+    "Termin mija 13 stycznia 2027 r."
+  ])("a finished one: %s", (answer) => {
+    expect(onlyAnnouncesAnswer(answer + DISCLAIMER)).toBe(false);
+  });
+});
+
+describe("an answer that opens with the announcement", () => {
+  it("goes without it; a real opening stays", () => {
+    expect(withoutAnnouncement("Sprawdziłem już podstawy zwrotu pożyczki i odsetek. Teraz składam odpowiedź.\n\n**Tak, może Pan.**")).toBe("**Tak, może Pan.**");
+    expect(withoutAnnouncement("Sprawdziłem przepisy dla poszczególnych ryzyk i teraz piszę rozwinięcie.\n\n# Ryzyka")).toBe("# Ryzyka");
+    for (const kept of ["**Nie.** Wezwanie nie przerywa biegu.\n\nDalej.", "Termin zmieniłem na 14 dni.\n\n## TREŚĆ PISMA"]) expect(withoutAnnouncement(kept)).toBe(kept);
   });
 });
 

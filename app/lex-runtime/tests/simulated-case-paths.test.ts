@@ -186,15 +186,15 @@ const expectOneCachedPart = () => {
 const newCase = async () => String((await request(app).post("/api/cases").set("Authorization", authorization).send({ displayName: "Kowalski przeciwko Nowakowi" }).expect(201)).body.caseId);
 
 /** A conversation as the chat sends it. */
-function conversation(caseId: string | null, skill: string, pinned = true) {
+function conversation(caseId: string | null, skill: string | null, pinned = true) {
   const turns: string[] = [];
   return async (message: string): Promise<Body> => {
     const history = turns.length ? `${turns.join("\n\n")}\n\nUżytkownik: ${message}` : message;
-    const query = `__LEX_SKILLS_V1__ ${JSON.stringify({ auto: false, manual: pinned ? [CIVIL, skill] : [skill], caseType: [skill] })}\n${history}`;
+    const query = `__LEX_SKILLS_V1__ ${JSON.stringify(skill ? { auto: false, manual: pinned ? [CIVIL, skill] : [skill], caseType: [skill] } : { auto: true, manual: [], caseType: "AUTO" })}\n${history}`;
     const response = await request(app)
       .post("/api/sessions/execute")
       .set("Authorization", authorization)
-      .send({ query, provider: "openai", model: "gpt-test", primarySkill: CIVIL, mode: "PRAWNIK", knowledge: { ...(caseId ? { caseId } : {}), includeCase: false, includeFirm: false, limit: 8 } });
+      .send({ query, provider: "openai", model: "gpt-test", primarySkill: skill ? CIVIL : "AUTO", ...(skill ? {} : { auxiliaryText: message }), mode: "PRAWNIK", knowledge: { ...(caseId ? { caseId } : {}), includeCase: false, includeFirm: false, limit: 8 } });
     expect(response.status, `${message}: ${JSON.stringify(response.body).slice(0, 400)}`).toBe(200);
     turns.push(`${turns.length ? "" : ""}Użytkownik: ${message}`, `Asystent: ${String(response.body.answer ?? "")}`);
     return response.body as Body;
@@ -521,4 +521,33 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
     await send("A teraz inna sprawa: pracodawca wręczył mi wypowiedzenie umowy o pracę, czy mogę odwołać się do sądu pracy?");
     expect(heads[0]).toContain("# SKILL: dr-04-");
   });
+
+  it("mały skill: sama zapowiedź odpowiedzi nie trafia do użytkownika", async () => {
+    let calls = 0;
+    special = () => (++calls === 1 ? "Sprawdziłem przepisy, więc teraz składam odpowiedź." : "Pożyczka jest wymagalna od 11 marca 2025 r. (art. 720 KC).");
+    const body = await conversation(null, "analizator-przepisow-v2")("Przeanalizuj art. 720 KC.");
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect(body.answer).toContain("wymagalna od 11 marca 2025");
+    expect(body.answer).not.toContain("teraz składam odpowiedź");
+  });
+
+  it("AUTO: dopytania zostają w dziedzinie sprawy, a pytanie o wezwanie nie ładuje skilla pism", async () => {
+    const send = conversation(null, null);
+    const turn = async (message: string) => {
+      prompts.length = 0;
+      await send(message);
+      return prompts[0]!;
+    };
+    const first = await turn("Pożyczyłem znajomemu 12 000 zł na podstawie pisemnej umowy. Nie oddał. Kiedy przedawni się moje roszczenie?");
+    expect(first).toContain("mod-KC-cywilne-zobowiazania-odpowiedzialnosc");
+    expect(first).not.toContain("## dr-02-prawo-cywilne-rodzinne-gospodarcze/modules/mod-prawo-wekslowe-czekowe.md");
+    for (const question of ["A od kiedy mogę liczyć odsetki za opóźnienie?", "Czy wysłanie wezwania do zapłaty przerywa bieg przedawnienia?", "A co jeśli nie odbierze listu?"]) {
+      const prompt = await turn(question);
+      expect(prompt, question).not.toContain("ROUTING BŁYSKAWICZNY — PEŁNA TABELA (");
+      expect(prompt, question).not.toContain("# SKILL WYKONAWCZY WG ROUTERA");
+    }
+    expect(await turn("Napisz wezwanie do zapłaty.")).toContain("# SKILL WYKONAWCZY WG ROUTERA: pisma-proste-v2");
+    const labour = await turn("A teraz inna sprawa: pracodawca wręczył mi wypowiedzenie umowy o pracę, czy mogę odwołać się do sądu pracy?");
+    expect(labour).toMatch(/dr-04-\S+\/modules\//u);
+  }, 60_000);
 });

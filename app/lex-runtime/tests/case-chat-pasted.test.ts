@@ -13,6 +13,11 @@ describe("text pasted in a case chat", () => {
     const pasted = pastedCaseDocument(`Wklejam protokół:\n\n${PROTOCOL}`);
     expect(pasted?.documentId).toMatch(/^message:[0-9a-f]{16}$/u);
     expect(pasted?.label).toContain("tekst wklejony w czacie");
+    // An order with its data is no document (live 2026-12-29: the letter cited the order itself).
+    const order = `Przygotuj wezwanie do zapłaty 12 000 zł z umowy pożyczki z 10 marca 2024 r. Pożyczkodawca: [PII:PERSON:0001], ul. Lipowa 1. Pożyczkobiorca: [PII:PERSON:0002], ul. Długa 5. ${"Termin zapłaty 7 dni, odsetki ustawowe za opóźnienie. ".repeat(6)}`;
+    expect(order.length).toBeGreaterThan(400);
+    expect(pastedCaseDocument(order)).toBeNull();
+    expect(pastedCaseDocument(`Przygotuj odpowiedź na to pismo:\n\n${PROTOCOL}`)).not.toBeNull();
     expect(pastedCaseDocument("Co zeznał [PII:PERSON:0001] o zdarzeniu z 3 stycznia?")).toBeNull();
   });
 
