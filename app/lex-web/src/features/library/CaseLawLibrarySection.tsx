@@ -109,7 +109,8 @@ export function needsUserWindow(run: CaseLawServerStatus["sources"][number]["las
 export function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
   if (!run) return "";
   const head = t("ostatni przebieg {date}: nowych {stored}, pominiętych duplikatów {duplicates}", {
-    date: run.at.slice(0, 16).replace("T", " "),
+    // The computer's own time: UTC stood an hour or two behind the clock.
+    date: new Date(run.at).toLocaleString("sv-SE").slice(0, 16),
     stored: run.stored,
     duplicates: run.duplicates
   });

@@ -4178,5 +4178,15 @@
   "Dodaj wzór": "Add template",
   "Wybierz plik wzoru": "Choose the template file",
   "Wzór kancelarii może dodać administrator.": "Only an administrator can add a firm template.",
-  "recenzja końcowa wskazała braki, które możesz uzupełnić tylko Ty (lista powyżej). Plik roboczy powstaje teraz. Podaj brakujące dane, a recenzja zostanie powtórzona.": "the final review found gaps only you can fill (list above). The draft file is being made now. Give the missing facts and the review will run again."
+  "recenzja końcowa wskazała braki, które możesz uzupełnić tylko Ty (lista powyżej). Plik roboczy powstaje teraz. Podaj brakujące dane, a recenzja zostanie powtórzona.": "the final review found gaps only you can fill (list above). The draft file is being made now. Give the missing facts and the review will run again.",
+  "Rozwiń okienko wiadomości": "Expand the message box",
+  "Zwiń okienko wiadomości": "Collapse the message box",
+  "Gotowe pliki": "Finished files",
+  "Gotowe pliki ({count})": "Finished files ({count})",
+  "Gotowy dokument": "Finished document",
+  "Pobierz plik {filename}": "Download file {filename}",
+  "Pokaż w rozmowie": "Show in the conversation",
+  "Karta pliku jest we wcześniejszej części rozmowy.": "The file card is in an earlier part of the conversation.",
+  "Pokaż mniej": "Show less",
+  "Pokaż wszystkie ({count})": "Show all ({count})"
 }

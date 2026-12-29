@@ -42,199 +42,199 @@
  ],
  "totals": {
   "pl": {
-   "całość": 148,
+   "całość": 150,
    "częściowo": 0,
    "wcale": 0
   },
   "en": {
-   "całość": 113,
+   "całość": 115,
    "częściowo": 34,
    "wcale": 1
   },
   "de": {
    "całość": 60,
-   "częściowo": 81,
+   "częściowo": 83,
    "wcale": 7
   },
   "fr": {
    "całość": 57,
-   "częściowo": 84,
+   "częściowo": 86,
    "wcale": 7
   },
   "it": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "es": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "pt": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "nl": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "ca": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "lb": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "sv": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "da": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "nb": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "fi": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "is": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "fo": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "et": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "lv": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "lt": {
    "całość": 56,
-   "częściowo": 85,
+   "częściowo": 87,
    "wcale": 7
   },
   "cs": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "sk": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "hu": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "sl": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "hr": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "bs": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "sr": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "cnr": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "mk": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "sq": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "ro": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "bg": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "el": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "mt": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "tr": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "uk": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "ka": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "hy": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "az": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   },
   "rw": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 134
+   "wcale": 136
   }
  },
  "components": [
@@ -3466,6 +3466,71 @@
     "et": "całość",
     "lv": "całość",
     "lt": "całość",
+    "cs": "wcale",
+    "sk": "wcale",
+    "hu": "wcale",
+    "sl": "wcale",
+    "hr": "wcale",
+    "bs": "wcale",
+    "sr": "wcale",
+    "cnr": "wcale",
+    "mk": "wcale",
+    "sq": "wcale",
+    "ro": "wcale",
+    "bg": "wcale",
+    "el": "wcale",
+    "mt": "wcale",
+    "tr": "wcale",
+    "uk": "wcale",
+    "ka": "wcale",
+    "hy": "wcale",
+    "az": "wcale",
+    "rw": "wcale"
+   }
+  },
+  {
+   "component": "ComposerFold",
+   "translatable": 4,
+   "notYetTranslatable": 0,
+   "translated": {
+    "ca": 2,
+    "da": 2,
+    "de": 2,
+    "en": 4,
+    "es": 2,
+    "et": 2,
+    "fi": 2,
+    "fr": 2,
+    "is": 2,
+    "it": 2,
+    "lb": 2,
+    "lt": 2,
+    "lv": 2,
+    "nb": 2,
+    "nl": 2,
+    "pt": 2,
+    "sv": 2
+   },
+   "state": {
+    "pl": "całość",
+    "en": "całość",
+    "de": "częściowo",
+    "fr": "częściowo",
+    "it": "częściowo",
+    "es": "częściowo",
+    "pt": "częściowo",
+    "nl": "częściowo",
+    "ca": "częściowo",
+    "lb": "częściowo",
+    "sv": "częściowo",
+    "da": "częściowo",
+    "nb": "częściowo",
+    "fi": "częściowo",
+    "is": "częściowo",
+    "fo": "wcale",
+    "et": "częściowo",
+    "lv": "częściowo",
+    "lt": "częściowo",
     "cs": "wcale",
     "sk": "wcale",
     "hu": "wcale",
@@ -7479,6 +7544,71 @@
    "state": {
     "pl": "całość",
     "en": "częściowo",
+    "de": "częściowo",
+    "fr": "częściowo",
+    "it": "częściowo",
+    "es": "częściowo",
+    "pt": "częściowo",
+    "nl": "częściowo",
+    "ca": "częściowo",
+    "lb": "częściowo",
+    "sv": "częściowo",
+    "da": "częściowo",
+    "nb": "częściowo",
+    "fi": "częściowo",
+    "is": "częściowo",
+    "fo": "wcale",
+    "et": "częściowo",
+    "lv": "częściowo",
+    "lt": "częściowo",
+    "cs": "wcale",
+    "sk": "wcale",
+    "hu": "wcale",
+    "sl": "wcale",
+    "hr": "wcale",
+    "bs": "wcale",
+    "sr": "wcale",
+    "cnr": "wcale",
+    "mk": "wcale",
+    "sq": "wcale",
+    "ro": "wcale",
+    "bg": "wcale",
+    "el": "wcale",
+    "mt": "wcale",
+    "tr": "wcale",
+    "uk": "wcale",
+    "ka": "wcale",
+    "hy": "wcale",
+    "az": "wcale",
+    "rw": "wcale"
+   }
+  },
+  {
+   "component": "ReadyFiles",
+   "translatable": 13,
+   "notYetTranslatable": 0,
+   "translated": {
+    "ca": 4,
+    "da": 4,
+    "de": 4,
+    "en": 13,
+    "es": 4,
+    "et": 4,
+    "fi": 4,
+    "fr": 4,
+    "is": 4,
+    "it": 4,
+    "lb": 4,
+    "lt": 4,
+    "lv": 4,
+    "nb": 4,
+    "nl": 4,
+    "pt": 4,
+    "sv": 4
+   },
+   "state": {
+    "pl": "całość",
+    "en": "całość",
     "de": "częściowo",
     "fr": "częściowo",
     "it": "częściowo",

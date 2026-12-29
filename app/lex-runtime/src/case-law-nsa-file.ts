@@ -21,8 +21,13 @@ import type { CaseLawCard, CaseLawDatabase } from "./case-law-db.js";
 
 export const NSA_FILES = "https://baza-orzeczenia.nsa.gov.pl/";
 const CBOSA_SEARCH_PAGE = "https://orzeczenia.nsa.gov.pl/cbo/query";
-/** One request of the download: ends within the fetcher's 90 s also on a slow line. */
+/** The download is written to the disk, and its place saved, in pieces of this size. */
 const CHUNK = 8 * 1024 * 1024;
+/** The last place the service takes up a broken download from. */
+export const RESUME_LIMIT = 590_000_000;
+/** A stream silent for this long is broken off. */
+const SILENT_MS = 90_000;
+const IDLE_TRIES = 3;
 /** Free space kept for the base beside the file itself. */
 const FREE_MARGIN = 20 * 1024 ** 3;
 /** Parts read for one unit of the run's budget (a part holds 100 rows). */
@@ -45,6 +50,9 @@ export type NsaState = {
   /** The date of the last file read to its end; null before the first full one. */
   through: string | null;
   completedAt: string | null;
+  /** Streams in a row that brought nothing new, and when the next one is due after too many. */
+  idle?: number;
+  retryAt?: string | null;
   /** Set when the file held too little to take the place of the base (kept as it was). */
   keptOld?: number;
 };
@@ -59,6 +67,8 @@ export type NsaContext = {
   requests: number;
   lastActivity: number;
   readonly open: boolean;
+  readonly halted?: boolean;
+  wanted?(): boolean;
   now(): Date;
   get(url: string, init?: RequestInit): Promise<Response | null>;
   store(card: Card, text: string | null): boolean;
@@ -225,28 +235,75 @@ function storeRuling(ctx: NsaContext, row: RulingRow, matter: CaseRow): number {
   return replaced;
 }
 
+/**
+ * The file in one stream, from its beginning or from what is held. The firewall in front of the
+ * service answers HTTP 500 ("Strona została zablokowana") to a range that begins at 600 000 000 or
+ * later, so the download in pieces stood at 6% for good (user 2026-12-29); the plain stream of the
+ * whole file passes. After a break beyond that place the stream begins at RESUME_LIMIT and the bytes
+ * held already are passed over.
+ */
 async function download(ctx: NsaContext, state: NsaState, target: string, save: (next: NsaState) => void): Promise<NsaState> {
   const file = state.file!;
+  if (state.retryAt && ctx.now().toISOString() < state.retryAt) return state;
   // The part on the disk decides (a stop between the write and the state).
   let bytes = fs.existsSync(target) ? fs.statSync(target).size : 0;
-  while (ctx.open && bytes < file.size) {
-    const reply = await ctx.get(new URL(encodeURIComponent(file.name), NSA_FILES).toString(), {
-      headers: { range: `bytes=${bytes}-${Math.min(file.size, bytes + CHUNK) - 1}`, "accept-encoding": "identity" }
-    });
+  if (bytes >= file.size) return { ...state, bytes, step: "CASES", part: 0, downloadedAt: ctx.now().toISOString() };
+  if (!ctx.open) return state;
+  const start = bytes;
+  const from = Math.min(bytes, RESUME_LIMIT);
+  const stop = new AbortController();
+  let silent = setTimeout(() => stop.abort(), SILENT_MS);
+  let held: Buffer[] = [];
+  let waiting = 0;
+  const write = () => {
+    if (!waiting) return;
+    fs.appendFileSync(target, Buffer.concat(held));
+    bytes += waiting;
+    held = [];
+    waiting = 0;
+    state = { ...state, bytes };
+    save(state);
+  };
+  try {
+    const reply = await ctx.get(new URL(encodeURIComponent(file.name), NSA_FILES).toString(), { headers: { range: `bytes=${from}-`, "accept-encoding": "identity" }, signal: stop.signal });
     const range = /bytes (\d+)-\d+\/(\d+)/u.exec(reply?.headers.get("content-range") ?? "");
     const etag = reply?.headers.get("etag") ?? null;
-    if (!reply || reply.status !== 206 || !range || Number(range[1]) !== bytes) throw new Error("NSA_FILE_RANGE: serwer nie oddał żądanej części pliku");
+    if (!reply?.body || reply.status !== 206 || !range || Number(range[1]) !== from) throw new Error("NSA_FILE_RANGE: serwer nie oddał żądanej części pliku");
     // Another file under the same name: what was read is not its beginning.
     if (Number(range[2]) !== file.size || (state.etag && etag && etag !== state.etag)) {
+      stop.abort();
       fs.rmSync(target, { force: true });
       save({ ...EMPTY, through: state.through, completedAt: state.completedAt });
       throw new Error("NSA_FILE_CHANGED: plik na serwerze zmienił się w trakcie pobierania; pobieranie zacznie się od nowa");
     }
-    fs.appendFileSync(target, Buffer.from(await reply.arrayBuffer()));
-    bytes = fs.statSync(target).size;
-    state = { ...state, etag: etag ?? state.etag, bytes };
-    save(state);
+    state = { ...state, etag: etag ?? state.etag };
+    let pass = bytes - from;
+    for await (const piece of reply.body as unknown as AsyncIterable<Uint8Array>) {
+      ctx.lastActivity = Date.now();
+      clearTimeout(silent);
+      silent = setTimeout(() => stop.abort(), SILENT_MS);
+      if (ctx.halted || ctx.wanted?.() === false) break;
+      const fresh = piece.subarray(Math.min(pass, piece.length));
+      pass -= piece.length - fresh.length;
+      if (!fresh.length) continue;
+      held.push(Buffer.from(fresh));
+      waiting += fresh.length;
+      if (waiting >= CHUNK) write();
+    }
+    write();
+  } catch (error) {
+    if (state.file && nsaState(ctx.db)?.file) {
+      write();
+      // Three streams in a row that brought nothing new: a day's pause, not the same gigabytes every few minutes.
+      const idle = bytes > start ? 0 : (state.idle ?? 0) + 1;
+      save({ ...state, idle: idle % IDLE_TRIES, retryAt: idle >= IDLE_TRIES ? new Date(ctx.now().getTime() + 86_400_000).toISOString() : null });
+    }
+    throw error;
+  } finally {
+    clearTimeout(silent);
+    stop.abort();
   }
+  state = { ...state, idle: 0, retryAt: null };
   return bytes >= file.size ? { ...state, bytes, step: "CASES", part: 0, downloadedAt: ctx.now().toISOString() } : state;
 }
 
@@ -279,7 +336,11 @@ export async function runNsaFile(ctx: NsaContext, freeBytes: () => number | null
   const target = path.join(directory, "baza.tgz");
   // The base moved to another disk without the file: it is downloaded again.
   if (state.step !== "DOWNLOAD" && state.step !== "SWEEP" && !fs.existsSync(target)) save({ ...state, step: "DOWNLOAD", part: 0, bytes: 0, etag: null, rulings: 0 });
-  if (state.step === "DOWNLOAD") save(await download(ctx, state, target, save));
+  if (state.step === "DOWNLOAD") {
+    save(await download(ctx, state, target, save));
+    // Waiting for its next try: before the first whole file the pages are read meanwhile.
+    if (state.step === "DOWNLOAD" && state.retryAt) return state.through !== null;
+  }
   if (state.step === "CASES" || state.step === "RULINGS") {
     const cases = casesAt(directory);
     try {

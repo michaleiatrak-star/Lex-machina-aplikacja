@@ -133,6 +133,28 @@ export function polishPart(text: string): string {
   return keep.every(Boolean) ? text : lines.filter((_, index) => keep[index]).join("\n");
 }
 
+/**
+ * Is the Polish text whole in the pages read so far, with only translations left? The Polish text stands first and the
+ * last pages are foreign. A translation may be set wider than the Polish text (typescript under two printed columns:
+ * DU/1982/98, 14 Polish pages of 89), so its length is counted in letters, not only in pages.
+ */
+export function polishTextWhole(read: readonly string[], pages: number, languages: number): boolean {
+  if (languages < 2 || read.length < 3) return false;
+  const letters = read.map((text) => text.match(/\p{L}/gu)?.length ?? 0);
+  const polish = read.map((text) => {
+    const lines = text.split("\n");
+    return polishLines(lines).filter(Boolean).length * 2 > lines.length;
+  });
+  const own = polish.filter(Boolean).length;
+  if (!own || polish.slice(-2).some(Boolean)) return false;
+  if (own * languages >= pages * 0.8) return true;
+  const foreign = letters.filter((_, index) => !polish[index]);
+  if (foreign.length < 3) return false;
+  const ownLetters = letters.reduce((sum, count, index) => sum + (polish[index] ? count : 0), 0);
+  const foreignLetters = (foreign.reduce((sum, count) => sum + count, 0) / foreign.length) * (pages - own);
+  return ownLetters * (languages - 1) >= foreignLetters * 0.8;
+}
+
 const TREATY = /^(?:konwencj|umow|protok|traktat|porozumieni|pakt|kart|statut)/iu;
 
 export function isTreaty(act: { title: string; type: string | null }): boolean {

@@ -128,6 +128,37 @@ describe("kontrola braków: rok, miesiąc, 7 dni, dzień, identyfikatory", () =>
 });
 
 describe("błędy, przez które powstawały braki", () => {
+  it("po trzech zerwaniach połączenia kontrola wraca po godzinie, po odmowie albo obrazku z kodem po dobie; postęp zeruje licznik", async () => {
+    const hours = (db: CaseLawDatabase) => (Date.parse(gapState(db, "SN")!.retryAt!) - now().getTime()) / 3_600_000;
+    for (const [message, broken, expected] of [["fetch failed (UND_ERR_SOCKET)", true, 1], ["SP_CAPTCHA: kod z obrazka", true, 24], ["EUREKA_COUNT_MISSING", false, 24]] as const) {
+      const db = database();
+      for (let run = 0; run < 3 && !gapsFailed(context(db), "SN", message, broken); run += 1);
+      expect(hours(db)).toBe(expected);
+    }
+    const db = database();
+    const { probe } = fakeSource(new Map());
+    gapsFailed(context(db), "SN", "fetch failed", true);
+    db.saveState("SN:GAPS", { ...gapState(db, "SN")!, finishedAt: null, fails: 2, queue: yearWindows("2025-01-01", 2025, "2026-12-23") });
+    await gapsPass(context(db), probe(db));
+    expect(gapState(db, "SN")!.fails).toBe(0);
+  });
+
+  it("Sejm: plik ponad limit nie jest pobierany, a druk zostaje z pozostałymi plikami", async () => {
+    const db = database();
+    db.saveState("SEJM", { phase: "FULL", term: 6, kind: "prints", index: 0, since: null, current: 10 });
+    let read = false;
+    const fetcher: SyncFetch = async (url) => {
+      if (/sejm\/term$/u.test(url)) return Response.json([{ num: 10, current: true }]);
+      if (/term6\/prints$/u.test(url)) return Response.json([{ number: "527", title: "Rządowy projekt ustawy o zmianie ustawy o dokumentach paszportowych oraz ustawy o opłacie skarbowej.", attachments: ["527.pdf"] }]);
+      if (url.endsWith("527.pdf")) return new Response(new ReadableStream({ pull(controller) { read = true; controller.error(new Error("aborted due to timeout")); } }, { highWaterMark: 0 }), { headers: { "content-length": "57549578" } });
+      return Response.json([]);
+    };
+    await runAdapter(sejmAdapter, db, fetcher, 5, 0, now);
+    expect(read).toBe(false);
+    expect(db.has("SEJM", "druk:6/527")).toBe(true);
+    expect(db.state("SEJM:SKIP")).toBeNull();
+  });
+
   it("Sejm: zerwana lista druków nie jest pustą listą (kadencja nie jest pomijana)", async () => {
     const db = database();
     const fetcher: SyncFetch = async (url) => {

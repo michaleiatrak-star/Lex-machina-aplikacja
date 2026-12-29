@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreLawIndex, needsAnchorUpgrade, splitArticles } from "../src/core-law-index.js";
 import { findMszTreaty, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
-import { isTreaty, linesByColumn, polishPart, treatyHeading } from "../src/eli/treaty-text.js";
+import { isTreaty, linesByColumn, polishPart, treatyHeading, polishTextWhole } from "../src/eli/treaty-text.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -143,4 +143,21 @@ describe("a treaty ELI does not publish", () => {
       expect(String(record)).toContain("ELI udostępnia tylko stronę numeru Dz.U.");
     }
   });
+});
+
+describe("the Polish text of a treaty is whole", () => {
+  const own = (size: number) => Array.from({ length: size }, () => "Państwo przyjmujące zapewnia ochronę urzędu konsularnego oraz jego członków, jeżeli konwencja tak stanowi.").join("\n");
+  const foreign = (size: number) => Array.from({ length: size }, () => "The receiving State shall ensure the protection of the consular post and of its members.").join("\n");
+  const pages = (polish: number, density: number, read: number) => [...Array.from({ length: polish }, () => own(density)), ...Array.from({ length: read }, () => foreign(20))];
+  it("under translations set wider: 14 pages of 89 in three languages (DU/1982/98)", () => {
+    expect(polishTextWhole(pages(14, 70, 2), 89, 3)).toBe(false);
+    expect(polishTextWhole(pages(14, 70, 3), 89, 3)).toBe(true);
+  });
+  it("not when more Polish text may follow, nor in a text of one language", () => {
+    expect(polishTextWhole(pages(5, 70, 6), 89, 3)).toBe(false);
+    expect(polishTextWhole(pages(14, 20, 6), 89, 3)).toBe(false);
+    expect(polishTextWhole(pages(14, 70, 6), 89, 1)).toBe(false);
+    expect(polishTextWhole([...pages(14, 70, 6), own(70)], 89, 3)).toBe(false);
+  });
+  it("in pages of one size, as before", () => expect(polishTextWhole(pages(10, 20, 2), 30, 3)).toBe(true));
 });

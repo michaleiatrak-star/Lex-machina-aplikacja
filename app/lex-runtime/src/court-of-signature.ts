@@ -35,7 +35,17 @@ const COMMON = new Set([
 const TK = new Set(["K", "P", "SK", "U", "Kp", "Kpt", "Pp", "Ts", "Tw", "S"]);
 
 // "II CSKP 89/26", "I SA/Wa 123/20", "KIO 512/25", "SK 3/20", "V ACa 12/2024".
-const SIGNATURE = /(?<![\p{L}\d])((?:[IVXL]{1,5}\s+)?([A-Z][A-Za-z]{0,5}(?:-[a-z]{1,3})?)(?:\/(\p{Lu}\p{Ll}{1,2}))?\s+\d{1,6}\/\d{2,4})(?![\p{L}\d])/gu;
+const SIGNATURE = /(?<![\p{L}\d])((?:[IVXL]{1,5}\s+)?([A-Z][A-Za-z]{0,5}(?:-[a-z]{1,3})?)(?:\/(\p{Lu}\p{Ll}{1,2}))?\s+\d{1,6}\/\d{2,4})(?![\p{L}\d]|\/\d)/gu;
+
+// "Oferta handlowa nr KO 144/09": the number of an offer or an invoice, built like a signature without its
+// division; a ruling's word nearby keeps it a signature (report 2026-12-29: ⚠️ stood inside "KO 144/09/26").
+const PAPER_NUMBER = /(?<![\p{L}])(?:nr|numer\p{L}*|wg|według|(?:faktur|ofert|kosztorys|zamówieni|zleceni|rachun|paragon|umow|aneks|protok|polis|szkod|pokwitowan)\p{L}*(?:\s+\p{Ll}+){0,2})[\s:„"*_.]*$/iu;
+const RULING_NEAR = /(?<![\p{L}])(?:sygn|wyrok|postanowien|uchwał|orzecze|akt[^\p{L}])/iu;
+export function isPaperNumber(text: string, at: number, signature: string): boolean {
+  if (/^[IVXL]+\s/u.test(signature)) return false;
+  const before = text.slice(Math.max(0, at - 60), at);
+  return PAPER_NUMBER.test(before) && !RULING_NEAR.test(before);
+}
 
 export function courtOfSignature(value: string): SignatureCourt | null {
   const text = value.normalize("NFKC").replace(/\./g, "").replace(/\s+/g, " ").trim();
@@ -59,8 +69,10 @@ export function courtOfSignature(value: string): SignatureCourt | null {
 /** Signatures in free text (a query, a claim) with their courts. */
 export function signaturesIn(text: string): Array<{ signature: string; court: SignatureCourt }> {
   const found: Array<{ signature: string; court: SignatureCourt }> = [];
-  for (const match of text.normalize("NFKC").matchAll(SIGNATURE)) {
+  const source = text.normalize("NFKC");
+  for (const match of source.matchAll(SIGNATURE)) {
     const signature = match[1]!.replace(/\s+/g, " ").trim();
+    if (isPaperNumber(source, match.index, signature)) continue;
     const court = courtOfSignature(signature);
     if (court && !found.some((item) => item.signature === signature)) found.push({ signature, court });
   }

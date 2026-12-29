@@ -60,6 +60,9 @@ const RULES: Rule[] = [
   { kind: "SKARGA", label: "skarga", category: "PISMO_PROCESOWE", evidence: false, patterns: [/(?:^|\n)\s*SKARGA\b/u, /\bwnoszę\s+skargę\b/iu] },
   { kind: "WNIOSEK", label: "wniosek / pismo procesowe", category: "PISMO_PROCESOWE", evidence: false, patterns: [/(?:^|\n)\s*(?:WNIOSEK|PISMO\s+PROCESOWE)\b/u, /\bwnoszę\s+o\b/iu], minHits: 2 },
   { kind: "WEZWANIE", label: "wezwanie", category: "KORESPONDENCJA", evidence: true, patterns: [/\b(?:przedsądowe\s+)?wezwanie\s+do\s+(?:zapłaty|wydania|usunięcia|zaniechania)\b/iu, /(?:^|\n)\s*WEZWANIE\b/u] },
+  // Letters of a claim out of court: they repeat the sums and names of other documents.
+  { kind: "ODPOWIEDZ_NA_REKLAMACJE", label: "odpowiedź na reklamację", category: "KORESPONDENCJA", evidence: true, patterns: [/(?:^|\n)\s*(?:dotyczy\s*:?\s*)?odpowiedź\s+na\s+(?:Państwa\s+|Pani\s+|Pana\s+)?reklamację\b/iu, /\bODPOWIEDŹ\s+NA\s+REKLAMACJĘ\b/u, /\bw\s+odpowiedzi\s+na\s+(?:złożoną\s+|Państwa\s+|Pani\s+|Pana\s+)?reklamację\b/iu] },
+  { kind: "REKLAMACJA", label: "reklamacja", category: "KORESPONDENCJA", evidence: true, patterns: [/(?:^|\n)\s*REKLAMACJA\b/iu, /\bREKLAMACJA\b/u, /\bskładam\p{L}*\s+reklamację\b/iu] },
   // Out-of-court documents between the parties or of a company: analizator-umow-v1 (aneksy,
   // statuty i umowy spółek, uchwały organów spółek, pełnomocnictwa, RODO, oferty, oświadczenia).
   { kind: "ANEKS", label: "aneks do umowy", category: "UMOWA", evidence: false, patterns: [/(?:^|\n)\s*ANEKS\b/u, /\baneks\s+(?:nr\s*\S+\s+)?do\s+umowy\b/iu] },
@@ -86,7 +89,78 @@ const RULES: Rule[] = [
   { kind: "OPINIA_PRAWNA", label: "cudza opinia / analiza prawna", category: "MATERIAL_PRAWNY", evidence: false, patterns: [/\bopinia\s+prawna\b/iu, /\bklucz\s+odpowiedzi\b/iu, /\banaliza\s+prawna\b/iu] }
 ];
 
-for (const rule of RULES) rule.patterns = rule.patterns.map(unicodeWordBoundaries);
+// Documents that set a sum, a quantity or a finding by themselves, named by their title. The PDF
+// reader gives a page as one line, and a title is often in mixed case („Oferta handlowa”), so „PROTOKÓŁ
+// KOŃCOWY …”, an offer, a cost estimate and a consumption table were unrecognised (report 2026-12-29).
+// `title` gives the two ways a title is seen: opening a line in any case, or inside a page read as one
+// line, in capitals or as a capitalised noun with its qualifier. No word of a particular trade.
+const title = (noun: string, qualifier = ""): RegExp[] => {
+  const capital = noun.replace(/(^|\|)(\p{Ll})/gu, (_whole, bar: string, letter: string) => bar + letter.toLocaleUpperCase("pl"));
+  const upper = noun.toLocaleUpperCase("pl");
+  return [
+    new RegExp(`(?:^|\\n)\\s*(?:${noun})(?![\\p{L}])${qualifier ? `\\s+(?:${qualifier})` : ""}`, "iu"),
+    new RegExp(`(?<![\\p{L}])(?:${upper})(?![\\p{L}])`, "u"),
+    ...(qualifier ? [new RegExp(`(?<![\\p{L}])(?:${capital})\\s+(?:${qualifier})`, "u")] : [])
+  ];
+};
+const SOURCES: Rule[] = [
+  { kind: "KOSZTORYS", label: "kosztorys", category: "DOWOD", evidence: true, patterns: title("kosztorys", "do\\s|nr\\b|\\p{L}+(?:owy|czy|ski|cowy)(?![\\p{L}])") },
+  { kind: "OFERTA", label: "oferta", category: "UMOWA", evidence: true, patterns: title("oferta", "handlowa|cenowa|nr\\b|na\\s|dla\\s") },
+  { kind: "PROTOKOL", label: "protokół", category: "DOWOD", evidence: true, patterns: title("protokół", "(?!rozprawy|posiedzenia|przesłuchania)\\p{L}{4,}") },
+  { kind: "ODCZYT_LICZNIKA", label: "odczyt licznika", category: "DOWOD", evidence: true, patterns: title("odczyt|odczyty|stan", "(?:stanu\\s+)?licznik\\p{L}*").filter((pattern) => pattern.source.includes("licznik")) },
+  { kind: "POTWIERDZENIE_PLATNOSCI", label: "potwierdzenie płatności / wyciąg", category: "DOWOD", evidence: true, patterns: title("potwierdzenie|wyciąg", "(?:wykonania\\s+)?(?:przelewu|płatności|wpłaty|operacji|transakcji)|z\\s+rachunku|bankowy").filter((pattern) => pattern.source.includes("przelewu")) },
+  { kind: "ZESTAWIENIE", label: "zestawienie / rozliczenie", category: "DOWOD", evidence: true, patterns: title("zestawienie|rozliczenie|ewidencja|harmonogram|specyfikacja|lista", "\\p{L}{4,}") },
+  { kind: "KARTA_OGLEDZIN", label: "karta / raport z czynności", category: "DOWOD", evidence: true, patterns: title("karta|raport|notatka", "(?:z\\s+)?(?:oględzin|pomiar\\p{L}*|kontroli|przeglądu|szkody|pracy|naprawy|badania|zdarzenia|serwisow\\p{L}*)").filter((pattern) => pattern.source.includes("oględzin")) },
+  { kind: "FAKTURA", label: "faktura / rachunek", category: "DOWOD", evidence: true, patterns: title("rachunek", "nr\\b|do\\s+umowy|za\\s") },
+  { kind: "ZAMOWIENIE", label: "zamówienie / zlecenie", category: "DOWOD", evidence: true, patterns: title("zamówienie|zlecenie", "nr\\b|z\\s+dnia|na\\s") },
+  { kind: "PARAGON", label: "paragon / dokument wydania", category: "DOWOD", evidence: true, patterns: [...title("paragon", "fiskalny|nr\\b"), ...title("wydanie", "zewnętrzne").filter((pattern) => pattern.source.includes("zewn"))] },
+  { kind: "DECYZJA_UBEZPIECZYCIELA", label: "decyzja ubezpieczyciela", category: "KORESPONDENCJA", evidence: true, patterns: [/(?:^|\n)\s*decyzja(?![\p{L}])|(?<![\p{L}])DECYZJA(?![\p{L}])|\bprzyzna\p{L}+\s+(?:\p{L}+\s+){0,2}(?:odszkodowani|świadczeni)\p{L}*/iu, /\b(?:nr|numer)\s+(?:szkody|polisy)\b|\b(?:szkod|polis)\p{L}*\s+nr\b/iu, /\bubezpiecz\p{L}*|\bodszkodowani\p{L}*/iu], minHits: 3 }
+];
+// A letter's own words, wherever its author names an estimate or an offer: never the document itself.
+const LETTER_WORDS = /(?<![\p{L}])(?:wzywam\p{L}*|żądam\p{L}*|domagam\p{L}*|reklamuj\p{L}*|odwołuj\p{L}*|kwestionuj\p{L}*|wnoszę|wnosimy|w\s+imieniu\s+(?:moj\p{L}*|klient\p{L}*|poszkodowan\p{L}*|mocodawc\p{L}*))(?![\p{L}])/iu;
+// A letter no heading above names: its author demands or contests something, in the form of a letter.
+const LETTER_FORM = /(?:^|\n)\s*(?:odwołanie|sprzeciw|skarga|zażalenie)\s+(?:od|na)\s|(?<![\p{L}])(?:Szanown\p{L}+\s+(?:Państwo|Pani|Panie)|z\s+poważaniem|z\s+wyrazami\s+szacunku)/iu;
+const TITLE_CHARS = 700;
+// A table of quantities or prices closed by a total, whatever its title: a settlement.
+const TABLE_UNITS = /\[\s*(?:kWh?|MWh|GJ|m[23²³]|mb|km|kg|t|l|szt\.?|godz\.?|h|dni|zł|PLN)\s*\]|(?<![\p{L}])(?:j\.\s?m\.|cena\s+jedn\p{L}*\.?|ilość)(?![\p{L}])/iu;
+const TABLE_TOTAL = /(?<![\p{L}])(?:razem|suma|ogółem|łącznie)(?![\p{L}])[^\n\d]{0,40}\d/iu;
+
+for (const rule of [...RULES, ...SOURCES]) rule.patterns = rule.patterns.map(unicodeWordBoundaries);
+
+export type DocumentProvenance = "ZRODLO" | "ROZSTRZYGNIECIE" | "PISMO" | "INNE";
+const LETTERS = new Set(["PISMO_STRONY", "WEZWANIE", "REKLAMACJA", "ODPOWIEDZ_NA_REKLAMACJE", "EMAIL", "KOMUNIKATOR", "OSWIADCZENIE_STRONY", "OPINIA_PRAWNA"]);
+
+/**
+ * Where a document stands towards the facts it names: it sets them (invoice, offer, protocol), decides them
+ * (ruling, decision), or states them as its author's claim (a letter, whichever side wrote it).
+ */
+export function documentProvenance(kind: Pick<DocumentKind, "kind" | "category">): DocumentProvenance {
+  if (kind.category === "PISMO_PROCESOWE" || LETTERS.has(kind.kind)) return "PISMO";
+  if (kind.category === "ORZECZENIE" || kind.kind === "DECYZJA_UBEZPIECZYCIELA") return "ROZSTRZYGNIECIE";
+  return kind.category === "DOWOD" || kind.category === "UMOWA" ? "ZRODLO" : "INNE";
+}
+
+/** The same from the label the case register keeps; null for a label no rule gives. */
+export function provenanceOfLabel(label: string): DocumentProvenance | null {
+  if (label.startsWith("pismo strony")) return "PISMO";
+  const rule = [...RULES, ...SOURCES].find((item) => item.label === label);
+  return rule ? documentProvenance(rule) : null;
+}
+
+function matchRule(rules: readonly Rule[], text: string): DocumentKind | null {
+  for (const rule of rules) {
+    const hits = rule.patterns.flatMap((pattern) => {
+      const match = pattern.exec(text);
+      return match ? [match[0].trim().replace(/\s+/g, " ").slice(0, 40)] : [];
+    });
+    if (hits.length >= (rule.minHits ?? 1)) return { kind: rule.kind, label: rule.label, category: rule.category, evidence: rule.evidence, signals: hits };
+  }
+  return null;
+}
+
+function sourceDocument(head: string): DocumentKind | null {
+  return LETTER_WORDS.test(head) ? null : matchRule(SOURCES, head.slice(0, TITLE_CHARS));
+}
 
 const HEAD_CHARS = 6_000;
 
@@ -111,15 +185,16 @@ function classifyDocumentKind(input: { text: string; images?: number }): Documen
   if (record) return record;
   const court = courtSummons(head);
   if (court) return court;
-  for (const rule of RULES) {
-    const hits = rule.patterns.flatMap((pattern) => {
-      const match = pattern.exec(head);
-      return match ? [match[0].trim().replace(/\s+/g, " ").slice(0, 40)] : [];
-    });
-    if (hits.length >= (rule.minHits ?? 1)) {
-      return { kind: rule.kind, label: rule.label, category: rule.category, evidence: rule.evidence, signals: hits };
-    }
-  }
+  const found = matchRule(RULES, head);
+  // The titles only where the older rules see nothing or a weaker sign (an offer's terms read as an agreement).
+  const source = !found || found.kind === "OFERTA" || found.kind === "UMOWA" || found.kind === "DECYZJA" ? sourceDocument(head) : null;
+  if (source && !(found?.kind === "UMOWA" && source.kind !== "OFERTA") && !(found?.kind === "DECYZJA" && source.kind !== "DECYZJA_UBEZPIECZYCIELA")) return source;
+  if (found) return found;
+  const demand = LETTER_FORM.test(head) ? LETTER_WORDS.exec(head) : null;
+  if (demand) return { kind: "PISMO_STRONY", label: "pismo strony (żądania i twierdzenia)", category: "KORESPONDENCJA", evidence: false, signals: [demand[0]] };
+  const units = LETTER_WORDS.test(head) ? null : TABLE_UNITS.exec(head);
+  const total = units && TABLE_TOTAL.exec(head);
+  if (units && total) return { kind: "ZESTAWIENIE", label: "zestawienie / rozliczenie", category: "DOWOD", evidence: true, signals: [units[0].trim(), total[0].trim().replace(/\s+/gu, " ").slice(0, 40)] };
   return { kind: "INNE", label: "dokument (rodzaj nierozpoznany)", category: "INNE", evidence: false, signals: [] };
 }
 
@@ -165,7 +240,7 @@ function courtRecord(head: string): DocumentKind | null {
     : { kind: "PROTOKOL", label: "protokół", category: "DOWOD", evidence: true, signals };
 }
 
-export type RecognisedDocument = DocumentKind & { documentId: string };
+export type RecognisedDocument = DocumentKind & { documentId: string; figures?: ReadonlyArray<{ text: string; value: string; unit: string }> };
 
 /** What the model is told about the materials, before it reads them. */
 export function recognisedDocumentsPrompt(documents: RecognisedDocument[]): string {
@@ -174,11 +249,14 @@ export function recognisedDocumentsPrompt(documents: RecognisedDocument[]): stri
     "# ROZPOZNANE MATERIAŁY (aplikacja, lokalnie z treści dokumentów)",
     ...documents.map(
       (document) =>
-        `- ${document.documentId}: ${document.label}${document.evidence ? " — materiał dowodowy" : ""}${document.signals.length ? ` (sygnały: ${document.signals.map((signal) => `„${signal}”`).join(", ")})` : ""}`
+        `- ${document.documentId}: ${document.label}${documentProvenance(document) === "PISMO" ? " — pismo (twierdzenia autora)" : document.evidence ? " — materiał dowodowy" : ""}${document.figures?.length ? `; w dokumencie: ${document.figures.map((figure) => figure.text).join(", ")}` : ""}${document.signals.length ? ` (sygnały: ${document.signals.map((signal) => `„${signal}”`).join(", ")})` : ""}`
     ),
     evidence ? `Materiałów dowodowych: ${evidence}. Każdy wymaga skanu kompletności i oceny (MOD-SKAN-DOWODOW-KOMPLETNY), nie tylko streszczenia.` : "",
     documents.some((document) => document.category === "UMOWA")
       ? "Dokument między stronami (umowa, porozumienie, ugoda, regulamin, OWU, statut, uchwała, pełnomocnictwo, polityka, oferta, oświadczenie): oceń go jako całość — CAL-GATE z analizator-umow-v1 (relacje między postanowieniami, sekcja „Relacje między postanowieniami”), niezależnie od skilla wiodącego."
+      : "",
+    documents.some((document) => document.figures?.length) && documents.some((document) => documentProvenance(document) === "PISMO")
+      ? "Kwotę, datę i nazwę dokumentu bierz z dokumentu, który je ustanawia, nie z pisma, które go streszcza (shared/FAKTY_v2.md, F1B); w wykazie roszczeń uwzględnij każdy dokument z kwotą lub ilością albo podaj powód pominięcia."
       : "",
     "Rozpoznanie jest wskazówką: gdy treść dokumentu przeczy rozpoznanemu rodzajowi, powiedz to wprost i postępuj według rzeczywistego rodzaju."
   ]

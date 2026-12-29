@@ -15,6 +15,7 @@ import { ArtifactDeanonymize } from "../documents/ArtifactDeanonymize.js";
 import { ArtifactRenameForm } from "../documents/ArtifactRenameForm.js";
 import { DocumentEditor } from "../documents/DocumentEditor.js";
 import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
+import { readyFileCardId } from "./ReadyFiles.js";
 import { blocksToText } from "../documents/office-editing.js";
 import {
   downloadWorkspaceItem,
@@ -117,7 +118,7 @@ export function ChatDocumentCard(props: {
   }
 
   return (
-    <div className="chat-document-card">
+    <div className="chat-document-card" id={readyFileCardId(document.artifactId)}>
       <div className="chat-document-card-head">
         <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
           <path

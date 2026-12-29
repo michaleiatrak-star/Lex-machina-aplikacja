@@ -8,6 +8,7 @@
 // mixes two people up. Each entry keeps its document and chunk, and a chunk read again replaces
 // what it gave before (a document read in parts fills the register part by part).
 import { datesIn as allDates } from "./polish-dates.js";
+import { provenanceOfLabel } from "./document-kind.js";
 import { heardPerson, type HeardPerson } from "./heard-person.js";
 
 export { heardPerson, type HeardPerson };
@@ -523,16 +524,19 @@ const score = (text: string, stems: readonly string[]) => {
  */
 export function registerBlock(register: CaseRegister, question: string, budget = 6_000): string | null {
   if (!register.participants.length && !register.events.length && !register.facts.length) return null;
-  const label = (documentId: string) => register.documents[documentId]?.label ?? "dokument sprawy";
+  const name = (documentId: string) => register.documents[documentId]?.label ?? "dokument sprawy";
+  const provenance = (documentId: string) => provenanceOfLabel(name(documentId));
+  // A letter's sentence about a document read like the document itself (report 2026-12-29).
+  const label = (documentId: string) => `${name(documentId)}${provenance(documentId) === "PISMO" ? " — twierdzenie w piśmie" : ""}`;
   const stems = questionStems(question);
   const lines: string[] = [
     "# REJESTR SPRAWY (aplikacja: z dokumentów sprawy, bez modelu; symbole osób jak w dokumentach)",
-    "Uczestnicy, zdarzenia i fakty zebrane z dokumentów w kolejnych turach. To pomoc w nawigacji, nie dowód: każdą tezę opieraj na dokumencie, a twierdzenie strony odróżniaj od ustalenia sądu."
+    "Uczestnicy, zdarzenia i fakty zebrane z dokumentów w kolejnych turach. To pomoc w nawigacji, nie dowód: każdą tezę opieraj na dokumencie, a twierdzenie strony odróżniaj od ustalenia sądu. Pismo nie jest źródłem kwoty, daty ani nazwy dokumentu, które tylko powtarza."
   ];
   if (register.participants.length) {
     lines.push("", "## Uczestnicy");
     for (const item of register.participants.slice(0, 40)) {
-      const docs = [...new Set(item.sources.map((source) => label(source.documentId)))].slice(0, 3).join("; ");
+      const docs = [...new Set(item.sources.map((source) => name(source.documentId)))].slice(0, 3).join("; ");
       lines.push(`- ${participantLabel(item.symbol)} (${item.kind === "OSOBA" ? "osoba" : "podmiot"}): ${item.roles.length ? item.roles.join(", ") : "rola nieustalona"} — ${docs}${witnessLine(item.witness)}`);
     }
   }
@@ -542,7 +546,7 @@ export function registerBlock(register: CaseRegister, question: string, budget =
     for (const item of relevantEvents) lines.push(`- ${item.date} — ${item.text} [${label(item.documentId)}]`);
   }
   const relevantFacts = [...register.facts]
-    .map((item, order) => ({ item, order, value: score(item.text, stems) + (item.kind === "USTALENIE" ? 0.5 : 0) }))
+    .map((item, order) => ({ item, order, value: score(item.text, stems) + (item.kind === "USTALENIE" || (item.kind === "KWOTA" && score(item.text, stems) > 0 && provenance(item.documentId) === "ZRODLO") ? 0.5 : 0) }))
     .filter((entry) => entry.value > 0 || register.facts.length <= 20)
     .sort((a, b) => b.value - a.value || a.order - b.order)
     .slice(0, 25)

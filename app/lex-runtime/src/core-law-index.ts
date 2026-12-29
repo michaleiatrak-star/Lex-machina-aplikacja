@@ -37,7 +37,7 @@ import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
 import { findMszTreaty, MSZ_TREATIES } from "./eli/msz-treaties.js";
-import { isTreaty, linesByColumn, polishLines, polishPart, treatyHeading } from "./eli/treaty-text.js";
+import { isTreaty, linesByColumn, polishPart, polishTextWhole, treatyHeading } from "./eli/treaty-text.js";
 
 // The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
 // Off with LEX_ELI_FULL_CATALOG=0 (a slow link); Polish law only.
@@ -286,6 +286,8 @@ const OCR_BATCH_PAGES = 1;
 const OCR_PAGE_ATTEMPTS = 3;
 const OCR_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 const OCR_MAX_PAGES = 1_000;
+// 2: the translations after the Polish text of a treaty are recognised by their length in letters.
+const OCR_READING_RULE = 2;
 const MAX_CONSECUTIVE_FAILURES = 5;
 // Przy użyciu kopii relacje aktu są sprawdzane w ELI co kwadrans (jak dotąd), ale w tle:
 // odpowiedź nie czeka na ELI (zgłoszenie 2026-11-11), a wykryta zmiana kieruje kolejne odczyty
@@ -977,7 +979,8 @@ type ActState = {
   // Trwały brak tekstu w ELI (nie awaria): opis przyczyny.
   unavailable?: string | null;
   // Strona skanu, na której OCR się zatrzymał, i ile razy z rzędu.
-  ocrFailed?: { page: number; count: number } | null;
+  // since: the rule of what is read; a page given up under an older one is tried again at once.
+  ocrFailed?: { page: number; count: number; since?: number } | null;
   // The act's history in ELI from its promulgation (relations of the act itself, not of its t.j.):
   // every amending act, every consolidated text, the acts that repealed it (user 2026-12-11).
   history?: ActHistory;
@@ -2414,7 +2417,7 @@ export class CoreLawIndex {
         }
         continue;
       }
-      if (!downloaded && !options.force && !FORMER_NO_TEXT.test(state.unavailable ?? "") && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
+      if (!downloaded && !options.force && !FORMER_NO_TEXT.test(state.unavailable ?? "") && !(state.ocrFailed && state.ocrFailed.since !== OCR_READING_RULE) && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
       const apply =
         options.apply === "all" ||
         (Array.isArray(options.apply) && options.apply.includes(ref.eli)) ||
@@ -2481,7 +2484,7 @@ export class CoreLawIndex {
         } else if (error instanceof CoreLawOcrError) {
           // A page of a scan is this computer's failure, not ELI's: the other acts go on.
           const count = state.ocrFailed?.page === error.page ? state.ocrFailed.count + 1 : 1;
-          if (error.page) state.ocrFailed = { page: error.page, count };
+          if (error.page) state.ocrFailed = { page: error.page, count, since: OCR_READING_RULE };
           if (error.page && count >= OCR_PAGE_ATTEMPTS) state.retryAt = new Date(this.now() + OCR_RETRY_MS).toISOString();
         } else {
           consecutiveFailures += 1;
@@ -2582,14 +2585,9 @@ export class CoreLawIndex {
     this.progress = { eli, phase: "ocr", done: scanned.length - todo.length, total: scanned.length };
     // The Polish text comes first; once it is whole, the translations after it are not read (CMR: 11 of 29 pages).
     const polishDone = (): boolean => {
-      if (!languages || languages < 2) return false;
-      const polish: boolean[] = [];
-      for (let page = 1; typeof cached[page] === "string"; page += 1) {
-        const lines = cached[page]!.split("\n");
-        polish.push(polishLines(lines).filter(Boolean).length * 2 > lines.length);
-      }
-      const own = polish.filter(Boolean).length;
-      return own > 0 && polish.slice(-2).every((value) => !value) && polish.length >= 3 && own * languages >= pageTexts.length * 0.8;
+      const read: string[] = [];
+      for (let page = 1; typeof cached[page] === "string"; page += 1) read.push(cached[page]!);
+      return polishTextWhole(read, pageTexts.length, languages ?? 1);
     };
     for (let start = 0; start < todo.length && !polishDone(); start += OCR_BATCH_PAGES) {
       const batch = todo.slice(start, start + OCR_BATCH_PAGES);

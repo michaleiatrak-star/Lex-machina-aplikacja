@@ -56,6 +56,8 @@ export const GAP_INTERVAL_DAYS = 7;
  */
 const DIFFERENCE_DAYS = 28;
 const RETRY_HOURS = 24;
+/** After a broken connection: the place is saved, and a day's pause for each break made a check last weeks (user 2026-12-29). */
+const BROKEN_RETRY_HOURS = 1;
 const FAILS_IN_A_ROW = 3;
 const MAX_UNAVAILABLE = 5_000;
 const gapKey = (source: string): string => `${source}:GAPS`;
@@ -141,6 +143,7 @@ export async function gapsPass(ctx: SyncContext, probe: GapProbe): Promise<boole
     if (official === held || official === 0 || settled) {
       if (root) run.settled[item.key] = settled ? before! : { official, held };
       run.queue.pop();
+      run.fails = 0;
       save();
       continue;
     }
@@ -150,6 +153,7 @@ export async function gapsPass(ctx: SyncContext, probe: GapProbe): Promise<boole
       else run.queue.pop();
       // Parts are told from root periods by their key ("+").
       run.queue.push(...parts.map((part) => ({ ...part, key: `+${part.key}` })).reverse());
+      run.fails = 0;
       save();
       continue;
     }
@@ -169,6 +173,8 @@ export async function gapsPass(ctx: SyncContext, probe: GapProbe): Promise<boole
       save();
     }
     if (root) run.settled[item.key] = { official, held: probe.held(ctx.db, item), at: ctx.now().toISOString() };
+    // Numbers that proved empty are not documents of the source (KIO: 37 327 shown, 476 of them empty).
+    if (root && probe.empty) run.counts[item.key] = await probe.count(ctx, item);
     run.queue.pop();
     run.fails = 0;
     save();
@@ -182,7 +188,7 @@ export async function gapsPass(ctx: SyncContext, probe: GapProbe): Promise<boole
 /**
  * A failed check: a broken connection is tried again with the source's next run; after three in a
  * row, or an answer that is not a connection failure, the check waits a day so that it never holds
- * up the source's own download. True when the run may go on to the download.
+ * up the source's own download (an hour when only the connection broke). True when the run may go on to the download.
  */
 export function gapsFailed(ctx: SyncContext, source: CaseLawSource, message: string, broken: boolean): boolean {
   const state = gapState(ctx.db, source);
@@ -193,7 +199,7 @@ export function gapsFailed(ctx: SyncContext, source: CaseLawSource, message: str
   };
   // A check that did not even start is due again after the pause, not after a week.
   const finishedAt = base.queue.length ? null : new Date(0).toISOString();
-  ctx.db.saveState(gapKey(source), { ...base, finishedAt, fails: wait ? 0 : fails, error: message.slice(0, 160), retryAt: wait ? new Date(ctx.now().getTime() + RETRY_HOURS * 3_600_000).toISOString() : null });
+  ctx.db.saveState(gapKey(source), { ...base, finishedAt, fails: wait ? 0 : fails, error: message.slice(0, 160), retryAt: wait ? new Date(ctx.now().getTime() + (broken && !/HTTP_403|_CAPTCHA/u.test(message) ? BROKEN_RETRY_HOURS : RETRY_HOURS) * 3_600_000).toISOString() : null });
   return wait;
 }
 
@@ -201,7 +207,7 @@ export function gapsProgress(db: CaseLawDatabase, source: CaseLawSource): string
   const state = gapState(db, source);
   if (!state) return "";
   const done = `uzupełniono ${state.filled}` + (state.unavailable.length ? `, niezapisane ${state.unavailable.length} (puste w źródle, błąd pobrania albo to samo orzeczenie z innego źródła)` : "");
-  if (state.error) return `; kontrola braków przerwana (${state.error}), ${done}${state.retryAt ? `; ponowienie po ${state.retryAt.slice(0, 16).replace("T", " ")}` : ""}`;
+  if (state.error) return `; kontrola braków przerwana (${state.error}), ${done}${state.retryAt ? `; ponowienie po ${new Date(state.retryAt).toLocaleString("sv-SE").slice(0, 16)}` : ""}`;
   if (state.finishedAt) return `; kontrola braków ${state.finishedAt.slice(0, 10)}: w źródle ${Object.values(state.counts).reduce((sum, count) => sum + count, 0)}, ${done}`;
   const at = state.queue.at(-1);
   return `; kontrola braków trwa${at ? ` (${at.from}${at.to !== at.from ? ` – ${at.to}` : ""})` : ""}, ${done}`;
