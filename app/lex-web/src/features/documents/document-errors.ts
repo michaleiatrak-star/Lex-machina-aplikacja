@@ -126,6 +126,10 @@ export function privacyConfirmFailure(cause: unknown): string {
   const known = CONFIRM_REASONS[reason] ?? CONFIRM_REASONS[code];
   if (known) return `Nie zatwierdzono: ${known}`;
   if (code.startsWith("DESKTOP_RUNTIME_PROXY_FAILED")) return "Nie zatwierdzono: zapis trwał zbyt długo. Spróbuj ponownie.";
+  // Windows: another program still holds the file after the runtime's own retries.
+  if (/^(EPERM|EACCES|EBUSY)$/u.test(reason || code)) {
+    return `Nie zatwierdzono: inny program (np. antywirus albo kopia zapasowa) blokuje plik sprawy na dysku. Odczekaj chwilę i zatwierdź ponownie. Kod: ${reason || code}`;
+  }
   return `Nie zatwierdzono pliku. Spróbuj ponownie. Kod: ${reason || code}`;
 }
 

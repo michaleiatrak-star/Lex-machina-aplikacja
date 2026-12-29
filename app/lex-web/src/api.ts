@@ -632,6 +632,8 @@ export type DocumentReviewResponse = {
     editedByUser?: boolean;
     // OCR read with low certainty: to check against the scan.
     lowConfidence?: true;
+    // A photo the OCR read no text from: the user sees the picture and types or re-reads the text.
+    unread?: true;
   }>;
   // The local vision model can read a low-certainty page again.
   visionReread?: true;

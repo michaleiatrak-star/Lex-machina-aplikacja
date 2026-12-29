@@ -5,13 +5,8 @@ import {
   hkdfSync,
   randomBytes
 } from "node:crypto";
-import {
-  mkdir,
-  open,
-  rename,
-  rm,
-  type FileHandle
-} from "node:fs/promises";
+import { mkdir, type FileHandle } from "node:fs/promises";
+import { open, rename, rm } from "./locked-file.js";
 import path from "node:path";
 
 const MAGIC =

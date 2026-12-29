@@ -1,11 +1,5 @@
-import {
-  mkdir,
-  readFile,
-  readdir,
-  rename,
-  rm,
-  writeFile
-} from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { rename, rm } from "./locked-file.js";
 import type { Dirent } from "node:fs";
 import { validTemplateRole, type TemplateRole } from "./template-roles.js";
 import {

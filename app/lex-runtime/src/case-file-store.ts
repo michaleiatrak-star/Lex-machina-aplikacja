@@ -1,14 +1,7 @@
 import { spawn } from "node:child_process";
 import type { Dirent } from "node:fs";
-import {
-  access,
-  mkdir,
-  readFile,
-  readdir,
-  rename,
-  rm,
-  writeFile
-} from "node:fs/promises";
+import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { rename, rm } from "./locked-file.js";
 import { createHash, randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";

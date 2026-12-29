@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { rename, rm } from "../locked-file.js";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

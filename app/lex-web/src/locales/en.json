@@ -1,4 +1,6 @@
 {
+  "Na tym zdjęciu nie znaleziono tekstu. Jeśli pokazuje rzecz (np. szkodę), zatwierdź je: model, który ogląda obrazy, dostanie samo zdjęcie. Jeśli to dokument, wgraj ostrzejsze zdjęcie albo wpisz tekst ręcznie.": "No text was found in this photo. If it shows a thing (e.g. damage), approve it: a model that can see images will get the photo itself. If it is a document, upload a sharper photo or type the text.",
+  "Wpisz tekst ręcznie": "Type the text",
   "Osobna baza prawa tego kraju:": "Separate law database for this country:",
   "trwa pobieranie listy aktów.": "the list of acts is being downloaded.",
   "Pobieranie na ten komputer trwa w tle.": "The download to this computer continues in the background.",

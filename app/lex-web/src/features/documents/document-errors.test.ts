@@ -30,6 +30,7 @@ describe("document failures in plain Polish", () => {
     const overlap = privacyConfirmFailure(new ApiError("DOCUMENT_PRIVACY_FINALIZATION_FAILED", 422, undefined, "OVERLAPPING_PRIVACY_DIRECTIVES"));
     expect(overlap).toMatch(/^Nie zatwierdzono: dwa Twoje zaznaczenia nachodzą na siebie/u);
     expect(privacyConfirmFailure(new ApiError("DOCUMENT_PRIVACY_FINALIZATION_FAILED", 422))).toContain("Kod: DOCUMENT_PRIVACY_FINALIZATION_FAILED");
+    expect(privacyConfirmFailure(new ApiError("DOCUMENT_PRIVACY_FINALIZATION_FAILED", 422, undefined, "EPERM"))).toContain("blokuje plik sprawy na dysku");
   });
 });
 

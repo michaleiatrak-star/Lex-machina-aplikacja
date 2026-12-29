@@ -113,8 +113,11 @@ export function PrivacyPreview(props: PrivacyPreviewRequest & {
     previewRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }, [props.fileName]);
   // Scanned pages: the original is shown next to the text, the page in view follows the text.
-  const scanned = review.pages.some((page) => page.source === "OCR");
-  const [scanPage, setScanPage] = useState(() => (review.pages.find((page) => page.source === "OCR") ?? review.pages[0])?.page ?? 1);
+  // Judged on the file as read: a page saved empty again is still unread, and typing keeps the picture on screen.
+  const photos = new Set(props.review.pages.filter((page) => page.unread).map((page) => page.page));
+  const unread = review.pages.filter((page) => photos.has(page.page) && !page.text.trim());
+  const scanned = review.pages.some((page) => page.source === "OCR" || photos.has(page.page));
+  const [scanPage, setScanPage] = useState(() => (review.pages.find((page) => page.source === "OCR" || photos.has(page.page)) ?? review.pages[0])?.page ?? 1);
   const [scanFocus, setScanFocus] = useState<{ line: number } | { offset: number } | null>(null);
   const [scanRevision, setScanRevision] = useState(0);
 
@@ -478,6 +481,11 @@ export function PrivacyPreview(props: PrivacyPreviewRequest & {
         </div>
         {error || props.confirmError ? <p className="field-error" role="alert">{error || props.confirmError}</p> : null}
         {lowNotice ? <p className="ocr-low-page-notice" role="status">{lowNotice}</p> : null}
+        {unread.length > 0 ? (
+          <p className="ocr-low-page-notice" role="status">
+            {t("Na tym zdjęciu nie znaleziono tekstu. Jeśli pokazuje rzecz (np. szkodę), zatwierdź je: model, który ogląda obrazy, dostanie samo zdjęcie. Jeśli to dokument, wgraj ostrzejsze zdjęcie albo wpisz tekst ręcznie.")}
+          </p>
+        ) : null}
         {lowPages.length > 0 ? (
           <p className="ocr-low-page-summary">
             {t("Strony odczytane niepewnie: {pages}. Sprawdź je ze skanem przed zatwierdzeniem.", { pages: lowPages.map((low) => low.page).join(", ") })}
@@ -736,6 +744,18 @@ export function PrivacyPreview(props: PrivacyPreviewRequest & {
               {pages.map((page) => (
                 <article key={page.page}>
                   <small>s. {page.page}</small>
+                  {unread.some((item) => item.page === page.page) ? (
+                    <div className="privacy-preview-actions">
+                      <Button type="button" disabled={saving} onClick={() => { showOnScan(page.page, null); setEditing({ page: page.page, text: "" }); }}>
+                        {t("Wpisz tekst ręcznie")}
+                      </Button>
+                      {review.visionReread ? (
+                        <Button type="button" disabled={visionBusy !== null || saving} onClick={() => void rereadWithVision(page.page)}>
+                          {visionBusy === page.page ? t("Odczytuję stronę (na procesorze do kilku minut)…") : t("Odczytaj ponownie modelem wizyjnym")}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {lowPages.some((low) => low.page === page.page) ? (
                     <div className="ocr-low-page" role="note">
                       <span className="ocr-low-page-label">

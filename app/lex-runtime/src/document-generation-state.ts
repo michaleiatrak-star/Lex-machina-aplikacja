@@ -1,10 +1,5 @@
-import {
-  mkdir,
-  readFile,
-  rename,
-  rm,
-  writeFile
-} from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { rename, rm } from "./locked-file.js";
 import path from "node:path";
 import os from "node:os";
 import type {
