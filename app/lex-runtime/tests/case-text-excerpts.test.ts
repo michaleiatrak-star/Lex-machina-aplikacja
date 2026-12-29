@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { caseTextExcerpt, caseTextPortion, holdCaseLawText, quotesForSignature } from "../src/case-law-texts.js";
+import { withPassages } from "../src/verification-tool-runtime.js";
 import { documentCoveragePrompt } from "../src/context-orchestrator.js";
 
 const LONG = `${"Wstęp orzeczenia. ".repeat(400)}Tu stoi kluczowa teza: profesjonalnemu pełnomocnikowi nie wolno ani pisemnie ani nawet ustnie uciekać się do groźby. ${"Dalsze uzasadnienie. ".repeat(1500)}`;
@@ -24,6 +25,23 @@ describe("long rulings: excerpts around what the case file quotes, the rest in p
     expect(first).toMatchObject({ status: "OK", offset: 0, nextOffset: 15_000 });
     expect(JSON.parse(caseTextPortion("SDI 9/12", first.nextOffset)).text.length).toBeGreaterThan(0);
     expect(JSON.parse(caseTextPortion("II CSK 1/20", 0)).status).toBe("NOT_HELD");
+  });
+});
+
+describe("a verified long ruling with the phrases asked for", () => {
+  const paragraphs = Array.from({ length: 200 }, (_, index) => (index === 120 ? "Roszczenie o zwrot pożyczki z art. 723 k.c. staje się wymagalne po upływie sześciu tygodni." : `Akapit ${index} uzasadnienia. ${"Dalszy wywód sądu. ".repeat(10)}`)).join("\n\n");
+  holdCaseLawText("V CSK 1/25", "sn.pl", paragraphs);
+  const verified = JSON.stringify({ status: "VERIFIED", signature: "V CSK 1/25", textTruncated: true, text: "początek", marker: "✅" });
+  it("brings the paragraph in the same result", () => {
+    const out = JSON.parse(withPassages(verified, ["art. 723"]));
+    expect(out).toMatchObject({ status: "VERIFIED", marker: "✅", text: "początek" });
+    expect(JSON.stringify(out.passages)).toContain("po upływie sześciu tygodni");
+  });
+  it("does not bring the whole ruling for a frequent phrase, nor touch other results", () => {
+    const out = withPassages(verified, ["akapit"]);
+    expect(JSON.parse(out).passages.status).toBe("TOO_MANY");
+    for (const same of [verified.replace("true", "false"), verified.replace("VERIFIED", "OUT_OF_SCOPE"), "nie JSON"]) expect(withPassages(same, ["art. 723"])).toBe(same);
+    expect(withPassages(verified, undefined)).toBe(verified);
   });
 });
 

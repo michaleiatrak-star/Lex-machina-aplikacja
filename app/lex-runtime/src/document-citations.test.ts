@@ -237,6 +237,16 @@ describe("local document citations", () => {
     expect(result.text).toBe(text);
   });
 
+  it("does not ask for the source of the relief the answer proposes", () => {
+    const relief = "„o zasądzenie od pozwanego kwoty 12 000 zł wraz z odsetkami ustawowymi za opóźnienie od dnia 11 marca 2025 r.”";
+    const own = `**Żądanie w pozwie**\n> ${relief}\n\nTak sformułowane żądanie obejmuje odsetki.`;
+    expect(processDocumentCitationMarkers(own, [], {}).quoteFindings.unsourced).toBe(0);
+    expect(processDocumentCitationMarkers(`**Wzór żądania:**\n${relief}`, [pleading], {}).quoteFindings.unsourced).toBe(0);
+    // With case documents the bare label may head the opponent's claim: still checked.
+    expect(processDocumentCitationMarkers(own, [pleading], {}).quoteFindings.unsourced).toBe(1);
+    expect(processDocumentCitationMarkers(`Pozwany w piśmie napisał: ${relief}`, [], {}).quoteFindings.unsourced).toBe(1);
+  });
+
   it("prepares a long source once, not for every quote", () => {
     // A live CP-PEER (2026-12-22): dozens of quotes against the acts read in the turn, minutes at 100% CPU.
     const source = Array.from({ length: 60_000 }, (_, index) => `słowo${index} przepisu`).join(" ");
