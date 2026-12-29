@@ -40,7 +40,7 @@ function tgz(parts: unknown[][]): Buffer {
 }
 
 /** The file service: its listing and byte ranges. */
-function service(files: Record<string, Buffer>): { fetcher: SyncFetch; ranges: string[] } {
+function service(files: Record<string, Buffer>, cut: () => number | null = () => null): { fetcher: SyncFetch; ranges: string[] } {
   const ranges: string[] = [];
   const fetcher = (async (url: string, init?: RequestInit) => {
     if (url === "https://baza-orzeczenia.nsa.gov.pl/") {
@@ -49,8 +49,17 @@ function service(files: Record<string, Buffer>): { fetcher: SyncFetch; ranges: s
     const body = files[decodeURIComponent(new URL(url).pathname.slice(1))]!;
     const range = new Headers(init?.headers).get("range")!;
     ranges.push(range);
-    const [from, to] = /(\d+)-(\d+)/u.exec(range)!.slice(1).map(Number) as [number, number];
-    return new Response(new Uint8Array(body.subarray(from, to + 1)), { status: 206, headers: { "content-range": `bytes ${from}-${to}/${body.length}`, etag: '"a"' } });
+    const from = Number(/^bytes=(\d+)-$/u.exec(range)![1]);
+    const to = body.length - 1;
+    const end = cut();
+    const stream = new ReadableStream({
+      start(controller) {
+        for (let at = from; at < (end ?? body.length); at += 1_000) controller.enqueue(new Uint8Array(body.subarray(at, Math.min(at + 1_000, end ?? body.length))));
+        if (end === null) controller.close();
+        else setTimeout(() => controller.error(new TypeError("terminated", { cause: { code: "UND_ERR_SOCKET" } })), 5);
+      }
+    });
+    return new Response(stream, { status: 206, headers: { "content-range": `bytes ${from}-${to}/${body.length}`, etag: '"a"' } });
   }) as SyncFetch;
   return { fetcher, ranges };
 }
@@ -83,7 +92,7 @@ describe("the administrative courts' base from NSA's own file", () => {
     files["2026-12-30_przyrost.tgz"] = tgz([[ruling("nsa1", "11", { rodzaj_orzeczenia: "Postanowienie", data_orzeczenia: "2026-12-28" })]]);
     const second = service(files);
     expect(await runNsaFile(context(db, second.fetcher), ENOUGH)).toBe(true);
-    expect(second.ranges).toEqual([`bytes=0-${files["2026-12-30_przyrost.tgz"]!.length - 1}`]);
+    expect(second.ranges).toEqual(["bytes=0-"]);
     expect(db.count("CBOSA")).toBe(13);
     expect(nsaState(db)?.through).toBe("2026-12-30");
     const idle = service(files);
@@ -98,6 +107,39 @@ describe("the administrative courts' base from NSA's own file", () => {
     for (let run = 0; run < 30 && !nsaState(db)?.through; run += 1) await runNsaFile(context(db, fetcher, 2), ENOUGH);
     expect(nsaState(db)?.through).toBe("2026-12-23");
     expect(db.count("CBOSA")).toBe(12);
+  });
+
+  it("takes up a broken stream, waits a day after three that bring nothing, and stops when asked", async () => {
+    const db = database();
+    const file = tgz([Array.from({ length: 40 }, (_, index) => ruling(`nsa${index}`, "1", {}, { uzasadnienie: Array.from({ length: 60 }, (_, line) => `Zdanie ${line * 7919 + index} o ${(line * 104729 + index * 31) % 99991}.`).join("~") })), Array.from({ length: 40 }, (_, index) => matter(`nsa${index}`, `I FSK ${index + 1}/05`))]);
+    expect(file.length).toBeGreaterThan(8_000);
+    let end: number | null = 5_000;
+    const source = service({ [FULL]: file }, () => end);
+    await expect(runNsaFile(context(db, source.fetcher), ENOUGH)).rejects.toThrow(/terminated/u);
+    expect(nsaState(db)).toMatchObject({ bytes: 5_000, step: "DOWNLOAD", idle: 0 });
+    for (let run = 0; run < 3; run += 1) await expect(runNsaFile(context(db, source.fetcher), ENOUGH)).rejects.toThrow(/terminated/u);
+    expect(nsaState(db)?.retryAt).toBe("2026-12-27T12:00:00.000Z");
+    const asked = source.ranges.length;
+    expect(await runNsaFile(context(db, source.fetcher), ENOUGH)).toBe(false);
+    expect(source.ranges).toHaveLength(asked);
+    end = null;
+    const later = () => new Date("2026-12-28T12:00:00Z");
+    const stopped = new SyncContext(db, source.fetcher, 1_000, 0, later);
+    stopped.wanted = () => false;
+    await runNsaFile(stopped, ENOUGH);
+    expect(nsaState(db)).toMatchObject({ bytes: 5_000, step: "DOWNLOAD" });
+    await runNsaFile(new SyncContext(db, source.fetcher, 1_000, 0, later), ENOUGH);
+    expect(source.ranges.at(-1)).toBe("bytes=5000-");
+    expect(db.count("CBOSA")).toBe(40);
+  });
+
+  it("reads the new rulings from the pages while the first file cannot be downloaded", async () => {
+    let asked = 0;
+    const adapter = withNsaFile({ ...cbosaAdapter, run: async () => { asked += 1; } }, ENOUGH);
+    const ctx = context(database(), (async (url: string) => (url.endsWith(".tgz") ? new Response("", { status: 500 }) : new Response(`<a href="${encodeURIComponent(FULL)}">${FULL}</a>    23-Dec-2026 17:58     1000`))) as SyncFetch);
+    ctx.live = true;
+    await expect(adapter.run(ctx)).rejects.toThrow(/HTTP_500/u);
+    expect(asked).toBe(1);
   });
 
   it("keeps the base when the file holds too little of it", async () => {

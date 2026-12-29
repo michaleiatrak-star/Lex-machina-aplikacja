@@ -1,4 +1,4 @@
-import { nsaProgress, runNsaFile } from "./case-law-nsa-file.js";
+import { nsaProgress, nsaState, runNsaFile } from "./case-law-nsa-file.js";
 import { userWork } from "./user-work.js";
 import { sharedSemanticIndex } from "./case-law-semantic.js";
 // Downloading whole official bases of rulings and interpretations into the local database (server
@@ -16,6 +16,7 @@ import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
 import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
 import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
+import { lenientGet, malformedHeader } from "./lenient-fetch.js";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
 import { CaseLawDatabase, caseLawDisk, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, sameRulingKind, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
 import { SAME_DOCUMENT_CONTAIN, duplicateProgress, textAgreement, type DuplicateCheck } from "./case-law-agreement.js";
@@ -106,6 +107,8 @@ export class SyncContext {
 
   /** Set when the run stalled (no answer for STALL_MS): it stops and the build renews the connection. */
   halted = false;
+  /** Whether the download is still wanted (not stopped by the administrator); a long file asks on its way. */
+  wanted: () => boolean = () => true;
   /** When the last request ended or a document was stored (the stall check). */
   lastActivity = Date.now();
   /** Waits for the office's task (user-work.ts). */
@@ -195,7 +198,7 @@ export class SyncContext {
   private async fetchRetrying(target: string, init: RequestInit): Promise<Response> {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        const response = await this.fetcher(target, { ...init, signal: AbortSignal.timeout(90_000) });
+        const response = await this.fetcher(target, { ...init, signal: init.signal ?? AbortSignal.timeout(90_000) });
         this.lastActivity = Date.now();
         if (attempt < 2 && [429, 502, 503, 504].includes(response.status)) {
           const after = Number(response.headers.get("retry-after"));
@@ -209,6 +212,11 @@ export class SyncContext {
         // intermediate is taken from the address its certificate names, as a browser does, and the
         // request is sent again, still verified against the system's roots (courts/tls-chain.ts).
         if (attempt < 2 && isIncompleteChain(error) && (await trustIntermediateOf(new URL(target).hostname))) continue;
+        if (malformedHeader(error) && (init.method ?? "GET") === "GET") {
+          const response = await lenientGet(target, init.headers, init.signal ?? AbortSignal.timeout(90_000));
+          this.lastActivity = Date.now();
+          return response;
+        }
         if (attempt >= 2 || !transientNetworkError(error)) throw error;
         await new Promise((resolve) => setTimeout(resolve, retryPauseMs(attempt)));
       }
@@ -1459,6 +1467,8 @@ async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
   const pages = extracted.pageTexts ?? [extracted.text];
   const scanned = pages.flatMap((page, index) => (page.replace(/\s+/gu, "").length < 30 ? [index + 1] : []));
   if (scanned.length && ctx.ocr && scanned.length <= OCR_MAX_PAGES) {
+    // Reading a long scan is this computer's work, not a silent source.
+    const working = setInterval(() => { ctx.lastActivity = Date.now(); }, 30_000);
     try {
       for (const result of await ctx.ocr.recognizePages(data, scanned)) {
         if (result.page >= 1 && result.page <= pages.length) pages[result.page - 1] = result.text;
@@ -1467,6 +1477,8 @@ async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
       // The computer had no room for it: read at the next run, not stored without its text.
       if (error instanceof Error && error.message.startsWith("BACKGROUND_WORK_DEFERRED")) throw error;
       // OCR unavailable or failed: the ruling is held with its card and link, without text.
+    } finally {
+      clearInterval(working);
     }
   }
   return squeeze(pages.join("\n"));
@@ -1830,10 +1842,19 @@ async function sejmPrint(ctx: SyncContext, term: number, print: SejmPrint): Prom
   for (const name of (print.attachments ?? []).filter((file) => /\.pdf$/iu.test(file))) {
     // Read whole even past the run's budget: a print stored with some of its files is never read again.
     const url = `${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`;
-    const reply = await textOrRetry(ctx, "SEJM", url, () => ctx.get(url));
-    if (!reply) continue;
-    const bytes = new Uint8Array(await reply.arrayBuffer());
-    if (bytes.length <= SEJM_PDF_MAX) parts.push(await pdfText(ctx, bytes).catch(() => ""));
+    // The body is read within the retry too: a file cut off on its way three times costs the print
+    // that file, not the whole print. One over the limit is not downloaded (term 6, print 527: 57 MB,
+    // cut at 90 s each time, the print skipped; user 2026-12-29).
+    const bytes = await textOrRetry(ctx, "SEJM", url, async () => {
+      const reply = await ctx.get(url);
+      if (!reply) return null;
+      if (Number(reply.headers.get("content-length")) > SEJM_PDF_MAX) {
+        await reply.body?.cancel();
+        return null;
+      }
+      return new Uint8Array(await reply.arrayBuffer());
+    });
+    if (bytes && bytes.length <= SEJM_PDF_MAX) parts.push(await pdfText(ctx, bytes).catch(() => ""));
   }
   ctx.store(
     {
@@ -2723,10 +2744,10 @@ async function uokikDecisions(ctx: SyncContext): Promise<boolean> {
         return false;
       }
       const queue = state.queue.slice(1);
-      for (const match of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/giu)) {
+      for (const match of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|<i?frame\b[^>]*src="([^"]+)"/giu)) {
         let url: URL;
         try {
-          url = new URL(match[1]!.replace(/&amp;/gu, "&"), page);
+          url = new URL((match[1] ?? match[3])!.replace(/&amp;/gu, "&"), page);
         } catch {
           continue;
         }
@@ -2735,7 +2756,7 @@ async function uokikDecisions(ctx: SyncContext): Promise<boolean> {
         if (unid) {
           if (!ctx.open) break;
           if (ctx.db.has("UOKIK", `DEC:${unid}`)) continue;
-          if (!(await uokikDecision(ctx, unid, url.toString(), squeeze(plainText(match[2]!)), session))) {
+          if (!(await uokikDecision(ctx, unid, url.toString(), squeeze(plainText(match[2] ?? "")), session))) {
             save();
             return false;
           }
@@ -2758,7 +2779,10 @@ async function uokikDecisions(ctx: SyncContext): Promise<boolean> {
       state = { ...state, queue };
       save();
     }
-    if (!state.queue.length) state = { ...state, completedAt: state.completedAt ?? ctx.now().toISOString(), passAt: ctx.now().toISOString() };
+    // A pass that found no decision at all is no complete base: "pobrane w całości" stood over 0
+    // decisions (user 2026-12-29).
+    if (!state.queue.length && !ctx.db.countPrefix("UOKIK", "DEC:")) state = { ...state, completedAt: null, passAt: null };
+    else if (!state.queue.length) state = { ...state, completedAt: state.completedAt ?? ctx.now().toISOString(), passAt: ctx.now().toISOString() };
     save();
     return true;
   } catch (error) {
@@ -2813,7 +2837,7 @@ export const uokikAdapter: SyncAdapter = {
     const register = `rejestr klauzul: ${csv ? `z eksportu CSV rejestru (${csv.clauses} postanowień, ${csv.at.slice(0, 10)}); odświeżanie raz na dobę` : newestFirstProgress(db.state<NumberState | NewestFirstState>("UOKIK:RKN"))}`;
     const state = db.state<UokikDecisionsState>("UOKIK:DEC");
     const last = state?.at ? `; ostatnia odpowiedź ${state.at.slice(0, 16).replace("T", " ")} UTC${state.via === "browser" ? ", przez przeglądarkę" : state.via === "direct" ? ", bezpośrednio" : ""}` : "";
-    const decisions = `decyzje: ${state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? `pełne pobieranie w toku (${state.seen.length} stron wykazów, ${state.read ?? 0} decyzji odczytanych${last})` : "nie rozpoczęto"}`;
+    const decisions = `decyzje: ${state && !state.queue.length && !db.countPrefix("UOKIK", "DEC:") ? "0 — wykaz odczytano, ale nie było w nim żadnej decyzji (kolejna próba przy następnym przebiegu)" : state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? `pełne pobieranie w toku (${state.seen.length} stron wykazów, ${state.read ?? 0} decyzji odczytanych${last})` : "nie rozpoczęto"}`;
     const waiting = db.state<{ at: string; parts?: string[] }>("UOKIK:waiting");
     return `${register}; ${decisions}${skippedProgress(db, "UOKIK:RKN")}${waiting ? `; ${uokikWaiting(waiting.parts ?? ["baza decyzji"])}` : ""}`;
   },
@@ -3461,13 +3485,22 @@ export function withGaps(adapter: SyncAdapter, probe: GapProbe | undefined = GAP
  * CBOSA from NSA's own file of the whole base (case-law-nsa-file.ts); page by page, as before, only
  * where the file cannot be taken (no room on the disk, the file service does not answer).
  */
-export function withNsaFile(adapter: SyncAdapter): SyncAdapter {
+export function withNsaFile(adapter: SyncAdapter, freeBytes?: () => number | null): SyncAdapter {
   return {
     ...adapter,
     progress: (db) => nsaProgress(db) ?? adapter.progress(db),
     async run(ctx) {
-      if (ctx.live && (await runNsaFile(ctx))) return;
+      if (!ctx.live) return adapter.run(ctx);
+      let failed: unknown;
+      try {
+        if (await runNsaFile(ctx, freeBytes)) return;
+      } catch (error) {
+        if (nsaState(ctx.db)?.through) throw error;
+        failed = error;
+      }
+      // Until the first whole file is in, a failing download does not hold up the new rulings.
       await adapter.run(ctx);
+      if (failed) throw failed;
     }
   };
 }
@@ -3576,6 +3609,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   const checked = checkedSource ? checkedSourceFetcher(checkedSource, chained, { quiet }) : null;
   const ctx = new SyncContext(database, checked ?? (more.length ? chained : host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
   ctx.live = Boolean(diagnose);
+  if (diagnose) ctx.wanted = () => syncActive || building.has(adapter.source);
   ctx.route = checked?.route ?? null;
   let error: string | undefined;
   // A stalled run (no request ended for STALL_MS) is stopped: the build connects again later.

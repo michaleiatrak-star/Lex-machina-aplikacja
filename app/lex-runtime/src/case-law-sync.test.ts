@@ -686,6 +686,17 @@ describe("UOKiK: rejestr klauzul bez weryfikacji, decyzje za F5", () => {
     const hit = searchLocalDatabase({ source: "BAZA", query: "zbiorowe interesy konsumentów", bases: ["UOKIK"] }, "zbiorowe interesy konsumentów", 5, db);
     expect(hit?.candidates[0]).toMatchObject({ database: "UOKIK" });
     expect(uokikAdapter.progress(db)).toMatch(/decyzje: pobrane w całości/u);
+    // A start page of frames is walked; a pass with no decision is not "complete" (user 2026-12-29: 0 decisions).
+    const framed = database();
+    const start = pages["https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/"]!;
+    pages["https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/"] = '<frameset><frame name="m" src="/bp/dec_prez.nsf/Decyzje?OpenView"></frameset>';
+    await uokikAdapter.run(new SyncContext(framed, fetcher, 30, 0, now, null));
+    expect(framed.count("UOKIK")).toBe(1);
+    const none = database();
+    pages["https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/"] = "<p>Baza decyzji</p>";
+    await uokikAdapter.run(new SyncContext(none, fetcher, 30, 0, now, null));
+    expect(uokikAdapter.progress(none)).toMatch(/decyzje: 0 — wykaz odczytano/u);
+    pages["https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/"] = start;
     // A pass cut short shows how many decisions it read and when it last moved (user 2026-12-09).
     const short = database();
     await uokikAdapter.run(new SyncContext(short, fetcher, 5, 0, now, null));
