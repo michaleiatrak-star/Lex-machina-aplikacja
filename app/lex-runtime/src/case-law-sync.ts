@@ -11,6 +11,7 @@ import { plainText } from "./eli/readers.js";
 import { zusAdapter } from "./case-law-zus.js";
 import type { ImageOcrEngine } from "./image-ingestion.js";
 import type { OcrEngine } from "./document-ingestion.js";
+import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
 import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
@@ -113,6 +114,10 @@ export class SyncContext {
   lastActivity = Date.now();
   /** Waits for the office's task (user-work.ts). */
   held = false;
+  /** Pages of the document being read that stay without text (OCR missing, failed, a long scan left for later). */
+  unreadPages = 0;
+  /** The computer had no room for OCR in this run: its further scans are left for later at once, the download goes on. */
+  noRoomForOcr = false;
   /** When the last request through get() started (the pause the source is owed). */
   private lastStart = 0;
 
@@ -230,6 +235,8 @@ export class SyncContext {
 
   /** Stores a document unless the same ruling is already held from another official source. */
   store(card: Card, text: string | null): boolean {
+    if (this.unreadPages > 0) noteUnreadScan(this.db, card);
+    this.unreadPages = 0;
     if (this.db.duplicateOf(card.source, card.signatures, card.date, card.kind ?? null, text && text.length > 40 ? text : null, card.origin === SECONDARY_ORIGIN)) {
       this.duplicates += 1;
       return false;
@@ -1457,8 +1464,30 @@ const OCR_MAX_PAGES = 60;
 // Reports of the authorities pass the 16 MB of an uploaded file (Rzecznik Finansowy, user 2026-12-24).
 const DOWNLOADED_PDF_LIMITS = { maxBytes: 64 * 1024 * 1024, maxPages: 2_000, maxTextChars: 20_000_000 };
 
-/** A PDF's text; pages without a text layer (scans) are read by the local OCR when there is one. */
-async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
+/** Scans whose pages stay unread: the document's identifier, how many times it was read again and when last. */
+type UnreadScans = Record<string, { tries: number; at: string | null }>;
+const UNREAD_SCANS_MAX = 5_000;
+const UNREAD_SCAN_TRIES = 4;
+const UNREAD_SCANS_A_RUN = 3;
+// Read again from the document's own address. The others ask for the user's session (NIL, RF, UOKIK) or have their own weekly reading (OSD).
+const READ_AGAIN: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["KNF", "RPO", "RIO", "URE", "UKE", "KRRIT", "DZU", "SEJM"]);
+// A scan longer than OCR_MAX_PAGES takes hours: it does not hold the download, it is read after it.
+const LONG_SCAN_MAX_PAGES = 1_000;
+
+function noteUnreadScan(db: CaseLawDatabase, card: Card): void {
+  if (!READ_AGAIN.has(card.source) || !card.url) return;
+  const list = db.state<UnreadScans>(`${card.source}:UNREAD`) ?? {};
+  if (list[card.sourceId] || Object.keys(list).length >= UNREAD_SCANS_MAX) return;
+  db.saveState(`${card.source}:UNREAD`, { ...list, [card.sourceId]: { tries: 0, at: null } });
+}
+
+/**
+ * A PDF's text; pages without a text layer (scans) are read by the local OCR when there is one, each kept
+ * as it is read: an interrupted scan goes on from its next page, and one page that fails does not cost the
+ * others. Pages left unread are counted in ctx.unreadPages. `again`: whether the source's scans are read again
+ * later (READ_AGAIN); without it a computer with no room for OCR ends the run, as the document would stay without text.
+ */
+async function pdfText(ctx: SyncContext, data: Uint8Array, { maxPages = OCR_MAX_PAGES, again = true }: { maxPages?: number; again?: boolean } = {}): Promise<string> {
   if (!pdfExtractor) {
     const { LocalPdfTextExtractor } = await import("./pdf-text-extractor.js");
     pdfExtractor = new LocalPdfTextExtractor(DOWNLOADED_PDF_LIMITS, { lines: true, allowEmpty: true, raised: true });
@@ -1466,22 +1495,107 @@ async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
   const extracted = await pdfExtractor.extract(data);
   const pages = extracted.pageTexts ?? [extracted.text];
   const scanned = pages.flatMap((page, index) => (page.replace(/\s+/gu, "").length < 30 ? [index + 1] : []));
-  if (scanned.length && ctx.ocr && scanned.length <= OCR_MAX_PAGES) {
+  if (!scanned.length) return squeeze(pages.join("\n"));
+  const key = `SCAN:${createHash("sha256").update(data).digest("hex").slice(0, 32)}`;
+  const read: Record<number, string> = ctx.db.state<Record<number, string>>(key) ?? {};
+  const todo = scanned.filter((page) => typeof read[page] !== "string");
+  if (todo.length && ctx.ocr && scanned.length <= maxPages && !ctx.noRoomForOcr) {
     // Reading a long scan is this computer's work, not a silent source.
     const working = setInterval(() => { ctx.lastActivity = Date.now(); }, 30_000);
     try {
-      for (const result of await ctx.ocr.recognizePages(data, scanned)) {
-        if (result.page >= 1 && result.page <= pages.length) pages[result.page - 1] = result.text;
+      let failures = 0;
+      for (const page of todo) {
+        if (ctx.halted || !ctx.wanted()) break;
+        try {
+          const result = (await ctx.ocr.recognizePages(data, [page])).find((item) => item.page === page);
+          if (result) {
+            read[page] = result.text;
+            ctx.db.saveState(key, read);
+          }
+          failures = 0;
+        } catch (error) {
+          if (error instanceof Error && error.message.startsWith("BACKGROUND_WORK_DEFERRED")) {
+            if (!again) throw error;
+            ctx.noRoomForOcr = true;
+            break;
+          }
+          // OCR missing or broken: three pages in a row, and the rest is not tried now.
+          if ((failures += 1) >= 3) break;
+        }
       }
-    } catch (error) {
-      // The computer had no room for it: read at the next run, not stored without its text.
-      if (error instanceof Error && error.message.startsWith("BACKGROUND_WORK_DEFERRED")) throw error;
-      // OCR unavailable or failed: the ruling is held with its card and link, without text.
     } finally {
       clearInterval(working);
     }
   }
+  for (const page of scanned) if (typeof read[page] === "string") pages[page - 1] = read[page]!;
+  const unread = scanned.filter((page) => typeof read[page] !== "string").length;
+  ctx.unreadPages += unread;
+  if (!unread && Object.keys(read).length) ctx.db.saveState(key, null);
   return squeeze(pages.join("\n"));
+}
+
+/** An unreadable file costs the document that file's text; a computer without room for OCR ends the run instead. */
+function unlessDeferred(error: unknown): string {
+  if (error instanceof Error && error.message.startsWith("BACKGROUND_WORK_DEFERRED")) throw error;
+  return "";
+}
+
+type UnreadSweep = { after: string; finishedAt: string | null };
+
+/** Documents stored without their scan's text by earlier versions join the list, once. */
+async function findUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise<void> {
+  // DZU has read its own again (dzuTexts); most of its acts by title alone have no text to read.
+  if (source === "DZU") return;
+  let sweep = ctx.db.state<UnreadSweep>(`${source}:UNREAD:SWEEP`) ?? { after: `${source}:`, finishedAt: null };
+  while (!sweep.finishedAt && !ctx.halted) {
+    const { cards, last } = ctx.db.titleOnly(source, sweep.after, 2_000);
+    for (const card of cards) if (/\.pdf$/iu.test(card.url ?? "") || (source === "SEJM" && card.sourceId.startsWith("druk:"))) noteUnreadScan(ctx.db, card);
+    sweep = last ? { ...sweep, after: last } : { ...sweep, finishedAt: ctx.now().toISOString() };
+    ctx.db.saveState(`${source}:UNREAD:SWEEP`, sweep);
+    ctx.lastActivity = Date.now();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+/** Reads again a few scans held without (all of) their text, each at most once a week and four times. */
+async function readUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise<void> {
+  if (!READ_AGAIN.has(source) || !ctx.ocr || ctx.noRoomForOcr || ctx.waiting) return;
+  await findUnreadScans(ctx, source);
+  const due = Object.entries(ctx.db.state<UnreadScans>(`${source}:UNREAD`) ?? {})
+    .filter(([, entry]) => !entry.at || ctx.now().getTime() - Date.parse(entry.at) >= SCAN_RETRY_DAYS * 86_400_000)
+    .slice(0, UNREAD_SCANS_A_RUN);
+  for (const [sourceId, entry] of due) {
+    if (ctx.halted || ctx.noRoomForOcr || !ctx.wanted()) break;
+    const id = `${source}:${sourceId}`;
+    const card = ctx.db.cardOf(source, sourceId);
+    ctx.unreadPages = 0;
+    let failed = false;
+    const text = card?.url
+      ? await (source === "SEJM" ? sejmPrintAgain(ctx, card.sourceId, card.url) : documentText(ctx, card.url, LONG_SCAN_MAX_PAGES)).catch((error: unknown) => {
+        if (transientNetworkError(error)) throw error;
+        failed = true;
+        return null;
+      })
+      : null;
+    const complete = !failed && ctx.unreadPages === 0;
+    ctx.unreadPages = 0;
+    if (card && text && text.length > Math.max(40, (ctx.db.texts([id]).get(id) ?? "").length)) {
+      const { id: _id, fetchedAt: _fetchedAt, textSha256: _sha, ...rest } = card;
+      if (ctx.db.upsert(rest, text, [])) ctx.stored += 1;
+    }
+    const list = { ...(ctx.db.state<UnreadScans>(`${source}:UNREAD`) ?? {}) };
+    // No room or stopped halfway: the pages read are kept, the try does not count.
+    if (!complete && (ctx.noRoomForOcr || ctx.halted || !ctx.wanted())) break;
+    if (complete || entry.tries + 1 >= UNREAD_SCAN_TRIES) delete list[sourceId];
+    else list[sourceId] = { tries: entry.tries + 1, at: ctx.now().toISOString() };
+    ctx.db.saveState(`${source}:UNREAD`, list);
+  }
+}
+
+/** For the settings window: scans still to be read by OCR. */
+export function unreadScansProgress(db: CaseLawDatabase, source: CaseLawSource): string {
+  const waiting = Object.keys(db.state<UnreadScans>(`${source}:UNREAD`) ?? {}).length;
+  return waiting ? `; skany do odczytania OCR: ${waiting}` : "";
 }
 
 /** The text of a published ruling: a PDF file or a page (its article or main part). */
@@ -1498,17 +1612,17 @@ async function textOrRetry<T>(ctx: SyncContext, source: string, id: string, read
   }), null);
 }
 
-async function documentText(ctx: SyncContext, url: string): Promise<string | null> {
+async function documentText(ctx: SyncContext, url: string, maxPages?: number): Promise<string | null> {
   const response = await ctx.get(url);
-  return response ? responseText(ctx, response) : null;
+  return response ? responseText(ctx, response, maxPages) : null;
 }
 
-async function responseText(ctx: SyncContext, response: Response): Promise<string | null> {
+async function responseText(ctx: SyncContext, response: Response, maxPages?: number): Promise<string | null> {
   const type = response.headers.get("content-type") ?? "";
   // A PDF is known by its first bytes: some chambers send it as application/octet-stream
   // (OIRP Rzeszów, item.php?id=N with the file name only in content-disposition).
   const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return pdfText(ctx, bytes);
+  if (bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return pdfText(ctx, bytes, maxPages ? { maxPages } : {});
   if (!/html|text/iu.test(type)) return null;
   const html = new TextDecoder("utf-8").decode(bytes);
   const main = /<article\b[\s\S]*?<\/article>/u.exec(html)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(html)?.[0] ?? html;
@@ -1837,7 +1951,7 @@ type SejmPrint = { number: string; title?: string; documentDate?: string; change
 type SejmProcess = { number: string; title?: string; processStartDate?: string; changeDate?: string; documentType?: string; ELI?: string; passed?: boolean; stages?: Array<{ stageName?: string; date?: string; children?: Array<{ stageName?: string; date?: string }> }> };
 type SejmState = { phase: "FULL" | "INCREMENTAL"; term: number; kind: "prints" | "processes"; index: number; since: string | null; current: number };
 
-async function sejmPrint(ctx: SyncContext, term: number, print: SejmPrint): Promise<void> {
+async function sejmPrintText(ctx: SyncContext, term: number, print: SejmPrint, maxPages?: number): Promise<string> {
   const parts: string[] = [];
   for (const name of (print.attachments ?? []).filter((file) => /\.pdf$/iu.test(file))) {
     // Read whole even past the run's budget: a print stored with some of its files is never read again.
@@ -1854,15 +1968,28 @@ async function sejmPrint(ctx: SyncContext, term: number, print: SejmPrint): Prom
       }
       return new Uint8Array(await reply.arrayBuffer());
     });
-    if (bytes && bytes.length <= SEJM_PDF_MAX) parts.push(await pdfText(ctx, bytes).catch(() => ""));
+    if (bytes && bytes.length <= SEJM_PDF_MAX) parts.push(await pdfText(ctx, bytes, maxPages ? { maxPages } : {}).catch(unlessDeferred));
   }
+  return parts.filter(Boolean).join("\n\n");
+}
+
+/** A print held without its scans' text, read again: its files are named in the print's own record. */
+async function sejmPrintAgain(ctx: SyncContext, sourceId: string, url: string): Promise<string | null> {
+  const term = Number(/^druk:(\d+)\//u.exec(sourceId)?.[1]);
+  if (!term) return null;
+  const reply = await ctx.get(url, { headers: { accept: "application/json" } });
+  return reply ? sejmPrintText(ctx, term, (await reply.json()) as SejmPrint, LONG_SCAN_MAX_PAGES) : null;
+}
+
+async function sejmPrint(ctx: SyncContext, term: number, print: SejmPrint): Promise<void> {
+  const text = await sejmPrintText(ctx, term, print);
   ctx.store(
     {
       source: "SEJM", sourceId: `druk:${term}/${print.number}`, court: "Sejm RP", courtType: "LEGISLATIVE", division: `${term}. kadencja`,
       signatures: [`druk nr ${print.number} (${term}. kadencja)`], date: print.documentDate ?? null, kind: "druk sejmowy", judges: [], keywords: [],
       legalBases: [], summary: print.title ?? null, url: `${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}`, modified: print.changeDate ?? null
     },
-    parts.filter(Boolean).join("\n\n") || print.title || null
+    text || print.title || null
   );
 }
 
@@ -2084,7 +2211,7 @@ export const nilAdapter: SyncAdapter = {
             }
           }
           const isPdf = !!bytes && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
-          let text = !bytes ? "" : isPdf ? await pdfText(ctx, bytes).catch(() => "") : /\.docx$/iu.test(file.Name) ? docxText(bytes) : "";
+          let text = !bytes ? "" : isPdf ? await pdfText(ctx, bytes, { maxPages: LONG_SCAN_MAX_PAGES, again: false }).catch(unlessDeferred) : /\.docx$/iu.test(file.Name) ? docxText(bytes) : "";
           if (viewOnly) {
             const read = await nilViewerText(ctx, file);
             if (read) {
@@ -2473,7 +2600,7 @@ export const rfAdapter: SyncAdapter = {
           if (!response) continue;
           const bytes = new Uint8Array(await response.arrayBuffer());
           let text: string | null;
-          if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) text = await textOrRetry(ctx, "RF", url, () => pdfText(ctx, bytes));
+          if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) text = await textOrRetry(ctx, "RF", url, () => pdfText(ctx, bytes, { maxPages: LONG_SCAN_MAX_PAGES, again: false }));
           else {
             const body = new TextDecoder("utf-8").decode(bytes);
             if (isImpervaPage(body)) return wait();
@@ -2807,9 +2934,10 @@ async function uokikDecision(ctx: SyncContext, unid: string, url: string, label:
     const bytes = new Uint8Array(await response.arrayBuffer());
     // A file read through the browser comes as text and may be broken: the decision keeps its page's text.
     try {
-      if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) parts.push(await pdfText(ctx, bytes));
+      if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) parts.push(await pdfText(ctx, bytes, { maxPages: LONG_SCAN_MAX_PAGES, again: false }).catch(unlessDeferred));
       else if (bytes[0] === 0x50 && bytes[1] === 0x4b) parts.push(docxText(bytes));
-    } catch {
+    } catch (error) {
+      unlessDeferred(error);
       continue;
     }
     if (isF5RejectPage(new TextDecoder("utf-8").decode(bytes.slice(0, 4096)))) return false;
@@ -3510,7 +3638,7 @@ export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withSecondary(withCopy(withGaps
 setBaseCompleteness((database, base) => {
   const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === base);
   if (!adapter) return null;
-  const progress = adapter.progress(database);
+  const progress = adapter.progress(database) + unreadScansProgress(database, adapter.source);
   if (/nie rozpoczęto|w toku|pełne pobieranie:/u.test(progress) && !/pobrane w całości/u.test(progress)) return false;
   return /pobrane w całości|z eksportu CSV/u.test(progress) ? true : null;
 });
@@ -3623,7 +3751,10 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
     stallTimer.unref?.();
   });
   try {
-    await Promise.race([userWork.background(() => adapter.run(ctx)), stalled.then(() => { throw new Error(RUN_STALLED); })]);
+    await Promise.race([userWork.background(async () => {
+      await adapter.run(ctx);
+      await readUnreadScans(ctx, adapter.source);
+    }), stalled.then(() => { throw new Error(RUN_STALLED); })]);
   } catch (caught) {
     error = runErrorText(caught);
     // A network failure says where the connection breaks (user 2026-12-03: every source stood on
@@ -4112,7 +4243,7 @@ export function caseLawSyncStatus(): {
     },
     sources: CASE_LAW_ADAPTERS.map((adapter) => {
       const documents = database ? database.count(adapter.source) : 0;
-      const progress = sourceProgress(database ? adapter.progress(database) : "nie rozpoczęto", documents);
+      const progress = sourceProgress(database ? adapter.progress(database) + unreadScansProgress(database, adapter.source) : "nie rozpoczęto", documents);
       return {
       source: adapter.source,
       label: adapter.label,
