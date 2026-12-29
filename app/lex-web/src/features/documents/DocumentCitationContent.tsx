@@ -196,7 +196,8 @@ export function DocumentCitationContent({
   // the cited words (or the cited passage) and marked; otherwise the passage itself (user 2026-11-19).
   const accessFor = (citation: WorkspaceDocumentCitation) => {
     const sourceCaseId = citation.caseId ?? caseId;
-    if (!sourceCaseId) return null;
+    // Text pasted into the chat is no file: its passage is already the whole text.
+    if (!sourceCaseId || citation.documentId.startsWith("message:")) return null;
     return documentAccess ? documentAccess(sourceCaseId, citation.documentId) : "original";
   };
   const openAt = (citation: WorkspaceDocumentCitation) => {

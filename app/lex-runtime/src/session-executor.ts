@@ -8686,7 +8686,8 @@ export function resourceReadOrigins(events: ReadonlyArray<{ type: string; target
 
 /** The latest message when it is a document pasted in (a protocol, a letter, a contract), not a question. */
 export function pastedCaseDocument(text: string): { documentId: string; label: string; text: string } | null {
-  const body = text.trim();
+  // The chosen skills' header the interface puts before the first message is not the user's text.
+  const body = text.replace(/^__LEX_SKILLS_V1__ [^\n]*\n/u, "").trim();
   if (body.length < 400 || !/\[PII:PERSON:\d{4}/u.test(body)) return null;
   // An order with its data in one paragraph ("Przygotuj wezwanie do zapłaty …, pożyczkodawca: …") is no document: its
   // own words came back as "case files" cited at every date of the letter (live 2026-12-29).

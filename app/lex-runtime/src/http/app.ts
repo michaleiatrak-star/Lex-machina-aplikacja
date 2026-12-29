@@ -2289,6 +2289,8 @@ function restoreSessionDocumentAliases(
   return restored;
 }
 
+const CITATION_SOURCE_GONE = new Set(["UNKNOWN_LOCAL_DOCUMENT", "DOCUMENT_NOT_FINALIZED", "INVALID_DOCUMENT_CHUNK_SELECTION", "UNKNOWN_DOCUMENT_CHUNK"]);
+
 async function refreshDocumentCitations(args: {
   result: SessionExecutionResponse;
   documentService: DocumentService;
@@ -2305,6 +2307,8 @@ async function refreshDocumentCitations(args: {
   }
 
   for (const citation of citations) {
+    // The text of the user's own message (session-executor.ts): not a file, it cannot have changed.
+    if (citation.documentId.startsWith("message:")) continue;
     let protectedOnly = false;
     if (
       citation.caseId &&
@@ -2347,15 +2351,12 @@ async function refreshDocumentCitations(args: {
         );
     }
 
-    const refreshed =
-      await args.documentService
-        .resolveProtectedChunks({
-          documentId:
-            citation.documentId,
-          chunkIndices: [
-            citation.chunkIndex
-          ]
-        }, { protectedOnly });
+    // A file removed while the answer was being written costs the citation, never the answer.
+    const refreshed = await args.documentService
+      .resolveProtectedChunks({ documentId: citation.documentId, chunkIndices: [citation.chunkIndex] }, { protectedOnly })
+      .catch((error: unknown) => {
+        throw error instanceof Error && CITATION_SOURCE_GONE.has(error.message) ? new Error("DOCUMENT_CITATION_SOURCE_UNAVAILABLE") : error;
+      });
     const chunk =
       refreshed.chunks.find(
         (item) =>
