@@ -247,6 +247,12 @@ describe("local document citations", () => {
     expect(processDocumentCitationMarkers(`Pozwany w piśmie napisał: ${relief}`, [], {}).quoteFindings.unsourced).toBe(1);
   });
 
+  it("leaves the application's own note about a checked ruling alone", () => {
+    const note = "⚠️ Kontrola aplikacji: III CSK 17/21 dotyczy pytania. Według pozwu i pisma pozwanego. Tekst dokumentu: „Przepis ten stanowi normę dyspozytywną, a zatem strony mogą oznaczyć inny termin.”";
+    expect(processDocumentCitationMarkers(`Odpowiedź.\n\n${note}`, [pleading], {}).quoteFindings.unsourced).toBe(0);
+    expect(processDocumentCitationMarkers(note.replace("Kontrola aplikacji", "Uwaga").replace("Tekst dokumentu", "Pozwany w piśmie napisał"), [pleading], {}).quoteFindings.unsourced).toBe(1);
+  });
+
   it("prepares a long source once, not for every quote", () => {
     // A live CP-PEER (2026-12-22): dozens of quotes against the acts read in the turn, minutes at 100% CPU.
     const source = Array.from({ length: 60_000 }, (_, index) => `słowo${index} przepisu`).join(" ");

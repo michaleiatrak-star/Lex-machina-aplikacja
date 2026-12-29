@@ -737,6 +737,8 @@ function linkUnmarkedQuotes(
     // "[[LEXDOC…]] (tłum. robocze: „…”)": the answer's own translation of the foreign passage it quotes.
     if (TRANSLATION_BEFORE.test(text.slice(Math.max(0, match.index - 60), match.index)) || FOREIGN_SCRIPT_BEFORE.test(text.slice(Math.max(0, match.index - 500), match.index))) continue;
     if (rejectedStatement(text, match.index, end)) continue;
+    // The application's own note under the answer quotes the ruling it has just checked (live 2026-12-29).
+    if (/^⚠️ Kontrola aplikacji: [^\n]*Tekst dokumentu: $/u.test(text.slice(text.lastIndexOf("\n", match.index) + 1, match.index))) continue;
     if (otherTexts.some((other) => textContainsInflectedQuote(other, quote))) continue;
     // A report's table quotes the pleading itself ("zmieniam powództwo wobec pozwanej 1", the old wording and
     // the new one; live replica 2026-12-22): its own words, no case document's. A quote inside the pleading
