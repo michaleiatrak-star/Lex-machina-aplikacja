@@ -291,6 +291,15 @@ export function preloadForTurn(model: MandatoryPathModel, facts: PreFacts): stri
   return [...new Set([...core, ...full, ...triggered])].filter((resource) => resource !== CRIMINAL_QUALIFIER);
 }
 
+// Gates of the path kept or dropped by the profile alone: the same in every turn of a thread.
+const PROFILE_TRIGGERED = new Set(["MOD-CN-GATE.md", "MOD-REM-GATE.md"]);
+
+/** Resources of the path one message may bring in and the next one not (dates, articles, evidence work, a document to make). */
+export function messageTriggeredResources(model: MandatoryPathModel): Set<string> {
+  const always = new Set([...model.core, ...model.full.filter((item) => !item.whenDocuments)].map((item) => item.resource));
+  return new Set(model.triggered.flatMap((row) => row.resources).filter((resource) => !always.has(resource) && !PROFILE_TRIGGERED.has(basename(resource))));
+}
+
 function readEvidence(facts: Pick<TurnFacts, "events" | "contextResources" | "executedByApp">, resource: string): { by: "APLIKACJA" | "MODEL"; detail: string } | null {
   const target = canonicalPath(resource);
   // What the application itself performs is said first (KROK 0A: the local pseudonymization, its

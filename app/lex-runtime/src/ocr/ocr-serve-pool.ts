@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import os from "node:os";
 
 /**
  * Long-lived OCR workers (paddle_worker.py --serve): the models are loaded once per process
@@ -30,6 +31,8 @@ export type OcrServeRun = {
   kill: () => void;
 };
 
+const ROOMY_MEMORY = 8 * 1024 ** 3;
+
 export class OcrServePool {
   private readonly workers: Worker[] = [];
   private nextId = 1;
@@ -48,10 +51,11 @@ export class OcrServePool {
     this.reaper.unref();
   }
 
-  /** Closes workers idle for longer than idleMs. */
-  reap(now: number = Date.now()): void {
+  /** Closes workers idle for longer than idleMs; with plenty of memory free, five times that (the next scan does not load the models again). */
+  reap(now: number = Date.now(), freeMemory: number = os.freemem()): void {
+    const idle = freeMemory >= ROOMY_MEMORY ? this.idleMs * 5 : this.idleMs;
     for (const worker of [...this.workers]) {
-      if (!worker.busy && now - worker.lastUsed >= this.idleMs) this.close(worker);
+      if (!worker.busy && now - worker.lastUsed >= idle) this.close(worker);
     }
   }
 

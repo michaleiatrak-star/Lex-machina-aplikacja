@@ -1301,6 +1301,10 @@ def main() -> None:
     if "--serve" in sys.argv[1:]:
         serve()
         return
+    if "--prime" in sys.argv[1:]:
+        # The modules compiled and the models read once (python-cache.ts); no document.
+        load_engine("pl", False, None)
+        return
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)

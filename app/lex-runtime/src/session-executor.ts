@@ -182,6 +182,7 @@ import {
   missingGateLabel,
   pathProfile,
   analysisRequested,
+  messageTriggeredResources,
   preloadForTurn,
   routingTrace,
   type MandatoryPathModel,
@@ -4462,19 +4463,27 @@ export class SafeSessionExecutor implements SessionExecutor {
         // A court named in the question (NSA, SN, WSA) tells the procedure, not the matter:
         // "wyrok NSA ... VAT" is a tax matter. The matter's domain wins when only the court
         // name matched the other one.
-        const ofMatter = (text: string) => {
+        const ofMatter = (text: string, strongOnly = false) => {
           const ranked = rankDomains(this.registry, this.flashRoutes(), text).filter((domain) => allowed(domain.skill));
           const courtOnly = (domain: (typeof ranked)[number]) => domain.matched.length > 0 && domain.matched.every((phrase) => COURT_NAME.test(phrase));
           // A domain the ranking only adds by the matter's kind (no phrase matched) names nothing here.
           const named = ranked.filter((domain) => domain.matched.length > 0 && !courtOnly(domain));
-          return (named.find((domain) => domain.strong) ?? named.find((domain) => !/^mapa aktów:/u.test(domain.matched[0] ?? "")))?.skill;
+          return (named.find((domain) => domain.strong) ?? (strongOnly ? undefined : named.find((domain) => !/^mapa aktów:/u.test(domain.matched[0] ?? ""))))?.skill;
         };
         // The documents of a workflow (a witness to question, an evidence file) name the
         // matter when the question does not ("Przygotuj przesłuchanie świadka Jana Nowaka").
+        // A follow-up stays in the matter's domain unless it names another one outright: "wypowiedzenie" in a question
+        // about a loan's notice named labour law, and the prompt's part on the domain was sent anew (live 2026-12-28).
+        const thread = threadUserText(request.query);
+        const later = laterTurn(request.query);
+        // The message itself, not the thread: a workflow's question text holds all its messages.
+        const message = withoutOutputContract(latestUserTurn(request.query));
         return (
+          (later ? allowed(citedIn(message)) ?? allowed(ofMatter(message, true)) : undefined) ??
           allowed(cited) ??
+          (later ? allowed(citedIn(thread)) ?? allowed(ofMatter(thread)) : undefined) ??
           allowed(ofMatter(caseText)) ??
-          allowed(ofMatter(threadUserText(request.query))) ??
+          allowed(ofMatter(thread)) ??
           allowed(headings ? ofMatter(headings) : undefined) ??
           allowed(citedInDocuments) ??
           allowed(documentText.trim() ? ofMatter(documentText) : undefined) ??
@@ -5121,6 +5130,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       // The completeness scan comes with the contract's first step only: in the cached head it made the next step
       // write the whole system prompt to the cache again (contract correction, 2026-12-27: 400 thousand tokens a step).
       ...(request.contractWorkflowContext ? ["shared/MOD-SKAN-DOWODOW-KOMPLETNY.md"] : [])]);
+    // A gate the words of one message bring in (two dates, an article number, "oceń dowody") is not in the next
+    // one: in the cached head it made the follow-up write the whole system prompt anew (230 thousand tokens, live 2026-12-28).
+    for (const resource of mandatoryModel ? messageTriggeredResources(mandatoryModel) : []) turnScoped.add(resource);
     const stablePath = (section: string): boolean => {
       const resource = /^# (?:MANDATORY PATH RESOURCE|ZASÓB SHARED WYMAGANY PRZEZ SKILL [^:]+): (\S+)/.exec(section)?.[1];
       // A part of a split module ("modules/kwalifikator-karnomaterialny/part-04-…") is this case's.

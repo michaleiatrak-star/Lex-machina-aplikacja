@@ -201,6 +201,8 @@ function defaultWorkerPath(): string {
   );
 }
 
+export const ocrWorkerPath = (): string => process.env.LEX_OCR_WORKER ?? defaultWorkerPath();
+
 /** The worker's process ended by the system (a Windows NTSTATUS code, a signal), not by an error it reported itself. */
 export function nativeCrash(error: unknown): boolean {
   const code = /^OCR_ENGINE_FAILED: .*?failed with exit code (\w+)/su.exec(error instanceof Error ? error.message : "")?.[1];

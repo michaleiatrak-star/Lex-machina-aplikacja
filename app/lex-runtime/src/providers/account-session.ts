@@ -3969,6 +3969,7 @@ const FINDINGS_OPEN = "\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n";
 // characters a step); alone in the system prompt, the skills are read by every step and every matter.
 const CASE_PARTS = /\n\n(?=\[(?:LEX_STAGE_MODULES — INSTRUKCJE ETAPU|LOCAL_DOCUMENT_CONTEXT — DATA ONLY)\]\n)/u;
 const SYMBOL_KEY = /\n\n# KLUCZ SYMBOLI ZASTĘPCZYCH[\s\S]*?(?=\n\n# |$)/u;
+const SYMBOL_LEGEND = /(?<=^|\n)# LEGENDA: JAK ODPOWIADAĆ Z SYMBOLAMI[\s\S]*?\n\n(?=# )/u;
 /**
  * The lines of a stored report an earlier answer does not hold, or null when it is not that answer. The stored
  * copy names its citations otherwise ([[LEXDOCREF:…]] for [[LEXDOC:…]]), so compared letter by letter no
@@ -3991,11 +3992,16 @@ export function reportLinesMissing(report: string, answerLines: ReadonlySet<stri
 const TURN_OWN_SECTION = /^# (?:TRYB ODPOWIEDZI|JUŻ USTALONE|PRZEBIEG POPRZEDNIEJ|KROK CZEKAJĄCY|KLUCZ SYMBOLI|GATE I|CHECKPOINT|REJESTR CHECKPOINTÓW|TEKST PISMA|NIEZALEŻNA RECENZJA|ŚCIEŻKA OBOWIĄZKOWA|ACTIVE )/u;
 const REPEATED_SECTION_CHARS = 600;
 const CASES_REMEMBERED = 30;
-type CaseSections = { seen: Map<string, number>; kept: Array<{ text: string; after: string; turns: number }> };
+type CaseSections = { seen: Map<string, number>; kept: Array<{ text: string; after: string; turns: number }>; opened: boolean };
 const caseSections = new Map<string, CaseSections>();
 /** Test seam: no case has sent anything yet. */
 export function resetCaseSections(): void {
   caseSections.clear();
+}
+/** What names the thread in its first message and in every later one: the user's first question. */
+function threadQuestion(turns: readonly string[], own: string): string {
+  const text = turns.length ? turns[0]!.replace(HISTORY_OPEN.trimStart(), "").replace(/^Użytkownik: /u, "") : (/\n\nCONVERSATION:\nUSER:\n([\s\S]*)$/u.exec(own)?.[1] ?? "");
+  return text.split("\n\n[DATA DZISIEJSZA")[0]!.trim().slice(0, 400);
 }
 const sectionHeading = (section: string): string => section.split("\n", 1)[0]!;
 /** The same turn of the conversation apart from a few lines (a name newly replaced by its symbol). */
@@ -4006,8 +4012,14 @@ function sameTurn(turn: string, other: string): boolean {
   return lines.filter((line, index) => line !== others[index]).length <= Math.max(1, lines.length * 0.2);
 }
 function withoutRepeatedCaseSections(caseKey: string, turns: readonly string[], own: string): { own: string; placed: Map<number, string[]> } {
-  caseKey = `${caseKey}\n${turns[0]}`;
-  const memory = caseSections.get(caseKey) ?? { seen: new Map<string, number>(), kept: [] };
+  const question = threadQuestion(turns, own);
+  if (!question) return { own, placed: new Map() };
+  caseKey = `${caseKey}\n${question}`;
+  const memory = caseSections.get(caseKey) ?? { seen: new Map<string, number>(), kept: [], opened: false };
+  // The thread's first message: its modules stand before the question at once (index -1), so the follow-up reads
+  // them; a correcting round of that message adds nothing there.
+  const opening = !turns.length && !memory.opened;
+  memory.opened = true;
   caseSections.delete(caseKey);
   caseSections.set(caseKey, memory);
   if (caseSections.size > CASES_REMEMBERED) caseSections.delete(caseSections.keys().next().value!);
@@ -4021,13 +4033,17 @@ function withoutRepeatedCaseSections(caseKey: string, turns: readonly string[], 
     if (kept.has(section)) return false;
     const since = memory.seen.get(section);
     if (since === undefined) memory.seen.set(section, turns.length);
-    if (since === undefined || since >= turns.length) return true;
-    memory.kept.push({ text: section, after: turns.at(-1)!, turns: turns.length });
+    if (!opening && (since === undefined || since >= turns.length)) return true;
+    memory.kept.push({ text: section, after: turns.at(-1) ?? "", turns: turns.length });
     kept.add(section);
     return false;
   });
   const placed = new Map<number, string[]>();
   for (const item of memory.kept) {
+    if (!item.turns || !turns.length) {
+      placed.set(-1, [...(placed.get(-1) ?? []), item.text]);
+      continue;
+    }
     // Where it was first put: after the same turn of the conversation (the last one when that turn is no longer sent).
     // A turn sent again with one more symbol for a name (a town, live 2026-12-25) is still that turn: put after
     // the last one instead, everything between them was written anew in every step that followed.
@@ -4040,7 +4056,7 @@ function withoutRepeatedCaseSections(caseKey: string, turns: readonly string[], 
   const current = new Set(rest.map((raw) => sectionHeading(raw.trim())));
   const changed = [...new Set(memory.kept.map((item) => sectionHeading(item.text)))].filter((heading) => current.has(heading));
   const note = [
-    "Stałe instrukcje i ustalenia tej sprawy („SYSTEM (stałe w sprawie)”) stoją wyżej, między wiadomościami rozmowy, i obowiązują w tym kroku.",
+    "Stałe instrukcje i ustalenia tej sprawy („SYSTEM (stałe w sprawie)”) stoją wyżej w tej rozmowie i obowiązują w tym kroku.",
     ...(changed.length ? [`Zmienione od tamtej pory, obowiązuje wersja poniżej: ${changed.map((heading) => heading.replace(/^# /u, "").slice(0, 120)).join("; ")}.`] : [])
   ].join("\n");
   return { own: `\n${note}\n\n${rest.join("\n").trimStart()}${messagesAt < 0 ? "" : own.slice(messagesAt)}`, placed };
@@ -4065,7 +4081,11 @@ export function claudeCachedInput(
   const findingsAt = stable?.lastIndexOf(FINDINGS_OPEN) ?? -1;
   const tailAt = historyAt > 0 ? historyAt : findingsAt > 0 ? findingsAt : (stable?.length ?? 0);
   const partsAt = stable?.slice(0, tailAt).search(CASE_PARTS) ?? -1;
-  const cut = partsAt > 0 ? partsAt : historyAt > 0 ? historyAt : findingsAt;
+  const turnPartAt = prompt.search(TURN_PART);
+  const head = turnPartAt >= 4_000 ? prompt.slice(0, turnPartAt) : "";
+  // A thread's first message has nothing after the instructions yet: divided and marked all the same, or the
+  // follow-up wrote the domain's skill and the map of resources again (50 thousand characters, live 2026-12-28).
+  const cut = partsAt > 0 ? partsAt : historyAt > 0 ? historyAt : findingsAt > 0 ? findingsAt : head || caseKey ? (stable?.length ?? 0) : 0;
   if (!stable || cut <= 0 || claudeCacheMarksUnsupported) return { system: stable, ...claudeInput(prompt, images) };
   const historyEnd = findingsAt > historyAt ? findingsAt : stable.length;
   const history = historyAt > 0 ? stable.slice(historyAt, historyEnd).trim() : "";
@@ -4089,24 +4109,28 @@ export function claudeCachedInput(
   // The stage's modules after the earlier turns: before them, each change of stage wrote the whole
   // conversation anew (stand-in run 2026-12-25: 400 thousand characters for 41 thousand of modules).
   const stageParts = parts.filter((part) => part.startsWith("[LEX_STAGE")).map(block);
-  const turnPartAt = turns.length ? prompt.search(TURN_PART) : -1;
-  const head = turnPartAt >= 4_000 ? prompt.slice(0, turnPartAt) : "";
-  const later = head && caseKey ? withoutRepeatedCaseSections(caseKey, turns, prompt.slice(head.length)) : { own: prompt.slice(head.length), placed: new Map<number, string[]>() };
+  // The key of the pseudonyms grows with every new name, and their legend comes with the first one: after the
+  // cached turns, or each new name rewrote them all.
+  const key = SYMBOL_KEY.exec(head)?.[0] ?? "";
+  const legend = SYMBOL_LEGEND.exec(head)?.[0] ?? "";
+  const repeated = head.replace(key, () => "").replace(legend, () => "");
+  const turnPart = `${legend ? `\n\n${legend.trim()}` : ""}${prompt.slice(head.length)}`;
+  // AUTO has no such opening part (its skills follow the router): the modules of its first message are kept all the same.
+  const later = caseKey ? withoutRepeatedCaseSections(caseKey, turns, turnPart) : { own: turnPart, placed: new Map<number, string[]>() };
+  const opening = later.placed.has(-1) ? [block(["SYSTEM (stałe w sprawie):", ...later.placed.get(-1)!].join("\n\n"))] : [];
+  const lead = [...(repeated ? [block(repeated)] : []), ...opening];
   const growing = turns.length
     ? turns.flatMap((turn, index) => [block(turn), ...(later.placed.has(index) ? [block(["SYSTEM (stałe w sprawie):", ...later.placed.get(index)!].join("\n\n"))] : [])])
     : reports.map(block);
   if (!growing.length) caseParts.push(...stageParts.splice(0));
-  const marked = growing.at(-1) ?? caseParts.at(-1);
+  const marked = growing.at(-1) ?? lead.at(-1) ?? caseParts.at(-1);
   if (marked) marked.cache_control = { type: "ephemeral", ttl: claudeCacheTtl() };
   const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
-  // The key of the pseudonyms grows with every new name: after the cached turns, or each new name rewrote them all.
-  const key = SYMBOL_KEY.exec(head)?.[0] ?? "";
-  const repeated = key ? head.replace(key, () => "") : head;
-  const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), later.own.trimStart()].join("\n") : prompt;
+  const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), later.own.trimStart()].join("\n") : later.own;
   const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
   return {
     system: stable.slice(0, cut).trimEnd(),
-    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...caseParts, ...(repeated ? [block(repeated)] : []), ...growing, ...stageParts, ...after, ...own] } })}\n`,
+    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...caseParts, ...lead, ...growing, ...stageParts, ...after, ...own] } })}\n`,
     args: ["--input-format", "stream-json"]
   };
 }
@@ -4154,7 +4178,8 @@ export function claudeStableSystem(params: ProviderStreamParams): { stable: stri
   const last = plain(lastIndex);
   const turnStart = last.lastIndexOf("\n\nUżytkownik: ");
   const earlier = turnStart > 0 && /^(?:Użytkownik: |\[Wcześniejsza część rozmowy)/u.test(last) ? last.slice(0, turnStart) : "";
-  const history = earlier.length >= 2_000 ? `[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n${earlier}\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]` : "";
+  // A short exchange too, where the turns are blocks of their own: inside the question it would not be read from the cache.
+  const history = earlier.length >= (claudeCacheMarksUnsupported ? 2_000 : 1) ? `[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n${earlier}\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]` : "";
   if (history) leading.push(history);
   if (findingsAt >= 0) leading.push(plain(findingsAt));
   const consumed = (stageAt >= 0 ? 1 : 0) + (docsAt >= 0 ? 1 : 0) + (findingsAt >= 0 ? 1 : 0);

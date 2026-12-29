@@ -61,7 +61,7 @@ describe("stały proces OCR", () => {
     await run("e", path.join(dir, "e.json")).done;
     expect(pid("e.json")).not.toBe(pid("a.json"));
     // Idle longer than the limit: closed.
-    pool.reap(Date.now() + 61_000);
+    pool.reap(Date.now() + 61_000, 0);
     expect(pool.size).toBe(0);
     pool.closeAll();
     // Real processes: slower than the default 5 s while the whole suite runs.

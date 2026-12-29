@@ -2,7 +2,7 @@ import { withoutRepeatedModules } from "./repeated-modules.js";
 import { withToday } from "./warsaw-date.js";
 import { assistantAnswers } from "./conversation-turns.js";
 import { stepFindingsPrompt, type StepFindings } from "./workflow-findings.js";
-import { facadeForModel } from "./domain-register.js";
+import { facadeForModel, facadeRoutingTable } from "./domain-register.js";
 import { ORDERED_CASE_WORKFLOW_SEQUENCES } from "./ordered-case-workflow-state.js";
 import { COURT_ANALYSIS_CHECKPOINTS } from "./court-analysis-state.js";
 import { CHRONOLOGY_CHECKPOINTS } from "./chronology-state.js";
@@ -728,7 +728,9 @@ export class LexExecutionEngine {
         args.chronologyWorkflowContext ||
         args.orderedCaseWorkflowContext
     );
-    const moduleTriggerText = workflowTurn ? withoutOutputContract(threadUserText(effectiveQuery)) : decisionQuery;
+    // Every other turn too: the assistant's own answer names the acts it checked ("Dz.U. 2026 poz. 795"), and a
+    // follow-up then got the modules on carriage, arbitration and experts as mandatory for a loan (live 2026-12-28).
+    const moduleTriggerText = withoutOutputContract(threadUserText(effectiveQuery));
     if (!effectiveQuery) {
       emit("route", "query", "BLOCKED", "EMPTY_QUERY_AFTER_SKILL_ENVELOPE");
       throw new LexExecutionError(
@@ -1767,7 +1769,15 @@ export class LexExecutionEngine {
       // The question by every rule; the case documents only by a Dz.U. number or a code's article: a
       // name in a document ("faktura VAT", "transport") loaded the VAT and carriage modules into a
       // dispute over a solar installation (2026-11-13, 37k characters in every step).
-      const fromQuestion = resolveActModulesWithChecks(this.registry, moduleTriggerText);
+      const asked = resolveActModulesWithChecks(this.registry, moduleTriggerText);
+      // An article the last answer rests on, when the user named no act ("sąsiad zalał mi mieszkanie"): its module, within
+      // the matter's domains; never by the Dz.U. numbers and names an answer lists besides.
+      const lastAnswer = workflowTurn ? "" : (decisionQuery.split(/\n\n(?=Użytkownik: |Asystent: )/u).filter((part) => part.startsWith("Asystent: ")).at(-1) ?? "");
+      const matterDomains = new Set([args.route.primarySkill, ...skillSelection.domainSkills]);
+      const answered = lastAnswer && !asked.modules.length
+        ? resolveActModulesWithChecks(this.registry, lastAnswer.replace(/Dz\.\s?U\.[^);\n]*/gu, "")).modules.filter((module) => module.rule === "PRZEPIS" && matterDomains.has(module.skill))
+        : [];
+      const fromQuestion = { modules: [...asked.modules, ...answered], rejected: asked.rejected };
       const fromDocuments = args.documentContext ? resolveActModulesWithChecks(this.registry, documentTriggerText(args.documentContext, 30_000)) : { modules: [], rejected: [] };
       const seen = new Set(fromQuestion.modules.map((module) => module.resource));
       const acts = {
@@ -2990,6 +3000,7 @@ export class LexExecutionEngine {
     // native corpus - and counted as read: router-v3 first by construction and
     // two tool rounds less on every legal question.
     const onPreloaded = native ? native.onRead : args.onCorpusPreloaded;
+    let routingTable = "";
     const preloaded: Array<{ name: string; relative: string; text: string }> = onPreloaded
       ? ["prawny-router-v3", activeJurisdictionPack()].flatMap((name) => {
           const skill = this.registry.get(name);
@@ -3003,7 +3014,8 @@ export class LexExecutionEngine {
             emit("gate", "SECTIONS_EXECUTED_BY_APP", "OK", `${relative}:${compact.compacted.map((item) => `${item.component}:${item.heading}`).join("|")}`);
           }
           if (name === activeJurisdictionPack() && process.env.LEX_COMPACT_INSTRUCTIONS !== "0") {
-            const text = facadeForModel(compact.text, args.domainSettled === true);
+            const text = facadeForModel(compact.text, true);
+            if (args.domainSettled !== true) routingTable = facadeRoutingTable(compact.text);
             if (text !== compact.text) emit("gate", "FACADE_FOR_MODEL", "OK", `${relative}:${args.domainSettled ? "dziedzina ustalona" : "pełna tabela"}:${compact.text.length}->${text.length}`);
             return [{ name, relative, text }];
           }
@@ -3163,6 +3175,7 @@ export class LexExecutionEngine {
     ) {
       promptParts.push(PERSON_CASE_PROTOCOL);
     }
+    if (routingTable) promptParts.push(routingTable);
     if (args.toolSystemPromptTurn) {
       promptParts.push(args.toolSystemPromptTurn);
     }

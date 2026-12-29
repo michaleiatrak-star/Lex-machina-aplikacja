@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { domainHintPrompt, parseFlashRouting, rankDomains } from "../src/domain-module-map.js";
-import { domainSkillForModel, facadeForModel } from "../src/domain-register.js";
+import { domainSkillForModel, facadeForModel, facadeRoutingTable } from "../src/domain-register.js";
 import { partFor, withParts } from "../src/module-parts.js";
 import { LexSkillRegistry } from "../src/registry.js";
 
@@ -74,6 +74,7 @@ describe("a doubtful domain", () => {
 describe("the facade with the domain settled", () => {
   const facade = skillText("prawo-polskie-v2");
   it("keeps the phrase table only on doubt; the sections on keeping the skill never go", () => {
+    expect(facadeRoutingTable(facade)).toContain("| Fraza / temat sprawy |");
     const settled = facadeForModel(facade, true);
     const doubtful = facadeForModel(facade, false);
     expect(settled).not.toContain("| Fraza / temat sprawy |");

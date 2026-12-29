@@ -81,6 +81,23 @@ export function domainSkillForModel(text: string, domain: string, caseText: stri
 const FACADE_UPKEEP = [/^## ⛔ DECYZJA ZAPISANA — ZAKRES /u, /^## Protokół integracji DR /u];
 const FACADE_ROUTING = /^## Routing błyskawiczny\s*$/u;
 
+/** The title of the full phrase table given with the turn. */
+export const FACADE_TABLE_TITLE = "ROUTING BŁYSKAWICZNY — PEŁNA TABELA";
+
+/**
+ * The phrase table alone, for a turn whose domain the application did not settle. The facade in the cached head is
+ * the same in every turn: whole in one and short in the next, it made the follow-up write everything anew (2026-12-29).
+ */
+export function facadeRoutingTable(text: string): string {
+  if (process.env.LEX_DR_ON_DEMAND === "0") return "";
+  const lines = text.split("\n");
+  const from = lines.findIndex((line) => FACADE_ROUTING.test(line));
+  if (from < 0) return "";
+  const rest = lines.slice(from + 1);
+  const to = rest.findIndex((line) => /^## /u.test(line));
+  return `# ${FACADE_TABLE_TITLE} (${activeJurisdictionPack()}/SKILL.md)\n\n${(to < 0 ? rest : rest.slice(0, to)).join("\n").trim()}`;
+}
+
 export function facadeForModel(text: string, settled: boolean): string {
   if (process.env.LEX_DR_ON_DEMAND === "0") return text;
   const out: string[] = [];
@@ -99,7 +116,8 @@ export function facadeForModel(text: string, settled: boolean): string {
       if (settled && FACADE_ROUTING.test(line)) {
         skipping = "routing";
         out.push(
-          `${line}\n\n[tabela fraz wykonana przez aplikację na tej sprawie — dziedzina i jej moduły w sekcji „DZIEDZINA I MODUŁ AKTU”. ` +
+          `${line}\n\n[tabela fraz wykonana przez aplikację na tej sprawie — dziedzina i jej moduły w sekcji „DZIEDZINA I MODUŁ AKTU”; ` +
+            `gdy aplikacja dziedziny nie ustaliła, pełna tabela stoi niżej w sekcji „${FACADE_TABLE_TITLE}”. ` +
             "Gdy treść sprawy wskazuje inną lub dodatkową dziedzinę, wczytaj ten plik narzędziem read_legal_resource " +
             `(skill ${activeJurisdictionPack()}, SKILL.md) i wybierz z pełnej tabeli.]\n`
         );
