@@ -1,3 +1,4 @@
+import { citedSuperscripts } from "./superscripts.js";
 import fs from "node:fs";
 import path from "node:path";
 import { assessMatterComplexity } from "./matter-complexity.js";
@@ -203,7 +204,8 @@ export const QUICK_LOCAL_TOOLS = new Set([
 export function citedArticles(text: string): string[] {
   return [
     ...new Set(
-      [...text.matchAll(/\bart(?:yku[lł]\w*|\.)?\s*(\d{1,4}[a-z]?)\b/giu)].map((match) =>
+      // With its letters and index: art. 385¹ is not backed by a read art. 385, nor art. 190a by art. 190.
+      [...citedSuperscripts(text).matchAll(/\bart(?:yku[lł]\w*|\.)?\s*(\d{1,4}[a-z]{0,4}(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]{0,2})?)(?![\p{L}\d])/giu)].map((match) =>
         match[1]!.toLowerCase()
       )
     )

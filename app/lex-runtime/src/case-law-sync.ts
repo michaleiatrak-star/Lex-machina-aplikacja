@@ -1453,7 +1453,7 @@ const DOWNLOADED_PDF_LIMITS = { maxBytes: 64 * 1024 * 1024, maxPages: 2_000, max
 async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
   if (!pdfExtractor) {
     const { LocalPdfTextExtractor } = await import("./pdf-text-extractor.js");
-    pdfExtractor = new LocalPdfTextExtractor(DOWNLOADED_PDF_LIMITS, { lines: true, allowEmpty: true });
+    pdfExtractor = new LocalPdfTextExtractor(DOWNLOADED_PDF_LIMITS, { lines: true, allowEmpty: true, raised: true });
   }
   const extracted = await pdfExtractor.extract(data);
   const pages = extracted.pageTexts ?? [extracted.text];

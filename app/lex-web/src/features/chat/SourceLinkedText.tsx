@@ -53,7 +53,7 @@ function provisionKey(value: string): string {
   return value
     .toLocaleLowerCase("pl")
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, (digits) => "^" + [...digits].map((digit) => SUPERSCRIPT[digit]).join(""))
-    .replace(/(?<=\d)\[(\d{1,3}[a-z]?)\]/gu, "^$1")
+    .replace(/(?<=\d[a-z]{0,4})\s?\[(\d{1,3}[a-z]?)\]/gu, "^$1")
     .replace(/\s*\^\s*/gu, "^")
     .replace(/(art\.|§|ust\.|pkt|lit\.)\s*/gu, "$1 ")
     .replace(/\s+/gu, " ")

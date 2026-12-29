@@ -142,6 +142,9 @@ def docx_numbering_formats(zf: zipfile.ZipFile) -> dict[str, bool]:
     return result
 
 
+RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
 def docx_paragraph_runs(paragraph) -> list[dict]:
     runs: list[dict] = []
     for run in paragraph.iter(W + "r"):
@@ -152,9 +155,13 @@ def docx_paragraph_runs(paragraph) -> list[dict]:
             i = on(props.find(W + "i"))
             underline = props.find(W + "u")
             u = underline is not None and underline.attrib.get(W + "val", "single") != "none"
+        align = props.find(W + "vertAlign") if props is not None else None
+        raised = align is not None and align.attrib.get(W + "val") == "superscript"
         for node in run:
             if node.tag == W + "t" and node.text:
-                add_run(runs, node.text, b, i, u)
+                # The index of a provision stays when the text is edited: "385¹", never "3851".
+                text = node.text.translate(RAISED) if raised and re.fullmatch(r"\s*\d{1,3}[a-z]{0,2}\s*", node.text) else node.text
+                add_run(runs, text, b, i, u)
             elif node.tag == W + "tab":
                 add_run(runs, "\t", b, i, u)
             elif node.tag in (W + "br", W + "cr"):

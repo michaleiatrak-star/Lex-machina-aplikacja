@@ -21,9 +21,11 @@ describe("a long article cut to the limit keeps the unit the claim names", () =>
     expect(excerpt("art. 21 ust. 2")).toContain("nie dotyczy odszkodowań");
     expect(excerpt("art. 21 ust. 3a")).toContain("Ustęp z literą.");
     const code = `Art. 5. § 1. ${"Początek przepisu. ".repeat(400)}\n§ 2 [1] . Szukany paragraf.\n§ 3. Następny.`;
-    const out = excerpt("art. 5 § 2¹ k.p.c.", 4_000, code);
-    expect(out).toContain("Szukany paragraf.");
-    expect(out).not.toContain("Następny.");
+    for (const text of [code, code.replace("§ 2 [1] .", "§ 2¹.")]) {
+      const out = excerpt("art. 5 § 2¹ k.p.c.", 4_000, text);
+      expect(out).toContain("Szukany paragraf.");
+      expect(out).not.toContain("Następny.");
+    }
   });
   it("without a unit, or with one the article does not have: the beginning, said to be cut", () => {
     for (const claim of ["art. 21 ustawy o PIT", "art. 21 ust. 99"]) {

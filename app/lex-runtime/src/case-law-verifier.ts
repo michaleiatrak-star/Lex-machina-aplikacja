@@ -1,3 +1,4 @@
+import { htmlSuperscripts } from "./superscripts.js";
 import { SN_REPERTORIES, courtOfSignature, signaturesIn } from "./court-of-signature.js";
 import { createHash } from "node:crypto";
 import { caseLawRepository } from "./case-law-store.js";
@@ -768,7 +769,7 @@ export function propositionEvidenceHash(
 function normalizeOfficialText(
   html: string
 ): string {
-  return html
+  return htmlSuperscripts(html)
     .replace(
       /<script\b[^>]*>[\s\S]*?<\/script>/giu,
       " "

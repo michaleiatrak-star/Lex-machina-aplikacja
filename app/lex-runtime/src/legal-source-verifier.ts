@@ -1,3 +1,4 @@
+import { actText, superscriptsAsCaret } from "./superscripts.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -162,17 +163,7 @@ function decodeHtmlEntities(
   );
 }
 
-// "Art. 11<sup>1</sup>", "art. 11¹" and "art. 11^1" are one unit, never Art. 11 or Art. 111.
-const SUPERSCRIPT_DIGITS: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
-export function superscriptsAsCaret(value: string): string {
-  return value
-    .replace(/<sup\b[^>]*>\s*(\d{1,3})\s*<\/sup>/giu, "^$1")
-    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, (digits) => `^${[...digits].map((digit) => SUPERSCRIPT_DIGITS[digit]).join("")}`)
-    // The PDF text extractor writes a superscript as " [1] " ("Art. 449 [1] .").
-    // One with a letter too ("Art. 505 [29a] ." is art. 505²⁹ᵃ k.p.c., live 2026-12-29: never confirmed).
-    .replace(/(\d)\s*\[(\d{1,3}[a-z]{0,2})\](?=\s|[.,;§)]|$)/gu, "$1^$2")
-    .replace(/(\d)\s+\^(\d)/gu, "$1^$2");
-}
+export { superscriptsAsCaret } from "./superscripts.js";
 
 const SOURCE_FETCH_TIMEOUT_MS = 60_000;
 
@@ -323,7 +314,7 @@ function normalizeOf(value: string): string {
 
 function articleToken(claim: string): string | null {
   const match = superscriptsAsCaret(claim).match(
-    /\bart\.?\s+(\d+(?:\^\d+)?[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*)/iu
+    /\bart\.?\s+(\d+[a-z]*(?:\^\d+)?[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*)/iu
   );
   return match?.[1]?.toLocaleLowerCase("pl") ?? null;
 }
@@ -542,7 +533,7 @@ export function claimedUnitState(claim: string, printed: string, pending: Readon
   // The stored copy of an act keeps the PDF's "§ 2 [1] .": art. 193 § 2^1 KPC was "missing" (live replica 2026-12-22).
   const evidence = superscriptsAsCaret(printed);
   const text = superscriptsAsCaret(claim).replace(/\s+/gu, " ");
-  const unit = "(\\d+(?:\\^\\d+)?[a-z]{0,2})(?![a-z\\d])";
+  const unit = "(\\d+[a-z]{0,2}(?:\\^\\d+)?[a-z]{0,2})(?![a-z\\d])";
   const para = new RegExp(`§\\s*${unit}`, "u").exec(text)?.[1];
   const ust = para ? undefined : new RegExp(`\\bust\\.?\\s*${unit}`, "u").exec(text)?.[1];
   const pkt = para || ust ? undefined : new RegExp(`\\bpkt\\s*${unit}`, "u").exec(text)?.[1];
@@ -586,7 +577,7 @@ function amendedWording(
 ): { evidence: string; unitText: string; repealedUnit?: string } {
   const result = applyArticleChanges(consolidated, changes);
   const quoted = changes.flatMap((change) => [...change.instruction.matchAll(/„([^]*?)”/gu)].map((match) => match[1]!.trim()));
-  const unit = /§\s*(\d+[a-z]{0,2})(?![a-z\d])|\bust\.?\s*(\d+[a-z]{0,2})(?![a-z\d])/u.exec(superscriptsAsCaret(claim));
+  const unit = /§\s*(\d+[a-z]{0,2}(?:\^\d+[a-z]{0,2})?)(?![a-z\d^])|\bust\.?\s*(\d+[a-z]{0,2}(?:\^\d+[a-z]{0,2})?)(?![a-z\d^])/u.exec(superscriptsAsCaret(claim));
   const label = unit?.[1] ? `§ ${unit[1]}` : unit?.[2] ? `ust. ${unit[2]}` : null;
   const repealed = label
     ? changes.find((change) =>
@@ -830,7 +821,8 @@ export class OfficialLegalSourceVerifier {
         ? statuteWording(snippet, footnotes, request.asOf ?? todayWarsaw(Date.parse(fetchedAt) || Date.now()))
         : null;
     const amended = request.articleChanges?.length && wording ? amendedWording(wording.evidence, request.articleChanges, request.claim) : null;
-    const evidence = amended?.evidence ?? wording?.evidence ?? snippet;
+    const read = amended?.evidence ?? wording?.evidence ?? snippet;
+    const evidence = read && request.kind === "statute" ? actText(read, footnotes) : read;
     // Not verified: two wordings without a readable date, a repealed article, or a change not
     // in force printed in the text that its footnotes do not settle.
     const unit = wording ? claimedUnitState(request.claim, amended?.unitText ?? wording.evidence, wording.pending) : null;

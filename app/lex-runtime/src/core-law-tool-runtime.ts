@@ -1,3 +1,4 @@
+import { actText, withSuperscripts } from "./superscripts.js";
 import type { CollisionIndex } from "./collision-clauses.js";
 import { articleUnits, searchStems } from "./core-law-search.js";
 import { officialTextStore } from "./official-text-store.js";
@@ -195,7 +196,7 @@ export function coreLawRetrievalPrompt(
     const record = index.currentRecord(hit.eli);
     const body = record?.articles[hit.article];
     if (!body) continue;
-    const text = body.length > RAG_ARTICLE_CHARS ? excerpt(body, hit.unit) : body;
+    const text = actText(body.length > RAG_ARTICLE_CHARS ? excerpt(body, hit.unit) : body, record?.footnotes, record?.articles);
     const summary = summaries.get(hit.eli);
     const caution = summary ? coreLawEliCaution(summary) : null;
     const dated = record?.fetchedAt ? `tekst z ELI z dnia ${record.fetchedAt.slice(0, 10)}` : "data tekstu nieznana";
@@ -248,7 +249,7 @@ export function citedArticles(
   const journal = actBases.map((item) => /Dz\.\s?U\.\s*(?:z\s*)?(\d{4})\s*(?:r\.)?\s*,?\s*poz\.\s*(\d+)/u.exec(item)).find(Boolean);
   if (!journal) return cites;
   const basis = `Dz.U. ${journal[1]} poz. ${journal[2]}`;
-  for (const match of provisions.matchAll(/\bart\.?\s*(\d+[a-z]*)\b/gu)) add(basis, match[1]!);
+  for (const match of provisions.matchAll(new RegExp(`\\bart\\.?\\s*(${number})(?![\\p{L}\\d^])`, "gu"))) add(basis, match[1]!);
   return cites;
 }
 
@@ -274,7 +275,7 @@ export function citedArticlesPrompt(
     const summary = summaries.get(record.eli) ?? summaries.get(ref.eli);
     const caution = summary ? coreLawEliCaution(summary) : null;
     const dated = record.fetchedAt ? `tekst z ELI z dnia ${record.fetchedAt.slice(0, 10)}` : "data tekstu nieznana";
-    const text = body.length > articleChars ? `${body.slice(0, articleChars)} […] (dalsza część: read_core_law_article)` : body;
+    const text = actText(body, record.footnotes, record.articles).length > articleChars ? `${actText(body, record.footnotes, record.articles).slice(0, articleChars)} […] (dalsza część: read_core_law_article)` : actText(body, record.footnotes, record.articles);
     blocks.push(`[${record.eli}] ${record.title} — art. ${id} (${dated}${caution ? `; UWAGA: ${caution} — brzmienie potwierdź w ELI przed powołaniem` : ""})\n${text}`);
   }
   if (blocks.length === 0 && missing.length === 0) return null;
@@ -505,7 +506,7 @@ export class CoreLawToolRuntime {
         record.footnotes && record.markedArticles?.[article]
           ? articleWording(record.markedArticles[article]!, record.footnotes, todayWarsaw(Date.now()))
           : null;
-      const text = wording && !wording.unresolved ? wording.text : record.articles[article]!;
+      const text = actText(wording && !wording.unresolved ? wording.text : record.articles[article]!, wording?.unresolved ? undefined : record.footnotes, record.articles);
       const summary = this.index.summary(ref.eli);
       const amendmentsAfter = summary?.amendmentsAfter ?? [];
       const pendingUpdate = Boolean(
@@ -572,7 +573,7 @@ export class CoreLawToolRuntime {
           ? { footnotes: record.articleNotes[article]!.map((number) => ({ number, text: record.footnotes![number] ?? "" })) }
           : {}),
         ...(wording?.pending.length
-          ? { pendingWordings: wording.pending, wordingNotice: "Tekst jednolity drukuje także brzmienie wchodzące w życie później (pendingWordings); podane jest brzmienie obowiązujące dziś." }
+          ? { pendingWordings: wording.pending.map((item) => ({ ...item, text: actText(item.text, record.footnotes, record.articles) })), wordingNotice: "Tekst jednolity drukuje także brzmienie wchodzące w życie później (pendingWordings); podane jest brzmienie obowiązujące dziś." }
           : {}),
         ...(wording?.unresolved
           ? { wordingNotice: "Tekst jednolity drukuje kilka brzmień jednostki, a daty wejścia w życie nie da się odczytać z odnośnika: podany tekst zawiera wszystkie brzmienia, nie przedstawiaj go jako jednego obowiązującego." }
@@ -620,7 +621,7 @@ export class CoreLawToolRuntime {
             title: hit.title,
             article: hit.article,
             ...(hit.unit ? { unit: hit.unit } : {}),
-            snippet: articleSnippet(unit?.text ?? body, query)
+            snippet: withSuperscripts(articleSnippet(unit?.text ?? body, query))
           };
         });
       // Official texts outside ELI held locally (codes of ethics, councils' resolutions): the same

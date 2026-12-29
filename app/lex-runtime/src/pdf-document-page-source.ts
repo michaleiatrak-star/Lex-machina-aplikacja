@@ -1,3 +1,4 @@
+import { joinItemsBySpace } from "./pdf-text-extractor.js";
 import type {
   DocumentPageSource,
   DocumentSourceExtraction
@@ -122,14 +123,7 @@ implements DocumentPageSource {
       ) {
         const page = await document.getPage(pageNumber);
         const content = await page.getTextContent();
-        const text = content.items
-          .map((item) =>
-            "str" in item && typeof item.str === "string"
-              ? item.str
-              : ""
-          )
-          .filter(Boolean)
-          .join(" ")
+        const text = joinItemsBySpace(content.items)
           .trim();
 
         totalChars += text.length;

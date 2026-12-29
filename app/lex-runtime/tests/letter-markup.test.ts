@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { validateLegalDocumentAst } from "../src/legal-document-ast.js";
 import { LegalDocumentAstGenerator } from "../src/legal-document-ast-generator.js";
 import { LocalLegalDocumentRenderer } from "../src/legal-document-renderer.js";
-import { draftToLetterMarkup, isLetterMarkup, letterMarkupAst, markupInlines } from "../src/letter-markup.js";
+import { LETTER_MARKUP_CONTRACT, draftToLetterMarkup, isLetterMarkup, letterMarkupAst, markupInlines } from "../src/letter-markup.js";
 import { SESSION_EXECUTION_INTERNAL, type SessionExecutor } from "../src/session-executor.js";
 
 // A letter in the model's markup made into the document AST by the application, in the
@@ -523,5 +523,13 @@ describe("myślnik wcięty pod punktem numerowanym (X P 19/26)", () => {
     expect(text).toMatch(/"text":"1\. Szczelna instalacja\.","bold":true/u);
     expect(text).toMatch(/"text":"2\. Zgłoszenie wilgoci\.","bold":true/u);
     expect(text).toMatch(/"text":" Pozwany zgłosił ją 2 lutego\."\}/u);
+  });
+});
+
+describe("PESEL in the sender's lines", () => {
+  // A lawyer's remark (2026-12-29): an ordinary letter to an environmental fund asked for a PESEL (art. 63 § 2 KPA: person, address, demand).
+  it("is asked for only when a provision or an official form requires it", () => {
+    expect(LETTER_MARKUP_CONTRACT).not.toMatch(/PESEL\/NIP/u);
+    expect(LETTER_MARKUP_CONTRACT).toMatch(/PESEL only when a provision or an official form requires it/u);
   });
 });

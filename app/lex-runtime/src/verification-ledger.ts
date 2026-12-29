@@ -1,3 +1,4 @@
+import { citedSuperscripts } from "./superscripts.js";
 import { signatureKey } from "./signature-key.js";
 import { decisionDatesInEvidence, heldDecisions, type KnownDecision } from "./citation-identity.js";
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
@@ -88,7 +89,7 @@ export type VerificationRecord = {
 
 function normalizeClaim(value: string): string {
   // Superscripts first: NFKC would turn "101²" into "1012".
-  return compactActAbbreviations(value).normalize("NFKC")
+  return compactActAbbreviations(citedSuperscripts(value)).normalize("NFKC")
     .toLocaleLowerCase("pl")
     .replace(/[.,;:()[\]{}]/g, " ")
     .replace(/\s+/g, " ")

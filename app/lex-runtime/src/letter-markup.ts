@@ -539,7 +539,7 @@ export const LETTER_MARKUP_CONTRACT = [
   "Return ONLY the finished letter in the LETTER MARKUP below: plain text, no JSON, no Markdown headings, no code fence, no commentary before or after it. Never output routing keys (legal, primarySkill, domainSkills, executionSkills, workflowExecutionSkill).",
   "Each part starts with its marker at the beginning of a line:",
   "@MIEJSCE_DATA: <place, date> — first line (e.g. \"Kraków, dnia 13 października 2026 r.\"; unknown: \"[Miejscowość], dnia [data]\").",
-  "@NADAWCA: then the sender's lines below it (name first, then address, PESEL/NIP, e-mail), one per line.",
+  "@NADAWCA: then the sender's lines below it (name first, then address, company NIP, e-mail; a PESEL only when a provision or an official form requires it — e.g. the claimant in the first court filing — never in an ordinary letter to an authority, a fund or the other party), one per line.",
   "@ADRESAT: then the addressee's lines below it. For a labelled party use @STRONA: <label> (e.g. \"@STRONA: Wnioskodawca (klient):\", \"@STRONA: Pozwany:\") with its lines below.",
   "@DOTYCZY: <what the letter concerns> — optional, one line.",
   "@TYTUL: <TITLE IN CAPITALS> — required, one line.",

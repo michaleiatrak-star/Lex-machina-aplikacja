@@ -1,3 +1,4 @@
+import { caretSuperscripts, flattenedNumber, htmlSuperscripts, nfkcKeepingSuperscripts, rulingSuperscripts } from "./superscripts.js";
 import { userWork } from "./user-work.js";
 import { DiskWatch } from "./disk-answers.js";
 import { signatureKey } from "./signature-key.js";
@@ -99,7 +100,8 @@ export type ProvisionLine = {
   mostCited: Array<{ signature: string; court: string; date: string | null; cardUrl: string | null; citedBy: number }>;
 };
 
-const PROVISION_INDEX_VERSION = 6;
+// 7 = the index of an article kept ("385¹", before under "385"), "190 a k.k." as 190a.
+const PROVISION_INDEX_VERSION = 7;
 
 /**
  * The kind of ruling (wyrok, postanowienie, uchwała, zarządzenie) when a card names it. One case
@@ -407,7 +409,12 @@ export class CaseLawFile {
    * on the text column (indexed, so it answers on a large database), at most `limit` with their text.
    */
   withProvision(provision: string, options: { sources?: readonly CaseLawSource[]; from?: string; to?: string; limit?: number } = {}): Array<{ card: CaseLawCard; text: string | null }> {
-    const tokens = provision.normalize("NFKC").toLocaleLowerCase("pl").replace(/[^\p{L}\d]+/gu, " ").trim();
+    const words = (value: string) => value.toLocaleLowerCase("pl").replace(/[^\p{L}\d⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, " ").trim();
+    const written = words(rulingSuperscripts(provision));
+    const tokens = words(caretSuperscripts(provision).normalize("NFKC"));
+    // The index as a ruling prints it: "385¹", "385[1]" (two words of the search), "3851".
+    const lost = flattenedNumber(written.split(" ")[1] ?? "");
+    const phrases = [...new Set([tokens, written, ...(lost ? [["art", lost, ...written.split(" ").slice(2)].join(" ")] : [])])];
     if (!/^art \d/u.test(tokens)) return [];
     const limit = Math.max(1, Math.min(200, options.limit ?? 60));
     const where: string[] = ["d.text IS NOT NULL"];
@@ -419,7 +426,7 @@ export class CaseLawFile {
     if (options.from) { where.push("d.date >= ?"); args.push(options.from); }
     if (options.to) { where.push("d.date <= ?"); args.push(options.to); }
     const rows = this.fts
-      ? (this.db.prepare(`SELECT d.card, d.text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`text : "${tokens}"`, ...args, limit) as Array<{ card: string; text: string | null }>)
+      ? (this.db.prepare(`SELECT d.card, d.text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`text : (${phrases.map((phrase) => `"${phrase}"`).join(" OR ")})`, ...args, limit) as Array<{ card: string; text: string | null }>)
       : (this.db.prepare(`SELECT d.card, d.text FROM documents d WHERE d.text LIKE ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`%art. ${tokens.split(" ")[1]}%`, ...args, limit) as Array<{ card: string; text: string | null }>);
     return rows.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, text: row.text }));
   }
@@ -504,8 +511,12 @@ export class CaseLawFile {
 
   private provisionWhere(key: string, options: ProvisionQuery): { sql: string; args: Array<string | number> } {
     // The key is the prefix of its sub-units' keys ("16 ust 1 " holds "16 ust 1 pkt 4 "): an index range.
-    const where = ["p.key >= ?", "p.key < ?"];
-    const args: Array<string | number> = [key, `${key}\uffff`];
+    // "385¹ " also as the rulings that lost the index print it ("3851 ").
+    const [article, ...units] = key.split(" ");
+    const flat = flattenedNumber(article!);
+    const keys = flat ? [key, [flat, ...units].join(" ")] : [key];
+    const where = [`(${keys.map(() => "p.key >= ? AND p.key < ?").join(" OR ")})`];
+    const args: Array<string | number> = keys.flatMap((item) => [item, `${item}\uffff`]);
     if (options.act) { where.push("p.act = ?"); args.push(options.act); }
     if (options.own) where.push("p.own = 1");
     if (options.kinds?.length) { where.push(`p.kind IN (${options.kinds.map(() => "?").join(",")})`); args.push(...options.kinds); }
@@ -541,10 +552,15 @@ export class CaseLawFile {
     const order = filters.newest ? "d.date DESC, d.id" : "rank, d.id";
     const offset = Math.max(0, Math.floor(filters.offset ?? 0));
     if (this.fts) {
-      const terms = query.normalize("NFKC").split(/\s+/u).map((term) => term.replace(/["*^():]/gu, "")).filter((term) => term.length > 1).map((term) => `"${term}"`).join(" ");
+      // "385¹" is one word of the index, "385[1]" two and "3851" another: each finds the same article.
+      const terms = nfkcKeepingSuperscripts(rulingSuperscripts(query)).split(/\s+/u).map((term) => term.replace(/["*^():]/gu, "")).filter((term) => term.length > 1).map((term) => {
+        if (!/\d[a-z]{0,3}[⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(term)) return `"${term}"`;
+        const lost = flattenedNumber(term);
+        return `("${term}" OR "${term.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, (digits) => ` ${digits.normalize("NFKC")}`)}"${lost ? ` OR "${lost}"` : ""})`;
+      }).join(" AND ");
       if (!terms) return [];
       const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1).map((term) => ` NOT "${term}"`).join("");
-      const rows = this.db.prepare(`SELECT d.card, f.rank AS r FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ?${where.length ? ` AND ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ? OFFSET ?`).all(`${terms}${excluded}`, ...args, limit, offset) as Array<{ card: string; r: number }>;
+      const rows = this.db.prepare(`SELECT d.card, f.rank AS r FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ?${where.length ? ` AND ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ? OFFSET ?`).all(excluded ? `(${terms})${excluded}` : terms, ...args, limit, offset) as Array<{ card: string; r: number }>;
       return rows.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, rank: Number(row.r) }));
     }
     const rows = this.db.prepare(`SELECT d.card FROM documents d WHERE d.card LIKE ?${where.length ? ` AND ${where.join(" AND ")}` : ""}${filters.newest ? ` ORDER BY ${order}` : " ORDER BY d.id"} LIMIT ? OFFSET ?`).all(`%${query}%`, ...args, limit, offset) as Array<{ card: string }>;
@@ -1864,7 +1880,7 @@ type SaosItem = {
   modificationDate?: string;
 };
 
-const plain = (html: string): string => html.replace(/<[^>]+>/gu, " ").replace(/&nbsp;/gu, " ").replace(/&amp;/gu, "&").replace(/&quot;/gu, '"').replace(/&lt;/gu, "<").replace(/&gt;/gu, ">").replace(/\s+/gu, " ").trim();
+const plain = (html: string): string => htmlSuperscripts(html).replace(/<[^>]+>/gu, " ").replace(/&nbsp;/gu, " ").replace(/&amp;/gu, "&").replace(/&quot;/gu, '"').replace(/&lt;/gu, "<").replace(/&gt;/gu, ">").replace(/\s+/gu, " ").trim();
 
 /** One dump item -> card, text and links (cited rulings, cited Dz.U. acts as ELI, the lower court's case). */
 export function saosRecord(item: SaosItem): { card: Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">; text: string | null; links: CaseLawLink[] } {

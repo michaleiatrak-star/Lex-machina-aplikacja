@@ -1,3 +1,4 @@
+import { raisedPiece } from "./superscripts.js";
 export type PdfTextExtractionResult = {
   text: string;
   pages: number;
@@ -88,7 +89,34 @@ export function documentBodySize(pages: readonly (readonly unknown[])[]): number
 // złożoną drobniej chroni extractPageFootnotes (odnośnik tylko ze znacznikiem w treści powyżej).
 const DOCUMENT_BODY_MIN_CHARS = 40;
 
-export function joinLineItems(items: readonly unknown[], markSmall = false, documentBody = 0): string {
+/** Smaller than the text before it and above its line: a superscript (a small number on the line is not). */
+const isAbove = (before: { size: number; y: number }, size: number, y: number): boolean => size > 0 && size < before.size * 0.85 && y - before.y > before.size * 0.12;
+const nextText = (items: readonly unknown[], index: number): string => {
+  for (const raw of items.slice(index + 1, index + 4)) if (typeof (raw as LineItem).str === "string" && ((raw as LineItem).str as string).trim()) return (raw as LineItem).str as string;
+  return "";
+};
+
+/** One page's items with a space between them (the reading of a case file), superscripts of units kept. */
+export function joinItemsBySpace(items: readonly unknown[]): string {
+  let out = "";
+  let before: { size: number; y: number } | null = null;
+  for (const [index, raw] of items.entries()) {
+    const item = raw as LineItem;
+    if (typeof item.str !== "string" || !item.str) continue;
+    const size = item.transform ? Math.hypot(item.transform[2] ?? 0, item.transform[3] ?? 0) : 0;
+    const y = item.transform?.[5] ?? 0;
+    const above = before && raisedPiece(out, item.str, isAbove(before, size, y), nextText(items, index));
+    if (above) {
+      out = out.trimEnd() + above;
+      continue;
+    }
+    out += out ? ` ${item.str}` : item.str;
+    if (item.str.trim()) before = { size, y };
+  }
+  return out;
+}
+
+export function joinLineItems(items: readonly unknown[], markSmall = false, documentBody = 0, raised = false): string {
   if (markSmall) {
     // Czcionka treści: rozmiar o największej liczbie znaków na stronie (albo w dokumencie, patrz wyżej).
     const weight = sizeWeights(items);
@@ -115,13 +143,20 @@ export function joinLineItems(items: readonly unknown[], markSmall = false, docu
   }
   let out = "";
   let previous: { str: string; x: number; y: number; end: number; size: number; eol: boolean } | null = null;
-  for (const raw of items) {
+  for (const [index, raw] of items.entries()) {
     const item = raw as LineItem;
     if (typeof item.str !== "string") continue;
     const transform = Array.isArray(item.transform) ? item.transform : null;
     const x = transform?.[4] ?? 0;
     const y = transform?.[5] ?? 0;
     const size = transform ? Math.hypot(transform[2] ?? 0, transform[3] ?? 0) : 0;
+    const above = raised && previous && !previous.eol ? raisedPiece(out, item.str, isAbove(previous, size, y), nextText(items, index)) : null;
+    if (above) {
+      out = out.trimEnd() + above;
+      // The number's own baseline stays, so that what follows is joined to it.
+      previous = { ...previous!, end: x + (typeof item.width === "number" ? item.width : 0), eol: Boolean(item.hasEOL) };
+      continue;
+    }
     if (previous) {
       if (previous.eol) {
         out += "\n";
@@ -174,8 +209,9 @@ implements PdfTextExtractor {
     // się po nagłówkach wierszy (Art. N. w kopii ELI); domyślnie strona to jeden wiersz,
     // jak dotąd (hasze i cytaty dokumentów sprawy się nie zmieniają).
     // allowEmpty: strony bez warstwy tekstowej nie są błędem (wywołujący robi OCR tych stron).
+    // raised: małe liczby nad wierszem po numerze jednostki jako indeks górny („385¹”); nie dla aktów ELI (mają „[1]”).
     // markSmallLines: wiersze mniejszą czcionką (przypisy) z SMALL_LINE_MARK na początku.
-    private readonly options: { lines?: boolean; allowEmpty?: boolean; markSmallLines?: boolean } = {}
+    private readonly options: { lines?: boolean; allowEmpty?: boolean; markSmallLines?: boolean; raised?: boolean } = {}
   ) {}
 
   async extract(
@@ -254,11 +290,13 @@ implements PdfTextExtractor {
 
         const pageText =
           this.options.lines
-            ? joinLineItems(content.items, markSmall, documentBody)
+            ? joinLineItems(content.items, markSmall, documentBody, this.options.raised ?? false)
                 .replace(/[ \t]+/g, " ")
                 .replace(/ *\n */g, "\n")
                 .trim()
-            : content.items
+            : this.options.raised
+              ? joinItemsBySpace(content.items)
+              : content.items
                 .map((item) =>
                   "str" in item &&
                   typeof item.str === "string"

@@ -1,3 +1,4 @@
+import { actText, citedSuperscripts, withSuperscripts } from "./superscripts.js";
 import { amendedDivisions, articleChanges, type ArticleChange } from "./amendment-instructions.js";
 import type { CoreLawIndex } from "./core-law-index.js";
 import { searchStems } from "./core-law-search.js";
@@ -73,9 +74,8 @@ export type CoreLawVerificationOutcome =
 const TITLE_MATCH_MIN = 0.75;
 
 function articleToken(claim: string): string | null {
-  // „art. 11¹”, „art. 11[1]”, „art. 151⁹a” -> klucz kopii „11¹”, „151⁹a”.
-  const token = new RegExp(`${ARTICLE_LEAD}(\\d+[a-ząćęłńóśźż]*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]*|\\[\\d+[a-z]*\\]|\\^\\d+[a-z]*)?)`, "iu")
-    .exec(claim)?.[1];
+  // Every way to write the number ("art. 6b[5]", "art. 151^9a", "Art. 190A") -> the copy's key ("6b⁵", "151⁹a", "190a").
+  const token = new RegExp(`${ARTICLE_LEAD}(\\d+[a-ząćęłńóśźż]*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]*)?)`, "iu").exec(citedSuperscripts(claim))?.[1];
   return token ? normalizeArticleId(token) : null;
 }
 
@@ -86,8 +86,15 @@ function journalMatches(claim: string, elis: string[]): boolean {
   return elis.includes(`DU/${year}/${Number(position)}`);
 }
 
+/** "art. 3851 KC" copied from a text that lost its superscripts: the act has art. 385¹. */
+function lostSuperscript(article: string | null, articles: Readonly<Record<string, unknown>>): string {
+  if (!article || !/^\d{2,5}[a-z]?$/u.test(article)) return "";
+  const meant = Object.keys(articles).filter((id) => /[⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(id) && id.normalize("NFKC") === article);
+  return meant.length ? ` Akt ma art. ${meant.join(", art. ")}: w powołaniu mógł zginąć indeks górny.` : "";
+}
+
 function comparable(value: string): string {
-  return value
+  return withSuperscripts(value)
     .normalize("NFKC")
     .toLocaleLowerCase("pl")
     .replace(/[„”"«»]/gu, "")
@@ -464,7 +471,7 @@ export function verifyFromCoreLaw(args: {
       return { decision: "DENY", reason: "CORE_LAW_EXTRACTION_SUSPECT" };
     }
     if (!evidence) {
-      failure ||= "Tekst jednolity ELI nie zawiera wskazanej jednostki redakcyjnej.";
+      failure ||= `Tekst jednolity ELI nie zawiera wskazanej jednostki redakcyjnej.${lostSuperscript(article, record.articles)}`;
     } else if (
       args.quote?.trim() &&
       !comparable(evidence).includes(comparable(args.quote)) &&
@@ -524,7 +531,7 @@ export function verifyFromCoreLaw(args: {
         temporalFreshnessStatus: "CURRENT",
         freshnessCheckedAt: checkedAt,
         // comparable text above is the whole article; the model gets the unit it asked about.
-        evidence: provisionExcerpt(evidence, args.claim, superscriptsAsCaret(args.claim), 4_000)
+        evidence: provisionExcerpt(actText(evidence, record.footnotes, record.articles), args.claim, superscriptsAsCaret(args.claim), 4_000)
       }
     : {
         ...base,

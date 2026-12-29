@@ -645,7 +645,7 @@
   "id": "EUREKA:630209",
   "text": "Nabywcą będzie osoba fizyczna, prowadząca działalność rolniczą i zarejestrowana jako podatnik VAT czynny na zasadach ogólnych (Nabywca), przy czym Nieruchomość jest nabywana do majątku prywatnego tego Nabywcy. Nabywca będzie w dalszym ciągu prowadził na Nieruchomości działalność rolniczą. Na tej Nieruchomości, od dnia jej nabycia nigdy nie była prowadzona działalność inna niż rolnicza. Opisana we wniosku transakcja sprzedaży będzie dotyczyła tylko działki zabudowanej. Nie będzie obejmowała żadnych innych składników materialnych i niematerialnych należących do Spółki. Tym samym w opisanych okolicznościach nie będziemy mieć do czynienia ze zbyciem przedsiębiorstwa w rozumieniu art. 55¹ ustawy Kodeksu cywilnego, ani też ze zorganizowaną częścią przedsiębiorstwa o której mowa w art. 2 pkt 27e ustawy. Nie dojdzie więc do zastosowania wyłączenia z zakresu opodatkowania VAT przewidzianego w art. 6 pkt 1 ustawy. W związku z powyższym w rozpatrywanej sprawie planowana sprzedaż opisanej we wniosku Nieruchomości będzie podlegała opodatkowaniu podatkiem od towarów i usług na podstawie art. 5 ust. 1 pkt 1 ustawy. Państwa wątpliwości dotyczą kwestii czy dostawa Nieruchomości będzie objęta zwolnieniem. Wykonywana czynność, która podlega opodatkowaniu podatkiem od towarów i usług, może być albo opodatkowana właściwą stawką podatku VAT, albo może korzystać ze zwolnienia od tego podatku.",
   "expected": [
-   "art. 55 => kc (named)",
+   "art. 55¹ => kc (named)",
    "art. 2 pkt 27e => - (named)",
    "art. 6 pkt 1 => - (named)",
    "art. 5 ust. 1 pkt 1 => - (named)"

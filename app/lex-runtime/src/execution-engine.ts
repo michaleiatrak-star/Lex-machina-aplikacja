@@ -1,3 +1,4 @@
+import { citedSuperscripts } from "./superscripts.js";
 import { withoutRepeatedModules } from "./repeated-modules.js";
 import { withToday } from "./warsaw-date.js";
 import { assistantAnswers } from "./conversation-turns.js";
@@ -2797,7 +2798,7 @@ export class LexExecutionEngine {
     }
 
     // The checkpoint's report contract: one correcting round, then the output gate decides.
-    if (args.fixedAnswer === undefined) response.fullText = withoutAnnouncement(response.fullText);
+    if (args.fixedAnswer === undefined) response.fullText = citedSuperscripts(withoutAnnouncement(response.fullText));
     let output = response.fullText;
     if (args.processWorkflowContext && workflowPlan.id === "PROCESS_PLEADING_V1") {
       const checkpoint = args.processWorkflowContext.checkpoint;
@@ -3357,7 +3358,7 @@ export class LexExecutionEngine {
       emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", unchecked ? (text && !leavesLawUnchecked(text) && !onlyAnnouncesWork(text) ? "law-checked" : "law-unchecked") : text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
       if (text && !(unchecked && onlyAnnouncesWork(text))) response.fullText = text;
     }
-    response.fullText = withoutAnnouncement(response.fullText);
+    response.fullText = citedSuperscripts(withoutAnnouncement(response.fullText));
     emit("provider_end", args.provider, "OK", args.model);
     emit(
       "gate",

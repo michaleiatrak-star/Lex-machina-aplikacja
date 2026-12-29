@@ -1,3 +1,4 @@
+import { caretSuperscripts } from "./superscripts.js";
 import { signatureKey } from "./signature-key.js";
 import { detectLegalReferences } from "./finalization-gate.js";
 import { canonicalInterpretationSignature, interpretationSignaturesInLine } from "./interpretation-verifier.js";
@@ -220,7 +221,7 @@ const OTHER_SIGNATURE =
   /(?<![\p{L}\d-])(?:(?:Kpt|Kp|SK|Pp|Ts|K|P|U|S)\s+\d{1,4}\/\d{2}|KIO\s+\d{1,5}\/\d{2}|[CT]-\d{1,4}\/\d{2}|(?:DKN|DKE|DKUE|DOL|DS|DIS|ZSOŚS|ZSZZS|ZSPR|ZSPU|ZKE|ZSZ|ZWAD)\.\d{3,4}\.\d{1,5}\.\d{4}|(?:SNO|SDI|SDU|WZ|WO|WK)\s+\d{1,4}\/\d{2}|(?<=(?:skarg[aięi]|application)\s+(?:nr|no\.?)\s*)\d{3,6}\/\d{2})(?![\d\p{L}])/gu;
 
 const comparableClaim = (value: string): string =>
-  value.normalize("NFKC").toLocaleLowerCase("pl").replace(/[.,;:()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+  caretSuperscripts(value).normalize("NFKC").toLocaleLowerCase("pl").replace(/[.,;:()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
 
 // Provisions verified in ELI in this turn: claim -> the wording read from the source.
 function verifiedWordings(sources: string[]): Map<string, string> {

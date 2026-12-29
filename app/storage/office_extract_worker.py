@@ -92,6 +92,15 @@ def tag_end(raw: bytes, start: int) -> int:
     fail("OFFICE_DOCUMENT_XML_INVALID")
 
 
+# "385" + a superscript run "1" reads "385¹", never "3851" (another article). One character for one, so the
+# places of the text in the file stay; a letter is not raised ("505²⁹a"), a note's "1)" is left.
+RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+
+
+def raise_index(text: str) -> str:
+    return text.translate(RAISED) if re.fullmatch(r"\s*\d{1,3}[a-z]{0,2}\s*", text) else text
+
+
 class Paragraph:
     __slots__ = ("pieces", "mirror")
 
@@ -101,7 +110,7 @@ class Paragraph:
         self.mirror = None
 
     def raw(self) -> str:
-        return "".join(piece[1]["text"] if piece[0] == "t" else piece[1] for piece in self.pieces)
+        return "".join((raise_index(piece[1]["text"]) if piece[1]["raised"] else piece[1]["text"]) if piece[0] == "t" else piece[1] for piece in self.pieces)
 
 
 def parse_part(raw: bytes, kind: str) -> dict:
@@ -115,7 +124,7 @@ def parse_part(raw: bytes, kind: str) -> dict:
     instr = []
     deleted = []
     containers = []
-    state = {"text": None, "instr": None, "del": 0, "skip": 0}
+    state = {"text": None, "instr": None, "del": 0, "skip": 0, "raised": False}
 
     def start(name, attrs):
         at = parser.CurrentByteIndex
@@ -143,12 +152,16 @@ def parse_part(raw: bytes, kind: str) -> dict:
             return
         if name == W("r"):
             runs[0] += 1
+            state["raised"] = False
+            return
+        if name == W("vertAlign") and runs[0]:
+            state["raised"] = attrs.get(W("val"), "") == "superscript"
             return
         if not stack:
             return
         if name == W("t"):
             end = tag_end(raw, at)
-            node = {"start": at, "open_end": end, "close": None, "text": "", "empty": raw[end - 2:end] == b"/>"}
+            node = {"start": at, "open_end": end, "close": None, "text": "", "raised": state["raised"], "empty": raw[end - 2:end] == b"/>"}
             if node["empty"]:
                 node["close"] = end
             else:
@@ -538,6 +551,13 @@ def odt_text(data: bytes) -> str:
     except ET.ParseError:
         fail("OFFICE_DOCUMENT_XML_INVALID")
 
+    style_ns = "urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    raised = {style.get("{%s}name" % style_ns) for style in root.iter("{%s}style" % style_ns)
+              for props in style.iter("{%s}text-properties" % style_ns)
+              if re.match(r"(?:super|[1-9])", props.get("{%s}text-position" % style_ns, ""))}
+    for span in root.iter("{" + TEXT_NS + "}span"):
+        if span.get("{" + TEXT_NS + "}style-name") in raised and span.text and not len(span):
+            span.text = raise_index(span.text)
     p_tag = "{" + TEXT_NS + "}p"
     h_tag = "{" + TEXT_NS + "}h"
     lines = []
@@ -554,6 +574,7 @@ def odt_text(data: bytes) -> str:
 def html_to_text(html: str) -> str:
     html = re.sub(r"(?is)<(script|style|head)[^>]*>.*?</\1>", " ", html)
     html = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>|</tr>|</h\d>", "\n", html)
+    html = re.sub(r"(?i)<sup\b[^>]*>([^<]*)</sup>", lambda m: raise_index(m.group(1)), html)
     text = re.sub(r"<[^>]+>", "", html)
     import html as html_module
     text = html_module.unescape(text)

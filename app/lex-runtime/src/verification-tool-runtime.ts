@@ -1,3 +1,4 @@
+import { SUPERSCRIPT_RULE, withSuperscripts } from "./superscripts.js";
 import { statedAmounts } from "./amount-references.js";
 import { MonitorPolski, interestKind, monitorEli } from "./monitor-polski.js";
 import { annotateCassation } from "./case-law-cassation.js";
@@ -929,6 +930,7 @@ export const ACT_NAMING_INSTRUCTION =
 export const LEGAL_VERIFICATION_SYSTEM_APPENDIX = [
   "RUNTIME LEGAL-SOURCE VERIFICATION:",
   "- Before emitting any statutory citation (art. or Dz.U.), call verify_legal_reference.",
+  SUPERSCRIPT_RULE,
   "- Plan the provisions first, then verify them all in one response: one verify_legal_reference call per act with all its provisions in claims, the calls for different acts issued together (parallel tool use), with search_case_files in the same response when the files are needed. Each extra round resends the whole context.",
   "- Pass only claim + kind + legal act identity/alias. Never invent or supply an official-source URL.",  "- The runtime resolves the canonical official source and checks temporal freshness before reading the citation.",
   "- For current law omit asOf. A citation is verified only when the freshness check is CURRENT and the verification tool returns status=VERIFIED.",
@@ -1633,7 +1635,7 @@ export class LegalVerificationToolRuntime {
         // ("społeczno -gospodarczym"); a correct quote must not fail on that (seeded-defect
         // measurement 2026-12-01: art. 5 KC and art. 107 § 3 KPA quoted correctly were rejected).
         const comparableText = (value: string) =>
-          value
+          withSuperscripts(value)
             .normalize("NFKC")
             .replace(/\u00ad/gu, "")
             .replace(/(\p{L})-[ \t]*\r?\n[ \t]*(\p{Ll})/gu, "$1$2")

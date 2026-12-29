@@ -5,8 +5,11 @@
 export const EVIDENCE_OMITTED = "[… pominięto część artykułu …]";
 export const EVIDENCE_CUT = "[… artykuł jest dłuższy: inną jednostkę odczytasz, podając ją w claim (ust., pkt) …]";
 
-const LABEL = "(\\d+(?:\\^\\d+)?[a-z]{0,2})(?![a-z\\d])";
-const printed = (label: string) => label.replace(/\^(\w+)$/u, "\\s*(?:\\^$1|\\[$1\\])\\s*");
+import { raised } from "./superscripts.js";
+
+const LABEL = "(\\d+[a-z]{0,2}(?:\\^\\d+)?[a-z]{0,2})(?![a-z\\d])";
+const printed = (label: string) =>
+  label.replace(/\^(\d+)([a-z]*)$/u, (_, sup: string, letter: string) => `\\s*(?:\\^${sup}${letter}|\\[${sup}${letter}\\]|${raised(sup)}${letter})\\s*`);
 
 function unitAt(text: string, from: number, to: number, kind: "§" | "ust" | "pkt", label: string): { start: number; end: number } | null {
   const own = printed(label);
@@ -16,7 +19,7 @@ function unitAt(text: string, from: number, to: number, kind: "§" | "ust" | "pk
       : kind === "ust"
         ? new RegExp(`(?:^|\\n|\\bArt\\.\\s*\\d+[\\d\\[\\]^a-z ]{0,12}?\\.\\s*)${own}\\s*\\.\\s`, "u")
         : new RegExp(`(?:^|\\n|:\\s)${own}\\)\\s`, "u");
-  const next = kind === "§" ? /\n\s*§\s*\d/u : kind === "ust" ? /\n\d+[a-z]{0,2}\s*(?:\^\d+|\[\d+\])?\s*\.\s/u : /\n(?:\d+[a-z]{0,2}\)|\d+[a-z]{0,2}\.)\s/u;
+  const next = kind === "§" ? /\n\s*§\s*\d/u : kind === "ust" ? /\n\d+[a-z]{0,2}\s*(?:\^\d+|\[\d+\]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?[a-z]{0,2}\s*\.\s/u : /\n\d+[a-z]{0,2}[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-z]{0,2}[).]\s/u;
   const part = text.slice(from, to);
   const found = opening.exec(part);
   if (!found) return null;
