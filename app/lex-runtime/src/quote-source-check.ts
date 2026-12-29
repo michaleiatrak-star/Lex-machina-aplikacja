@@ -6,6 +6,7 @@
 // "w przypadku błędu ustawa–cytat ma być korekta w rundzie poprawczej; to samo źródło–cytat").
 import { withSuperscripts } from "./superscripts.js";
 import { actIdentity, KNOWN_ACT_KEYS } from "./act-identity.js";
+import { isFormula } from "./document-source.js";
 import { QUOTE_UNSOURCED_MARKER } from "./document-citations.js";
 
 export type QuoteSourceFinding = {
@@ -96,7 +97,7 @@ export function statuteQuoteFindings(
   QUOTE.lastIndex = 0;
   for (let match = QUOTE.exec(answer); match; match = QUOTE.exec(answer)) {
     const quote = (match[1] ?? match[2] ?? "").trim();
-    if (quote.split(/\s+/u).length < 4) continue;
+    if (quote.split(/\s+/u).length < 4 || isFormula(quote)) continue;
     const end = match.index + match[0].length;
     // A quote marked with its case document ("„…” [[LEXDOC:…]]") is that document's words, not the
     // provision standing near it (live case: a message quoted from the file was compared with art. 190a k.k.).

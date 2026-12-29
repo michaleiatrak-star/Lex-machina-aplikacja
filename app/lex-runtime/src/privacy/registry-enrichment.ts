@@ -493,6 +493,16 @@ function fold(value: string): string {
   return value.normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/giu, "l").toLocaleLowerCase("pl");
 }
 
+/** "TUiR WARTA" of "Towarzystwo Ubezpieczeń i Reasekuracji WARTA": the first words by their initials, the rest whole. */
+function abbreviatedName(folded: string, name: string): boolean {
+  const words = fold(name).split(/\s+/u);
+  for (let count = 2; count < words.length; count += 1) {
+    const short = [words.slice(0, count).map((word) => word[0]).join(""), words.slice(0, count).filter((word) => word.length > 1).map((word) => word[0]).join("")];
+    if (short.some((initials) => initials.length > 1 && ` ${folded.replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${initials} ${words.slice(count).join(" ")} `))) return true;
+  }
+  return false;
+}
+
 /**
  * The document's party data checked against the register, computed by the application (not
  * left to the model): a NIP after its label with a wrong check digit, and for each KRS number
@@ -516,16 +526,20 @@ export function registryConsistencyText(material: string, facts: RegistryFacts[]
     const krsDigits = item.krs.replace(/^0+/u, "");
     const paragraph = paragraphs.find((part) => part.replace(/\D+/gu, " ").split(" ").some((number) => number.length >= 7 && number.replace(/^0+/u, "") === krsDigits));
     if (!paragraph) continue;
-    const folded = fold(paragraph);
+    // Quotation marks and line breaks inside a firm's name are no other name („TUiR „WARTA” S.A.”).
+    const folded = fold(paragraph.replace(/[„”"«»]/gu, "").replace(/\s+/gu, " "));
+    // A symbol left in the paragraph may stand for the name: nothing to compare it with.
+    const hidden = /\[(?:LMPII:D\d{2}|PII):(?:PERSON|FIRM|ORG|ORGANIZATION|COMPANY|INSTITUTION):\d{4}/u.test(paragraph);
     const issues: string[] = [];
     const name = item.name ? firmNameForms(item.name)[0]?.text : undefined;
-    if (name && !folded.includes(fold(name))) issues.push(`nazwa w KRS: „${item.name}” — dokument podaje inną nazwę`);
+    const named = !name || folded.includes(fold(name)) || abbreviatedName(folded, name);
+    if (!named && !hidden) issues.push(`nazwa w KRS: „${item.name}” — dokument podaje inną nazwę`);
     if (item.seat && !folded.includes(fold(item.seat).slice(0, Math.max(4, fold(item.seat).length - 2)))) issues.push(`siedziba w KRS: ${titleCase(item.seat)} — dokument podaje inną`);
     const documentNips = [...paragraph.matchAll(/\bNIP\s*(?:nr\.?\s*)?:?\s*((?:PL\s?)?[\d\s-]{10,16}\d)/gu)].map((found) => found[1]!.replace(/\D/gu, "").slice(-10));
     if (item.nip && documentNips.length && !documentNips.includes(item.nip)) issues.push(`NIP w KRS: ${item.nip} — dokument podaje ${documentNips.join(", ")}`);
     lines.push(issues.length
       ? `- KRS ${item.krs}: NIEZGODNE z dokumentem: ${issues.join("; ")}.`
-      : `- KRS ${item.krs}: zgodne z dokumentem (nazwa${item.seat ? ", siedziba" : ""}${item.nip && documentNips.length ? ", NIP" : ""}).`);
+      : `- KRS ${item.krs}: zgodne z dokumentem (${named ? "nazwa" : "nazwy nie porównano: w dokumencie jest symbol"}${item.seat ? ", siedziba" : ""}${item.nip && documentNips.length ? ", NIP" : ""}).`);
   }
   if (!lines.length) return "";
   return [

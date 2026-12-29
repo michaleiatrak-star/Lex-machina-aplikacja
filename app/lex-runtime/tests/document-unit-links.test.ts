@@ -57,7 +57,7 @@ describe("a reference to a numbered unit of a case document is linked (user repo
     const answer = "Wezwanie z 3 grudnia 2024 r. żąda 60 000 zł. Pozwany powołuje załącznik nr 3, a § 4 umowy określa kaucję. Art. 484 § 2 KC pozwala miarkować karę.";
     const result = processDocumentCitationMarkers(answer, [demandText as never, pleading as never]);
     const labels = result.citations.map((citation) => citation.label);
-    expect(labels).toEqual(["wezwanie, 3 grudnia 2024, s. 1", "wezwanie, 60 000 zł, s. 1", "dokument, załącznik nr 3, s. 3", "dokument, § 4, s. 3"]);
+    expect(labels).toEqual(["wezwanie, 3 grudnia 2024, s. 1", "wezwanie, 60 000 zł (podana w piśmie), s. 1", "dokument, załącznik nr 3, s. 3", "dokument, § 4, s. 3"]);
     const money = result.citations[1]!;
     expect(money.contextText.slice(money.highlightStart, money.highlightEnd)).toBe("60.000,00 zł");
     // "art. 484 § 2 KC" is a statute: no link.

@@ -257,6 +257,8 @@ import { findWsdRuling, wsdNumber, wsdPrefetchPrompt } from "./courts/wsd-portal
 import { wsdRulingsByIssue, wsdSecondRound, wsdTopicPrompt } from "./courts/wsd-topics.js";
 import { commonCourtIssuePrompt, commonCourtRulingsByIssue } from "./courts/common-court-issue.js";
 import { caseFocus, caseIssue, ethicsInScope, issuePassages, issuePassagesPrompt, type FilePassage } from "./case-issue.js";
+import { DOCUMENT_FORMALITIES_RULE, documentFormalities, documentFormalitiesWarning, givenDocumentsFormalities } from "./document-formalities.js";
+import { LETTER_FORMALITIES_RULE, letterFormalities, letterFormalitiesWarning } from "./letter-formalities.js";
 import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaPointEdits, STRENGTH_POINT_EDITS } from "./pleading-standard.js";
 import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrection, strengthGaps, passageUsed } from "./answer-strength.js";
 import { firmLegendPrompt, firmTokens, genderLegend, identityLegendPrompt, personTokens, sameFirmGroups, samePersonGroups } from "./privacy/identity-legend.js";
@@ -286,7 +288,7 @@ import { buildAccentMap, restoreAccents, type AccentMap } from "./accent-restora
 import { splitContractEdits, type ContractEdit } from "./contract-final-edits.js";
 import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, POINT_EDITS_ROUND, type AnswerCorrection } from "./answer-corrections.js";
 import { executiveSkillTexts } from "./accent-restoration-corpus.js";
-import { classifyDocument, recognisedDocumentsPrompt, type RecognisedDocument } from "./document-kind.js";
+import { classifyDocument, documentProvenance, recognisedDocumentsPrompt, type RecognisedDocument } from "./document-kind.js";
 import {
   ANALYSIS_INTENT,
   classifyTask,
@@ -367,6 +369,7 @@ import { markdownSection } from "./checkpoint-skill-sections.js";
 import { MINIMUM_PAY_TITLE, minimumPayFrom, settleStatutoryCheck, statutoryCatalogue, type MinimumPay } from "./contract-statutory.js";
 import { CONTRACT_TYPE_LABELS, SUBJECT_LABELS, SUBJECT_MODULES, articleUnit, contractFlags, contractGraph, contractGraphPrompt, contractRegime, subjectProvisions, type ContractGraph, type FlagBasis } from "./contract-graph.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
+import { sourceFigures, unusedSourceDocuments, unusedSourcesWarning } from "./document-source.js";
 import { registryConsistencyText, registryFactsText } from "./privacy/registry-enrichment.js";
 import { peselCheckText } from "./privacy/pesel-check.js";
 import { documentQuoteFindings, quoteCorrectionPrompt, statuteQuoteFindings } from "./quote-source-check.js";
@@ -3803,6 +3806,11 @@ export class SafeSessionExecutor implements SessionExecutor {
                 images: attachment.images?.length ?? 0
               })
             }))
+            .map((document) => {
+              if (documentProvenance(document) !== "ZRODLO") return document;
+              const figures = sourceFigures(attachments.find((attachment) => attachment.documentId === document.documentId)!.chunks.map((chunk) => chunk.text).join("\n"));
+              return figures.length ? { ...document, figures } : document;
+            })
         : [];
     if (recognisedDocuments.length || pastedFiles.length) {
       if (recognisedDocuments.length) {
@@ -5064,6 +5072,17 @@ export class SafeSessionExecutor implements SessionExecutor {
         const draftsLetter = courtPleading || [skill, taskRoute.then].some((name) => /^pisma-/.test(name ?? ""));
         // A letter, a regulation or a contract over ~10 pages: written in parts (long-document.ts).
         if (draftsLetter || skill === "analizator-umow-v1") pathSections.push(longDocumentRule(request.model.startsWith("local/")));
+        if (draftsLetter && polishSystem) pathSections.push(LETTER_FORMALITIES_RULE);
+        if (skill === "analizator-umow-v1" && polishSystem) {
+          pathSections.push(DOCUMENT_FORMALITIES_RULE);
+          const given = givenDocumentsFormalities([
+            ...attachments
+              .filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE")
+              .map((attachment, index) => ({ name: `dokument ${index + 1}`, text: attachment.chunks.map((chunk) => chunk.text).join("\n") })),
+            { name: "tekst z wiadomości", text: latestUserTurn(request.query) }
+          ]);
+          if (given) pathSections.push(given);
+        }
         const sharedForSkill = [
           "shared/UNIVERSAL-RUNTIME-ADAPTER.md",
           ...(draftsLetter && attachments.length > 0 ? ["shared/FAKTY_v2.md"] : [])
@@ -7110,6 +7129,16 @@ export class SafeSessionExecutor implements SessionExecutor {
       }
     }
 
+    // A list of claims that leaves out a source document with its own sum or quantity: named, without a model round.
+    if (checksOn && !astLines && !request.documentAstOutput) {
+      const unused = unusedSourceDocuments(modelOutput, recognisedDocuments.map((document) => ({ label: document.label, figures: document.figures ?? [] })));
+      if (unused.length) {
+        modelOutput = `${modelOutput.trimEnd()}\n\n${unusedSourcesWarning(unused)}`;
+        releasedDraft = releaseModelUnverifiedMarkers(modelOutput);
+        audit.record("gate", "UNUSED_SOURCE_DOCUMENTS", "DEGRADED", { documents: unused.map((document) => document.label).slice(0, 10) });
+      }
+    }
+
     // Model-written ✅ markers are claims, not verification: only the ledger
     // marker is shown, so a rewritten link or date cannot block the answer.
     const ledgerBackedOutput =
@@ -8085,7 +8114,16 @@ export class SafeSessionExecutor implements SessionExecutor {
     const stepNote = pleadingSteps
       ? [documentRegister.length ? registerTable(documentRegister, false) : "", stFinal(pleadingSteps)].filter(Boolean).join("\n\n")
       : "";
-    const withSteps = stepNote ? `${demotedText.trimEnd()}\n\n---\n\n${stepNote}` : demotedText;
+    // The formal requirements of the letter, checked on the letter as it stands now, without the model.
+    const letterData = freeText && legalTurn && polishSystem && !stepWithoutLetter ? letterFormalities(writtenLetter ?? demotedText) : null;
+    if (letterData) audit.record("gate", "LETTER_FORMALITIES", letterData.missing.length ? "DEGRADED" : "OK", { procedure: letterData.procedure, stage: letterData.stage, missing: letterData.missing.map((item) => item.datum), excess: letterData.excess });
+    // Any other document: a contract, regulations, a resolution, a power of attorney, a will.
+    const documentData = !letterData && freeText && legalTurn && polishSystem && !stepWithoutLetter ? documentFormalities(writtenLetter ?? demotedText) : null;
+    if (documentData) audit.record("gate", "DOCUMENT_FORMALITIES", documentData.missing.length || documentData.form.length ? "DEGRADED" : "OK", { kind: documentData.kind, missing: documentData.missing.map((item) => item.datum), form: documentData.form });
+    const formalNote = letterData && (letterData.missing.length || letterData.excess.length) ? letterFormalitiesWarning(writtenLetter ?? demotedText) : documentData ? documentFormalitiesWarning(writtenLetter ?? demotedText) : null;
+    const letterDataNote = formalNote ? `⚠️ Kontrola aplikacji: ${formalNote}.` : "";
+    const underLetter = [letterDataNote, stepNote ? `---\n\n${stepNote}` : ""].filter(Boolean).join("\n\n");
+    const withSteps = underLetter ? `${demotedText.trimEnd()}\n\n${underLetter}` : demotedText;
     // Offline: the answer says what it rests on (the local copy, no ELI check), before the disclaimer.
     const closingText = offline && freeText && legalAnswer(withSteps) ? `${withSteps.trimEnd()}\n\n_${OFFLINE_ANSWER_NOTE}_` : withSteps;
     const disclaimerTexts =

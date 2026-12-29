@@ -1003,6 +1003,68 @@
   background: var(--lm-s1);
 }
 
+.chat-composer .chat-composer-fold {
+  float: right;
+  min-height: 0;
+  margin-left: var(--lx-space-2);
+  padding: var(--lx-space-0-5) var(--lx-space-2-5);
+  font-size: var(--lx-text-micro);
+}
+
+/* Folded: one line of facts, the text field and the buttons. The files panel is not part of it. */
+.chat-composer.is-folded > .chat-composer-meta > .case-usage-note,
+.chat-composer.is-folded > .chat-path-register,
+.chat-composer.is-folded > .chat-attachment-chips,
+.chat-composer.is-folded > .chat-action-result,
+.chat-composer.is-folded > .chat-delivery {
+  display: none;
+}
+
+.lex-workspace .matter-thread-view .chat-panel > .chat-composer.is-folded > textarea,
+.lex-workspace .chat-panel > .chat-composer.is-folded > textarea {
+  min-height: 0;
+  height: 2.4em;
+}
+
+.chat-ready-files {
+  display: grid;
+  gap: var(--lx-space-2);
+}
+
+.chat-ready-files ul {
+  display: grid;
+  gap: var(--lx-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-ready-files li {
+  display: grid;
+  gap: var(--lx-space-1);
+  min-width: 0;
+  padding: var(--lx-space-2-5);
+  border: 1px solid var(--lm-l3);
+  border-radius: var(--lx-radius-5);
+  background: var(--lm-s1);
+}
+
+.chat-ready-files small {
+  color: var(--lm-t3);
+  font-size: var(--lx-text-micro);
+}
+
+.chat-ready-file-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.chat-ready-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lx-space-1-5);
+}
+
 .chat-composer-meta {
   display: flex;
   flex-wrap: wrap;
@@ -3577,6 +3639,8 @@ mark.restored {
 
 .chat-attachment-chips {
   display: flex;
+  overflow-y: auto;
+  max-height: 8.5rem;
   flex-wrap: wrap;
   gap: var(--lx-space-1-5);
   margin: 0 0 8px;

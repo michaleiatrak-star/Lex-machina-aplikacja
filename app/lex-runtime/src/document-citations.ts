@@ -3,7 +3,8 @@ import type {
   SessionDocumentAttachment
 } from "./session-executor.js";
 import { CASE_MATERIAL_MARKER_TEXT } from "./finalization-gate.js";
-import { classifyDocument } from "./document-kind.js";
+import { classifyDocument, type DocumentKind } from "./document-kind.js";
+import { inFunction, isFormula, isSumOf, moneyValue, sourceRank, writtenMoney } from "./document-source.js";
 
 export type PublicDocumentCitation = {
   citationId: string;
@@ -517,7 +518,7 @@ function linkDocumentUnits(text: string, entries: ChunkEntry[]): { text: string;
   return { text: output + text.slice(cursor), linked };
 }
 
-type Anchor = { label: string; key: string; locate: (text: string) => { start: number; end: number } | undefined };
+type Anchor = { label: string; key: string; money?: string; date?: true; locate: (text: string) => { start: number; end: number } | undefined };
 
 const MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"];
 const MONEY = /(?<![\p{L}\d,.])\d{1,3}(?:[ .  ]\d{3})*(?:,\d{1,2})?\s*(?:zł|złotych|PLN)(?![\p{L}])/gu;
@@ -527,9 +528,6 @@ const MONEY = /(?<![\p{L}\d,.])\d{1,3}(?:[ .  ]\d{3})*(?:,\d{1,2})?\s*(?:zł|
 const RULING_BEFORE_DATE = /(?:\b[A-Z][A-Za-z]{0,4}\s+\d{1,5}\/\d{2,4}|\bnr\.?\s*[\dIVXLC]{1,6}(?:\/[\dIVXLC]{1,6}){1,2}|\b(?:wyrok\p{L}*|postanowieni\p{L}*|orzeczeni\p{L}*|uchwał\p{L}*|decyzj\p{L}*|obwieszczeni\p{L}*|ustaw\p{L}*|rozporządzeni\p{L}*))\s*(?:\([^)]{0,40}\)\s*)?(?:z\s+dnia|z|dnia|of)?\s*$/u;
 const DATE = new RegExp(`(?<![\\d.])(\\d{1,2})(?:\\.(\\d{1,2})\\.|\\s+(${MONTHS.join("|")})\\s+)(\\d{4})(?!\\d)`, "giu");
 
-function moneyKey(text: string): string {
-  return text.replace(/\s*(?:zł|złotych|PLN)$/u, "").replace(/[ .  ]/gu, "").replace(/,0+$/u, "");
-}
 function dateKey(match: RegExpExecArray): string {
   const month = match[2] ? Number(match[2]) : MONTHS.indexOf(match[3]!.toLocaleLowerCase("pl")) + 1;
   return `${match[4]}-${String(month).padStart(2, "0")}-${match[1]!.padStart(2, "0")}`;
@@ -540,6 +538,13 @@ function firstMatching(pattern: RegExp, key: (match: RegExpExecArray) => string,
     let match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) if (key(match) === wanted) return { start: match.index, end: match.index + match[0].length };
     return undefined;
+  };
+}
+// The place where the sum stands in its function ("Razem: 6361,20"), else its first one.
+function locateMoney(value: string) {
+  return (text: string) => {
+    const places = writtenMoney(text).filter((item) => item.value === value);
+    return places.find((item) => inFunction(text, item.start)) ?? places[0];
   };
 }
 function phrase(pattern: RegExp) {
@@ -585,8 +590,8 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
     add(match.index! + match[0].length, { label: `${kind.toLowerCase()} nr ${match[2]}`, key: `${kind}${match[2]}`, locate: phrase(new RegExp(`(?<![\\p{L}])${kind === "Załącznik" ? "załącznik\\p{L}*" : "dow[óo]d\\p{L}*"}\\s+(?:nr|numer)\\s*${match[2]}(?!\\d)`, "iu")) });
   }
   for (const match of text.matchAll(MONEY)) {
-    const key = moneyKey(match[0]);
-    add(match.index! + match[0].length, { label: match[0].replace(/\s+/gu, " "), key: `zł${key}`, locate: firstMatching(MONEY, (found) => moneyKey(found[0]), key) });
+    const key = moneyValue(match[0]);
+    add(match.index! + match[0].length, { label: match[0].replace(/\s+/gu, " "), key: `zł${key}`, money: key, locate: locateMoney(key) });
   }
   const dates = new RegExp(DATE.source, DATE.flags);
   let date: RegExpExecArray | null;
@@ -599,7 +604,7 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
     const key = dateKey(date);
     // After the year's "r." ("4 maja 2026 r. [dokument]"), never between them.
     const year = /^\s*[rR]\.(?!\p{L})/u.exec(after);
-    add(date.index + date[0].length + (year ? year[0].length : 0), { label: date[0], key: `d${key}`, locate: firstMatching(DATE, dateKey, key) });
+    add(date.index + date[0].length + (year ? year[0].length : 0), { label: date[0], key: `d${key}`, date: true, locate: firstMatching(DATE, dateKey, key) });
   }
   // A quote is linked as a quote (linkUnmarkedQuotes, the model's marker): nothing inside it twice.
   const quotes = [...text.matchAll(/„[^„”]*”|“[^“”]*”/gu)].map((quote) => ({ start: quote.index!, end: quote.index! + quote[0].length }));
@@ -608,8 +613,19 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
   const owners = new Map<string, ChunkEntry | null>();
   const owner = (anchor: Anchor): ChunkEntry | null => {
     if (!owners.has(anchor.key)) {
-      const found = entries.filter((entry) => anchor.locate(entry.chunk.text));
-      owners.set(anchor.key, new Set(found.map((entry) => entry.attachment.documentId)).size === 1 ? found[0]! : null);
+      let found = entries.filter((entry) => anchor.locate(entry.chunk.text));
+      const documents = () => new Set(found.map((entry) => entry.attachment.documentId)).size;
+      // A sum or a date in several documents: the one that sets it before the letters repeating it
+      // (report 2026-12-29: the sum of an invoice was linked to the client's own complaint).
+      if ((anchor.money || anchor.date) && documents() > 1) {
+        const best = Math.min(...found.map((entry) => sourceRank(documentKind(entry.attachment))));
+        found = found.filter((entry) => sourceRank(documentKind(entry.attachment)) === best);
+        if (anchor.money && documents() > 1) {
+          const own = found.filter((entry) => inFunction(entry.chunk.text, anchor.locate(entry.chunk.text)!.start));
+          if (own.length) found = own;
+        }
+      }
+      owners.set(anchor.key, documents() === 1 ? found[0]! : null);
     }
     return owners.get(anchor.key)!;
   };
@@ -646,6 +662,12 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
     if (/\[\[LEXDOC:/u.test(text.slice(sentenceStart, sentenceEnd))) continue;
     const entry = owner(anchor);
     if (!entry) continue;
+    // The answer's own sum of the figures beside it is a calculation, not a letter's evidence.
+    if (anchor.money && sourceRank(documentKind(entry.attachment)) > 1) {
+      const next = text.indexOf("\n\n", end);
+      const beside = writtenMoney(text.slice(Math.max(0, paragraph), next < 0 ? text.length : next)).map((item) => item.value);
+      if (isSumOf(anchor.money, beside)) continue;
+    }
     seen.add(anchor.key);
     output += text.slice(cursor, end) + ` [[LEXDOC:${entry.attachment.documentId}:${entry.chunk.index}:a${list.length}]]`;
     list.push(anchor);
@@ -718,7 +740,7 @@ function linkUnmarkedQuotes(
       autoLinked += 1;
       continue;
     }
-    if (!attributedToDocument(text, match.index, match.index + match[0].length)) continue;
+    if (isFormula(quote) || !attributedToDocument(text, match.index, match.index + match[0].length)) continue;
     // "przelewem na rachunek nr …, z tytułem „Zwrot pożyczki z 12.03.2026”": the title the payer is to write.
     if (/(?:\bz\s+tytułem|\btytu[łl]\p{L}*\s+(?:przelewu|wpłaty|płatności)|\bz\s+dopiskiem)\s*:?\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
     // "**Proponowane brzmienie tezy we wniosku dowodowym:** „na okoliczność…”": the answer's own proposal.
@@ -776,11 +798,20 @@ export function documentCitationSystemPrompt(
 
 // Which document a point or an amount is in, by its recognised kind ("porozumienie",
 // "wezwanie"): a file name may carry personal data and is not sent.
+const documentKinds = new WeakMap<SessionDocumentAttachment, DocumentKind>();
+function documentKind(attachment: SessionDocumentAttachment): DocumentKind {
+  let kind = documentKinds.get(attachment);
+  if (!kind) {
+    kind = classifyDocument({ text: attachment.chunks.map((chunk) => chunk.text).join("\n").slice(0, 6_000) });
+    documentKinds.set(attachment, kind);
+  }
+  return kind;
+}
 const documentNames = new WeakMap<SessionDocumentAttachment, string>();
 function documentName(attachment: SessionDocumentAttachment): string {
   let name = documentNames.get(attachment);
   if (!name) {
-    const kind = classifyDocument({ text: attachment.chunks.map((chunk) => chunk.text).join("\n").slice(0, 6_000) });
+    const kind = documentKind(attachment);
     name = kind.category === "INNE" ? "dokument" : kind.label.split(/\s*[/(]/u)[0]!.trim();
     documentNames.set(attachment, name);
   }
@@ -884,7 +915,9 @@ function processMarkers(
     const marker = `[[LEXDOCREF:${citationId}]]`;
     const unit = match[3] === "u" ? Number(match[4]) : undefined;
     const anchor = match[3] === "a" ? anchors.list[Number(match[4])] : undefined;
-    const quote = unit === undefined && !anchor ? quoteBefore(text, match.index) : undefined;
+    const quoted = unit === undefined && !anchor ? quoteBefore(text, match.index) : undefined;
+    // The answer's own calculation in quotation marks is linked, not checked as the document's words.
+    const quote = quoted && isFormula(quoted) && !locateQuote(cited.chunk.text, quoted) ? undefined : quoted;
     let resolved = cited;
     let location = unit !== undefined
       ? unitLocation(cited.chunk.text, unit)
@@ -924,7 +957,7 @@ function processMarkers(
       label: unit !== undefined
         ? `${documentName(resolved.attachment)}, pkt ${unit}, ${pageLabel}`
         : anchor
-          ? `${documentName(resolved.attachment)}, ${anchor.label}, ${pageLabel}`
+          ? `${documentName(resolved.attachment)}, ${anchor.label}${anchor.money && sourceRank(documentKind(resolved.attachment)) === 3 ? " (podana w piśmie)" : ""}, ${pageLabel}`
           : `${documentLabel(resolved.attachment)}, ${pageLabel}`,
       ...(resolved.attachment.caseId
         ? { caseId: resolved.attachment.caseId }

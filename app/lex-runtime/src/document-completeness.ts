@@ -1,3 +1,6 @@
+import { documentFormalitiesWarning } from "./document-formalities.js";
+import { letterFormalitiesWarning } from "./letter-formalities.js";
+import { activeCountry } from "./jurisdiction.js";
 import type { LegalDocumentAst } from "./legal-document-ast.js";
 
 // Not a field: an alias of the anonymizer, a document reference, an editorial "[...]" or "[sic]", a verification marker.
@@ -38,5 +41,8 @@ export function documentCompletenessWarnings(ast: LegalDocumentAst, text: string
   if (SIGNED_TYPES.has(ast.documentType) && !contractLines && !ast.blocks.some((block) => block.type === "signature")) {
     warnings.push("brak bloku podpisu");
   }
+  const options = { signature: false };
+  const formalities = activeCountry() !== "PL" ? null : ((ast.documentType === "contract" ? null : letterFormalitiesWarning(text, options)) ?? documentFormalitiesWarning(text, options));
+  if (formalities) warnings.push(formalities);
   return warnings;
 }

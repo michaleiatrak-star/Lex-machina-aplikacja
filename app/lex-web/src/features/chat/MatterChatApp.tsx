@@ -49,6 +49,8 @@ import { CaseContactsCard } from "../cases/CaseContactsCard.js";
 import { ProvisionPreview } from "../library/ProvisionPreview.js";
 import { CaseLawPreview, attributedSentence, caseLawDocument, caseLawReferences, isCaseLawSource } from "../library/CaseLawPreview.js";
 import { MandatoryPathDetails } from "./MandatoryPathDetails.js";
+import { ComposerFoldButton, useComposerFold } from "./ComposerFold.js";
+import { hasNewFile, ReadyFiles, readyFiles } from "./ReadyFiles.js";
 import { latestPath, pagesSentLabel, PathStepRegister } from "./PathStepRegister.js";
 
 import { PipelineChoices } from "./PipelineChoices";
@@ -136,6 +138,7 @@ import {
   getVisionOcrStatus,
   keepAllDirectives,
   listCaseArtifacts,
+  type CaseArtifact,
   getPickedDocuments,
   listCaseFiles,
   savePickedDocuments,
@@ -1794,6 +1797,8 @@ export default function MatterChatApp({
   const [provisionPreview, setProvisionPreview] = useState<string | null>(null);
   // Current names of documents made by a model (renamed in the case files or
   // in the chat card); the thread keeps the name given at generation.
+  const [artifacts, setArtifacts] = useState<CaseArtifact[]>([]);
+  const knownArtifacts = useRef<{ caseId: string; ids: ReadonlySet<string> } | null>(null);
   const [artifactNames, setArtifactNames] =
     useState<Record<string, string>>({});
   const [guidePleadingArtifact, setGuidePleadingArtifact] = useState<{ caseId: string; artifactId: string } | null>(null);
@@ -2070,6 +2075,7 @@ export default function MatterChatApp({
   useEffect(() => applyChatTextSize(chatTextSize), [chatTextSize]);
   const [pendingFirstMessage, setPendingFirstMessage] = useState<{caseId: string; text: string} | null>(start?.firstMessage ? { caseId: start.caseId, text: start.firstMessage } : null);
   const [executing, setExecuting] = useState(false);
+  const [composerFolded, setComposerFolded] = useComposerFold(caseId, executing);
   // A running answer or automatic pleading steps keep the session open: the window locked after
   // 15 minutes without mouse or keys in the middle of the X P 19/26 pipeline, when the step's
   // connection dropped (D13, 2026-12-16). Only while work runs; idle locking applies after it.
@@ -3020,13 +3026,23 @@ export default function MatterChatApp({
   useEffect(() => {
     let cancelled = false;
     setProtectedArtifactIds(new Set());
+    // Another case never shows the files of the one before it.
+    if (knownArtifacts.current?.caseId !== caseId) setArtifacts([]);
     if (!caseId) {
       setArtifactNames({});
+      setArtifacts([]);
       return;
     }
     void listCaseArtifacts(caseId)
       .then((list) => {
         if (!cancelled) {
+          // A new file opens the docked side panel; a narrow window has no room beside the chat.
+          if (hasNewFile(knownArtifacts.current, caseId, list) && window.matchMedia("(min-width: 1280px)").matches) {
+            setPickerTab("case");
+            setCaseFilePickerOpen(true);
+          }
+          knownArtifacts.current = { caseId, ids: new Set(list.map((item) => item.artifactId)) };
+          setArtifacts(list);
           setArtifactNames(
             Object.fromEntries(list.map((item) => [item.artifactId, item.filename]))
           );
@@ -3041,8 +3057,10 @@ export default function MatterChatApp({
     };
   }, [caseId, workspaceRefresh]);
 
-  const rememberArtifactName = (artifactId: string, filename: string) =>
+  const rememberArtifactName = (artifactId: string, filename: string) => {
     setArtifactNames((current) => ({ ...current, [artifactId]: filename }));
+    setArtifacts((current) => current.map((item) => (item.artifactId === artifactId ? { ...item, filename } : item)));
+  };
 
   useEffect(() => {
     setPickerTab("case");
@@ -7318,7 +7336,8 @@ export default function MatterChatApp({
               onProcessAll={(files, keepClear) => void processAllCaseFilesForChat(files, keepClear)}
               onPostpone={(uploadId) => setChatAddedFiles((current) => current.filter((entry) => entry.uploadId !== uploadId))}
             />
-            <div className="chat-composer">
+            <div className={composerFolded ? "chat-composer is-folded" : "chat-composer"}>
+              <ComposerFoldButton folded={composerFolded} onToggle={() => setComposerFolded((current) => !current)} />
               <div className="chat-composer-meta">
                 {individual && !selectedCase?.displayName ? (
                   <span>{t("Rozmowa")}: {t("nazwa z pierwszego pytania")}</span>
@@ -7586,6 +7605,9 @@ export default function MatterChatApp({
                     </Button>
                   </div>
                   {pickerNotice ? <p className="chat-inline-error" role="status">{pickerNotice}</p> : null}
+                  {caseId && (canReadCaseOriginals || canAnalyzeCase) ? (
+                    <ReadyFiles key={`ready:${caseId}`} caseId={caseId} files={readyFiles(artifacts, messages, canReadCaseOriginals)} canReadOriginals={canReadCaseOriginals} />
+                  ) : null}
                   {documentFit?.estimate ? (
                     <div
                       className={`chat-file-fit ${documentFit.estimate.fits ? "" : "chat-file-fit-over"}`}
