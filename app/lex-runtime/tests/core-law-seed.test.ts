@@ -62,18 +62,19 @@ describe("the ELI copy shipped with the installer", () => {
     expect(state.acts["DU/2024/1564"].fetchedAt).toBe("2026-11-18T00:00:00.000Z");
   });
 
-  it("gives a copy that holds only a scan's title page the text read by OCR, and nothing else", () => {
+  it("gives a copy that holds only a scan's title page the text read by OCR, and one read with fewer articles the fuller text", () => {
     const seed = dir("seed");
     const user = dir("user");
     const scan = { textSource: "ocr", articleCount: 79 };
-    writeSeed(seed, { "DU/1982/98": act("DU/1982/98", scan), "DU/1980/48": act("DU/1980/48", scan), "DU/2020/7": act("DU/2020/7") }, ["DU_1982_98.json", "DU_1980_48.json", "DU_2020_7.json"]);
-    for (const name of ["DU_1982_98.json", "DU_1980_48.json", "DU_2020_7.json"]) fs.writeFileSync(path.join(user, name), JSON.stringify({ eli: "own" }));
+    writeSeed(seed, { "DU/1982/98": act("DU/1982/98", scan), "DU/1980/48": act("DU/1980/48", { textSource: "ocr", articleCount: 17 }), "DU/2011/382": act("DU/2011/382", { textSource: "ocr", articleCount: 12 }), "DU/2020/7": act("DU/2020/7") }, ["DU_1982_98.json", "DU_1980_48.json", "DU_2011_382.json", "DU_2020_7.json"]);
+    for (const name of ["DU_1982_98.json", "DU_1980_48.json", "DU_2011_382.json", "DU_2020_7.json"]) fs.writeFileSync(path.join(user, name), JSON.stringify({ eli: "own" }));
     fs.writeFileSync(path.join(user, "index.json"), JSON.stringify({ blockedUntil: null, acts: {
       "DU/1982/98": act("DU/1982/98", { textSource: "pdf", articleCount: 0, lastError: "OCR skanu ELI nie powiódł się (strona 43)" }),
       "DU/1980/48": act("DU/1980/48", { textSource: "ocr", articleCount: 17 }),
+      "DU/2011/382": act("DU/2011/382", { textSource: "ocr", articleCount: 10 }),
       "DU/2020/7": act("DU/2020/7", { articleCount: 0 })
     } }));
-    expect(seedCoreLawCopy(user, seed).added).toEqual(["DU/1982/98"]);
+    expect(seedCoreLawCopy(user, seed).added).toEqual(["DU/1982/98", "DU/2011/382"]);
     const held = (name: string) => JSON.parse(fs.readFileSync(path.join(user, name), "utf8")).eli;
     expect([held("DU_1982_98.json"), held("DU_1980_48.json"), held("DU_2020_7.json")]).toEqual(["DU_1982_98.json", "own", "own"]);
     expect(JSON.parse(fs.readFileSync(path.join(user, "index.json"), "utf8")).acts["DU/1982/98"]).toMatchObject({ articleCount: 79, lastError: null });

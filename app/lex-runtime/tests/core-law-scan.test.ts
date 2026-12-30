@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  articleMark,
   CoreLawIndex,
   coreLawEliCaution,
   repairDzuPdfEncoding,
@@ -99,8 +100,8 @@ describe("scanned ELI PDFs", () => {
     index.load(tempDir("lex-core-scan-corpus-"));
     index.addUserAct({ currentEli: "DU/2009/858", baseEli: "DU/2009/858", title: "Umowa" }, "admin");
     await settled(index);
-    expect(progress).toEqual({ eli: "DU/2009/858", phase: "ocr", done: 26, total: 30 });
-    expect(seen.slice(0, 25)).toEqual(Array.from({ length: 25 }, (_, i) => [i + 2])); // each page saved as it is read
+    expect(progress).toEqual({ eli: "DU/2009/858", phase: "ocr", done: 27, total: 31 });
+    expect(seen.slice(0, 26)).toEqual(Array.from({ length: 26 }, (_, i) => [i + 1])); // each page saved as it is read
     expect(index.summary("DU/2009/858")!.lastError).toContain("worker crashed");
     expect(index.status().progress).toBeNull();
 
@@ -139,7 +140,8 @@ describe("scanned ELI PDFs", () => {
     index.addUserAct({ currentEli: "DU/2009/858", baseEli: "DU/2009/858", title: "Umowa o zasadach małego ruchu granicznego" }, "admin");
     await settled(index);
 
-    expect(batches).toEqual(Array.from({ length: 45 }, (_, i) => [i + 2]));
+    // The first page is tried too: its heading may stand over an image; here its own text is the fuller one.
+    expect(batches).toEqual(Array.from({ length: 46 }, (_, i) => [i + 1]));
     const record = index.currentRecord("DU/2009/858")!;
     expect(record.textSource).toBe("ocr");
     expect(record.ocrPages).toHaveLength(45);
@@ -178,14 +180,38 @@ describe("scanned ELI PDFs", () => {
       return { seen, record: index.record("DU/2007/674")! };
     };
     const cotif = await read((page) => page <= 30);
-    expect(cotif.seen.length).toBe(29 + 3 + 12);
+    expect(cotif.seen.length).toBe(30 + 3 + 12);
     expect(cotif.record.articleOrder).toHaveLength(30);
     expect(cotif.record.text).not.toContain("carrier");
     // A Polish annex near the end: everything is read, each page once.
     const annex = await read((page) => page <= 30 || page >= 92);
-    expect(annex.seen.length).toBe(99);
-    expect(new Set(annex.seen).size).toBe(99);
+    expect(annex.seen.length).toBe(100);
+    expect(new Set(annex.seen).size).toBe(100);
     expect(annex.record.articleOrder).toHaveLength(39);
+  });
+
+  it("reads a page whose heading stands over an image; a whole text page beside a scan is not read (DU/2011/382)", async () => {
+    const heading = "382\nPROTOKÓŁ DO KONWENCJI\npodaje do powszechnej wiadomości:";
+    const whole = `Artykuł 9\n${"Pełna strona tekstu protokołu. ".repeat(60)}`;
+    const pdf = { extract: async () => ({ text: "", pages: 5, bytes: 4, pageTexts: [heading, "", "", "", whole] }) };
+    const seen: number[] = [];
+    const page: Record<number, string> = {
+      1: `${heading}\nArtykuł 1\nDla celów niniejszego Protokołu wyrażenie oznacza Konwencję.\nArtykuł 2\nArtykuł 23 Konwencji zostaje zmieniony.`,
+      2: "Artykuł 3\nProtokół pozostaje otwarty do podpisu.", 3: "Artykuł 4\nProtokół wejdzie w życie.", 4: "Artykuł 5\nWypowiedzenie."
+    };
+    const ocr = { recognizePages: async (_data: Uint8Array, pages: number[]) => { seen.push(...pages); return pages.map((n) => ({ page: n, text: page[n]! })); } };
+    const { fetcher } = fakeEli({ "DU/2011/382": { title: "Protokół do Konwencji", type: "Protokół", status: "obowiązujący", textPDF: true } });
+    const index = new CoreLawIndex(tempDir("lex-core-scan-"), fetcher, pdf, () => Date.parse("2026-12-30T10:00:00Z"), 0, ocr);
+    index.load(tempDir("lex-core-scan-corpus-"));
+    index.addUserAct({ currentEli: "DU/2011/382", baseEli: "DU/2011/382", title: "Protokół" }, "admin");
+    await settled(index);
+    expect(seen).toEqual([1, 2, 3, 4]);
+    expect(index.record("DU/2011/382")!.articleOrder).toEqual(["1", "2", "3", "4", "5", "9"]);
+  });
+
+  it("an article's mark with one letter misread starts the article (DU/1948/190)", () => {
+    expect(["Arł. 18. 1. Przepisów", "Ari. 7. Tekst", "Ant, 5a. Tekst"].map(articleMark)).toEqual(["Art. 18. 1. Przepisów", "Art. 7. Tekst", "Art. 5a. Tekst"]);
+    for (const line of ["Art. 18. 1. Przepisów", "Akt. 5. Tekst", "Ark. 3. Mapa", "por. Arł. 18. Tekst", "Ar. 5 ha"]) expect(articleMark(line)).toBe(line);
   });
 
   it("reports an ELI scan without the act text and retries it only daily", async () => {
