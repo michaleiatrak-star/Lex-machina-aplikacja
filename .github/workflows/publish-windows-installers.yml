@@ -89,7 +89,7 @@ jobs:
           done
       - name: Read the acts from ELI
         continue-on-error: true
-        run: node app/lex-runtime/dist/core-law-seed-build.js "Wersja rozwojowa rozpakowana" core-law-seed --max-minutes 170 --full-catalog
+        run: node app/lex-runtime/dist/core-law-seed-build.js "Wersja rozwojowa rozpakowana" core-law-seed --max-minutes 170 --full-catalog --ocr-pages core-law-ocr
       - name: Pack
         shell: bash
         run: |

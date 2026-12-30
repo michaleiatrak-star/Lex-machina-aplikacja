@@ -37,7 +37,7 @@ import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
 import { findMszTreaty, MSZ_TREATIES } from "./eli/msz-treaties.js";
-import { isTreaty, linesByColumn, polishPart, polishTextWhole, treatyHeading } from "./eli/treaty-text.js";
+import { consecutiveHeadings, isTreaty, linesByColumn, polishPart, polishTextWhole, foreignPage, translationProbes, treatyHeading } from "./eli/treaty-text.js";
 
 // The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
 // Off with LEX_ELI_FULL_CATALOG=0 (a slow link); Polish law only.
@@ -279,6 +279,9 @@ const CORE_LAW_PDF_LIMITS = { maxBytes: 128 * 1024 * 1024, maxPages: 5_000, maxT
 const PDF_TIMEOUT_MS = 10 * 60_000;
 // Strona, na której po usunięciu nagłówka Dz.U. zostaje mniej znaków, jest skanem.
 const OCR_MIN_PAGE_CHARS = 40;
+// In a scan, a page next to an image page with less text than this may hold only the issue's heading over an
+// image (DU/2011/382: art. 1-2 of the protocol; headings have 470-1050 characters, whole pages over 1700).
+const OCR_PART_PAGE_CHARS = 1_200;
 // OCR idzie strona po stronie, każda zapisywana od razu: strona trwa 2-4 min na słabszym komputerze,
 // a przerwana partia 25 stron traciła całą pracę i zaczynała się od nowa (raport z testów 0.2.61).
 const OCR_BATCH_PAGES = 1;
@@ -1100,7 +1103,8 @@ function eliOrder(eli: string): [number, number] {
  * same act maps): every act the user's copy does not hold yet is taken from it, so the acts are
  * there at the first start instead of downloading for an hour. Acts already held stay (they may
  * be newer); the daily ELI check then keeps all of them current. A seed entry without its text
- * (ELI had none, a scan without OCR) is not copied: the user's copy tries it itself.
+ * (ELI had none, a scan without OCR) is not copied: the user's copy tries it itself. An act held
+ * without any provision (a scan's title page) takes the seed's text read by OCR.
  */
 export function seedCoreLawCopy(directory: string, seedDir: string): { added: string[] } {
   const seedIndex = path.join(seedDir, "index.json");
@@ -1121,12 +1125,17 @@ export function seedCoreLawCopy(directory: string, seedDir: string): { added: st
   }
   const added: string[] = [];
   for (const [eli, entry] of Object.entries(seed.acts ?? {})) {
-    if (state.acts[eli]?.fetchedAt) continue;
+    const own = state.acts[eli];
+    // A scan held without its articles, or read with fewer of them than the shipped copy has.
+    const readScan =
+      Boolean(own?.fetchedAt) && entry.textSource === "ocr" && entry.articleCount > own!.articleCount &&
+      (own!.articleCount === 0 || (own!.textSource === "ocr" && own!.currentEli === entry.currentEli));
+    if (own?.fetchedAt && !readScan) continue;
     const file = fileNameFor(entry.currentEli ?? eli);
     const source = path.join(seedDir, file);
     if (!entry.fetchedAt || !fs.existsSync(source)) continue;
     const destination = path.join(directory, file);
-    if (!fs.existsSync(destination)) fs.copyFileSync(source, destination);
+    if (readScan || !fs.existsSync(destination)) fs.copyFileSync(source, destination);
     state.acts[eli] = { ...entry, lastError: null };
     added.push(eli);
   }
@@ -1227,10 +1236,15 @@ function fileNameFor(eli: string): string {
 }
 
 /** The text of a scanned page: columns one after another, treaty headings as the articles are split by. */
+/** "Arł. 18. 1. Przepisów" of a scan: the article's mark with one letter misread. */
+export function articleMark(line: string): string {
+  return line.replace(/^\s*(?:Ar[^\s\dtk.,]|A[^\s\drk.,]t)\s*[.,]\s*(\d{1,3}[a-z]?)\s*[.,]\s+/u, "Art. $1. ");
+}
+
 function scanText(result: { page?: number; text: string; lines?: Array<{ text: string; box?: [number, number, number, number]; stamp?: boolean }> }): string {
   const lines = (result.lines ?? []).filter((line) => !line.stamp);
   const ordered = lines.length ? linesByColumn(lines) : result.text.split("\n");
-  return ordered.map(treatyHeading).filter((line) => line.trim() !== String(result.page) && !/^\s*[–—-]\s*\d{1,3}\s*[–—-]\s*$/u.test(line)).join("\n");
+  return ordered.map((line) => treatyHeading(articleMark(line))).filter((line) => line.trim() !== String(result.page) && !/^\s*[–—-]\s*\d{1,3}\s*[–—-]\s*$/u.test(line)).join("\n");
 }
 
 /** Is this copy's text from the MSZ treaty base, not from ELI? */
@@ -2581,20 +2595,31 @@ export class CoreLawIndex {
     } catch {
       cached = {};
     }
-    const todo = scanned.filter((page) => typeof cached[page] !== "string");
-    this.progress = { eli, phase: "ocr", done: scanned.length - todo.length, total: scanned.length };
+    const letters = (text: string) => text.replace(/\s+/g, "").length;
+    const partly = pageTexts.flatMap((page, index) =>
+      !scanned.includes(index + 1) && letters(page) < OCR_PART_PAGE_CHARS && (scanned.includes(index) || scanned.includes(index + 2)) ? [index + 1] : []
+    );
+    const layers = [...pageTexts];
+    const images = [...scanned, ...partly].sort((a, b) => a - b);
+    const todo = images.filter((page) => typeof cached[page] !== "string");
+    this.progress = { eli, phase: "ocr", done: images.length - todo.length, total: images.length };
     // The Polish text comes first; once it is whole, the translations after it are not read (CMR: 11 of 29 pages).
-    const polishDone = (): boolean => {
+    // The pages held so far, in order; a page with its own text layer (the first one of ELI's file) counts too.
+    const readSoFar = (): string[] => {
       const read: string[] = [];
-      for (let page = 1; typeof cached[page] === "string"; page += 1) read.push(cached[page]!);
-      return polishTextWhole(read, pageTexts.length, languages ?? 1);
+      for (let page = 1; page <= pageTexts.length; page += 1) {
+        const text = images.includes(page) ? cached[page] : pageTexts[page - 1];
+        if (typeof text !== "string") break;
+        read.push(text);
+      }
+      return read;
     };
-    for (let start = 0; start < todo.length && !polishDone(); start += OCR_BATCH_PAGES) {
-      const batch = todo.slice(start, start + OCR_BATCH_PAGES);
-      const before = this.progress.done;
+    const ocr = this.ocr;
+    const readPages = async (batch: number[]): Promise<void> => {
+      const before = this.progress!.done;
       let results;
       try {
-        results = await this.ocr.recognizePages(bytes, batch, (done) => {
+        results = await ocr.recognizePages(bytes, batch, (done) => {
           if (this.progress?.eli === eli) this.progress.done = before + done;
         });
       } catch (error) {
@@ -2602,21 +2627,51 @@ export class CoreLawIndex {
         if (detail.startsWith("BACKGROUND_WORK_DEFERRED")) throw new CoreLawOcrError("Odczyt skanu odłożony: komputer ma za mało wolnej pamięci. Aplikacja wróci do niego sama.", 0);
         throw new CoreLawOcrError(`OCR skanu ELI nie powiódł się (strona ${batch[0]}): ${ocrFailureText(detail)}`, batch[0]!);
       }
-      for (const result of results) cached[result.page] = scanText(result);
-      this.progress.done = before + batch.length;
+      for (const result of results) {
+        const text = scanText(result);
+        const layer = layers[result.page - 1] ?? "";
+        // The page's own text stays unless the image adds to it.
+        cached[result.page] = partly.includes(result.page) && letters(text) < letters(layer) * 1.2 ? layer : text;
+      }
+      this.progress!.done = before + batch.length;
       fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
       fs.writeFileSync(cacheFile, JSON.stringify(cached));
+    };
+    let probed = false;
+    for (let start = 0; start < todo.length; start += OCR_BATCH_PAGES) {
+      const read = readSoFar();
+      if (polishTextWhole(read, pageTexts.length, languages ?? 1)) break;
+      // Polish again after a foreign passage: the next foreign run is tried anew.
+      if (read.length && !foreignPage(read.at(-1)!)) probed = false;
+      const probes = probed || languages !== undefined ? null : translationProbes(read, pageTexts.length)?.filter((page) => images.includes(page));
+      if (probes?.length) {
+        probed = true;
+        let whole = true;
+        for (const page of probes) {
+          if (typeof cached[page] !== "string") await readPages([page]);
+          whole &&= foreignPage(cached[page]!);
+          if (!whole) break;
+        }
+        if (whole) {
+          // Only translations are left: neither they nor the pages tried belong to the text.
+          const last = read.findLastIndex((text) => !foreignPage(text)) + 1;
+          for (const page of images) if (page > last) delete cached[page];
+          break;
+        }
+      }
+      const batch = todo.slice(start, start + OCR_BATCH_PAGES).filter((page) => typeof cached[page] !== "string");
+      if (batch.length) await readPages(batch);
     }
-    for (const page of scanned) {
+    for (const page of images) {
       if (typeof cached[page] === "string" && page <= pageTexts.length) {
         pageTexts[page - 1] = stripPdfPageHeaders(cached[page]!).trim();
       }
     }
     // A scanned page of the issue has the neighbouring acts too (DU/1993/161: § 27-28 of item 160 above it).
-    const own = withoutNeighbourActs(pageTexts, pageTexts.map((page, index) => (scanned.includes(index + 1) ? cached[index + 1] : repaired[index]) ?? page), eli);
-    pageTexts.splice(0, pageTexts.length, ...own);
+    const own = withoutNeighbourActs(pageTexts, pageTexts.map((page, index) => (images.includes(index + 1) ? cached[index + 1] : repaired[index]) ?? page), eli);
+    pageTexts.splice(0, pageTexts.length, ...consecutiveHeadings(own));
     fs.rmSync(cacheFile, { force: true });
-    return { text: joined(), pages: extracted.pages, ocrPages: scanned.filter((page) => typeof cached[page] === "string"), pageTexts, blankPages: scanned.length };
+    return { text: joined(), pages: extracted.pages, ocrPages: images.filter((page) => typeof cached[page] === "string" && cached[page] !== layers[page - 1]), pageTexts, blankPages: scanned.length };
   }
 
   /** The treaty's scan from the MSZ base; null when it is not there or the base does not answer (asked again in a day). */

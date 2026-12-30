@@ -25,10 +25,10 @@ const TO_SUPERSCRIPT = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "�
  * Nagłówek artykułu. Indeks górny w PDF Dz.U.: „Art. 11[1].” / „Art. 11 [1] .” (pdf.js),
  * „Art. 6 1 .” (cyfry indeksu oddzielone spacją, kropka po spacji — inne PDF), w HTML
  * „Art. 300[71]a.” (litera za indeksem). Zakres „Art. 133–142. (pominięte)”. „Artykuł 5” w umowach;
- * „Artykuł 9 konwencji otrzymuje brzmienie” w protokole to zdanie, nie nagłówek.
+ * „Artykuł 9 konwencji otrzymuje brzmienie”, „Artykuł 23 Konwencji zostaje zmieniony” w protokole to zdanie, nie nagłówek.
  */
 export function articleHeadingPattern(): RegExp {
-  return /(?:^|\n)\s*(?:Art\.\s*(?<num>\d+[a-z]{0,4})(?:\s*\[\s*(?<sup>\d+)\s*(?<supIn>[a-z]{0,4})\s*\]\s*(?<supAfter>[a-z]{0,4})|\s+(?<supSpaced>\d{1,3})(?<supSpacedLetters>[a-z]{0,4})(?=\s+\.))?\s*\.|Artykuł\s+(?<treaty>\d+[a-z]{0,4})\.?(?![ \t]+\p{Ll})|Art\.\s*(?<from>\d+)\s*[–—-]\s*(?<to>\d+)\s*\.)(?=\s)/gu;
+  return /(?:^|\n)\s*(?:Art\.\s*(?<num>\d+[a-z]{0,4})(?:\s*\[\s*(?<sup>\d+)\s*(?<supIn>[a-z]{0,4})\s*\]\s*(?<supAfter>[a-z]{0,4})|\s+(?<supSpaced>\d{1,3})(?<supSpacedLetters>[a-z]{0,4})(?=\s+\.))?\s*\.|Artykuł\s+(?<treaty>\d+[a-z]{0,4})\.?(?![ \t]+(?:\p{Ll}|(?:Konwencji|Umowy|Protoko[łl]u|Traktatu|Statutu|Karty|Porozumienia|Układu|Aktu|Regulaminu|Kodeksu|Załącznika)(?!\p{L})))|Art\.\s*(?<from>\d+)\s*[–—-]\s*(?<to>\d+)\s*\.)(?=\s)/gu;
 }
 
 // Zakres dłuższy niż to jest raczej błędem odczytu niż jednym wpisem t.j.

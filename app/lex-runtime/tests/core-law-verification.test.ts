@@ -365,7 +365,7 @@ describe("verifyFromCoreLaw", () => {
     expect(wrongAct.decision === "RECORD" && wrongAct.record.status).not.toBe("VERIFIED");
   });
 
-  it("kopia niesprawdzana w ELI dłużej niż 7 dni nie daje VERIFIED", () => {
+  it("przepis raz odczytany z ELI pozostaje zweryfikowany mimo upływu czasu, z datą ostatniego sprawdzenia", () => {
     const stale = verifyFromCoreLaw({
       index: index(kw()),
       claim: "art. 51 § 1 KW",
@@ -374,7 +374,7 @@ describe("verifyFromCoreLaw", () => {
       toolCallId: "call_1",
       now: Date.parse("2026-09-28T08:00:01.000Z")
     });
-    expect(stale).toMatchObject({ decision: "DENY", reason: "TEMPORAL_COPY_STALE" });
+    expect(stale.decision === "RECORD" && stale.record).toMatchObject({ status: "VERIFIED", freshnessCheckedAt: "2026-09-20T08:00:00.000Z" });
     // Świeże sprawdzenie relacji w ELI odnawia kopię.
     const rechecked = verifyFromCoreLaw({
       index: index(kw({ relationsCheckedAt: "2026-09-27T08:00:00.000Z" })),

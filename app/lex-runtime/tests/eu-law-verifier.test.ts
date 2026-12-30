@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { amendmentNamesArticle, euAct, euApplicationRule, euArticle, verifyEuArticle } from "../src/eu-law-verifier.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { setEuLawCopyDir, amendmentNamesArticle, euAct, euApplicationRule, euArticle, verifyEuArticle } from "../src/eu-law-verifier.js";
 
 describe("akt UE z powołania", () => {
   it.each([
@@ -189,5 +192,32 @@ describe("akt uchylony, który EUR-Lex oznacza jako obowiązujący", () => {
     const silent = await verify("ERROR", "02016R0679-20160504");
     expect(silent.record.status).toBe("VERIFIED");
     expect(silent.record.evidence).toContain("Nie sprawdzono, czy akt uchylono");
+  });
+});
+
+describe("trwała kopia prawa UE", () => {
+  it("tekst wersji pobierany raz; gdy Cellar nie odpowiada, weryfikacja z zapisu z datą sprawdzenia", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-eu-"));
+    setEuLawCopyDir(dir);
+    try {
+      const args = { act: { celex: "32019R1111", name: "akt próbny" }, claim: "art. 6 ust. 1", toolCallId: "t", today: "2026-10-16", now: "2026-10-16T10:00:00.000Z" };
+      const live = cellar({ inForce: "true", versions: ["02019R1111-20200101"], text: NEW });
+      const first = await verifyEuArticle({ ...args, fetcher: live });
+      expect(first.record.status).toBe("VERIFIED");
+      expect(first.record.evidence).not.toContain("teraz nie odpowiada");
+      expect(fs.existsSync(path.join(dir, "02019R1111-20200101.html"))).toBe(true);
+      const down = async (): Promise<Response> => { throw new Error("offline"); };
+      const later = await verifyEuArticle({ ...args, fetcher: down });
+      expect(later.record.status).toBe("VERIFIED");
+      expect(later.record.evidence).toContain(`sprawdzono ostatnio ${new Date().toISOString().slice(0, 10)}`);
+      // A change Cellar reports is not hidden by the copy.
+      const repealed = await verifyEuArticle({ ...args, fetcher: cellar({ inForce: "false", versions: [], text: NEW }) });
+      expect(repealed.record.status).toBe("UNVERIFIED");
+      // An act never read stays unknown when Cellar is down.
+      await expect(verifyEuArticle({ ...args, act: { celex: "32019R2222", name: "inny" }, fetcher: down })).rejects.toThrow("offline");
+    } finally {
+      setEuLawCopyDir(null);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

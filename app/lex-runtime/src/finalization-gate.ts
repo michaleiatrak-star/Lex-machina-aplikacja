@@ -3,7 +3,7 @@ import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { digitsForWords, daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -413,6 +413,8 @@ const SET_BY_SENDER = /(?<![\p{L}])(?:wezwani(?:e|em|a|u)(?![\p{L}])[^.;|]{0,60}
 // An act map's label ("art. 6f OchrLok", "art. 48 PrBud"): written after it, the act's name came out twice, "art. 6f
 // ustawy o ochronie praw lokatorów OchrLok" (live report 2026-12-29).
 const MAP_LABEL_AFTER = /^\s*(?=[\p{L}]*[a-ząćęłńóśźż])[A-ZŁŚŻŹĆ][a-ząćęłńóśźż]{0,6}[A-ZŁŚŻŹĆ][\p{L}]{0,10}(?![\p{L}\d])/u;
+/** "lit. a", "zd. 2" written after a claim: they belong to it, the act's name comes after them. */
+const SUBUNITS_AFTER = /^(?:\s*(?:lit\.|zd\.|zdanie)\s*[\da-z]+(?![\p{L}\d]))+/u;
 function ownAbbreviation(own: string): string | null {
   const found = ABBREVIATION_AFTER.exec(own.replace(STATUS_MARKERS, ""))?.[1];
   if (!found || actsIn(found).size > 0) return null;
@@ -688,7 +690,9 @@ export function completeBareArticleActs(
     const from = cursor.get(reference.line) ?? 0;
     const found = new RegExp(`${escapeRegExp(reference.span ?? reference.claim)}(?![\\d\\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰])`, "u").exec(lineText.slice(from));
     if (!found) continue;
-    const end = from + found.index + found[0].length;
+    // "art. 6b ust. 2 pkt 9 lit. a OchrLok": the act stands after the letter ("pkt 9 OchrLok lit. a OchrLok", live 2026-12-30).
+    const claimEnd = from + found.index + found[0].length;
+    const end = claimEnd + (SUBUNITS_AFTER.exec(lineText.slice(claimEnd))?.[0].length ?? 0);
     // Words in quotation marks are their source's: the statute's "dłużnika, o których mowa w art. 833 § 6" got "KPC"
     // written into it (live letter 2026-12-27).
     const before = lineText.slice(0, end);
@@ -1187,8 +1191,68 @@ function coveringActNamedAfter(ledger: VerificationLedger, reference: DetectedLe
     .toLocaleLowerCase("pl");
   const act = comparableClaim(record.claim).replace(/^art\.?\s*\d+[a-z]*(?:\^\d+)?(?:\s*(?:§|ust\.?|pkt|lit\.?)\s*\S+)*\s*/u, "");
   if (act.length < 4) return false;
-  const stem = (words: string) => words.split(/\s+/u).filter(Boolean).slice(0, 3).map((word) => word.slice(0, 4)).join(" ");
+  // As many words as the act's name has: "OchrLok dotyczy dawnych kaucji" names "OchrLok".
+  const length = Math.min(3, act.split(/\s+/u).filter(Boolean).length);
+  const stem = (words: string) => words.split(/\s+/u).filter(Boolean).slice(0, length).map((word) => word.slice(0, 4)).join(" ");
   return stem(after) === stem(act);
+}
+
+/** The line without the application's own marks: one put after a provision inside a quotation is no change of the quotation. */
+function withoutMarks(lineText: string): string {
+  return lineText.replace(/ ?(?:✅\s*\[VER:|⚠️\s*\[(?:NIEWERYFIKOWANE|PRZEPIS ODCZYTANY)|\[ŹRÓDŁO BRZMIENIA:)[^\]\n]*\]/gu, "");
+}
+
+/**
+ * "art. 3581 § 3 k.c." in a quoted ruling is art. 358¹: the court's page lost the raised digit. Read only where the
+ * article with that index was verified in this act, and only inside a quotation.
+ */
+function flattenedIndexRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
+  if (reference.kind !== "statute") return undefined;
+  const article = /\d+/u.exec(reference.claim)?.[0];
+  const at = article ? reference.lineText.search(new RegExp(`art\\.?\\s*${article}(?!\\d)`, "iu")) : -1;
+  // Also "art. 358-1 § 3 k.c.", as the older pages write it: the claim read there is "art. 358".
+  const dashed = article && at >= 0 ? new RegExp(`^art\\.?\\s*${article}-([1-9])((?:\\s*(?:§|ust\\.|pkt)\\s*\\d+)*)`, "iu").exec(reference.lineText.slice(at)) : null;
+  const flat = dashed ? null : /^(art\.?\s*\d{1,3})([1-9])(?=\s|$)/iu.exec(reference.claim);
+  if ((!flat && !dashed) || at < 0 || reference.lineText.lastIndexOf("„", at) <= Math.max(reference.lineText.lastIndexOf("”", at), -1)) return undefined;
+  const wanted = dashed ? `art. ${article}^${dashed[1]}` : comparableClaim(reference.claim).replace(/^(art\.?\s*\d{1,3})([1-9])(?=\s|$)/iu, "$1^$2");
+  const act = /\s\p{L}+$/u.exec(comparableClaim(wanted))?.[0] ?? "";
+  const units = act ? comparableClaim(wanted).slice(0, -act.length) : comparableClaim(wanted);
+  const record = ledger.all().filter((candidate) => candidate.kind === "statute" && candidate.status === "VERIFIED" && `${comparableClaim(candidate.claim)} `.startsWith(`${units} `) && comparableClaim(candidate.claim).endsWith(act)).at(-1);
+  return record?.status === "VERIFIED" ? record : undefined;
+}
+
+/** The first words of an act's title, without "ustawa z dnia …": "o ochronie praw lokatorów". */
+function titleStem(text: string): string {
+  const words = text.toLocaleLowerCase("pl").replace(/^.*jednolitego\s+tekstu\s+/u, "").replace(/^\s*(?:ustaw\p{L}*|kodeks\p{L}*|rozporządzeni\p{L}*)?\s*(?:z\s+dnia\s+\d[^,]*?\d{4}\s*r?\.?\s*)?/u, "").match(/^\s*\p{L}+(?:\s+\p{L}+){0,3}/u)?.[0].trim().split(/\s+/u) ?? [];
+  return words.length < 2 ? "" : words.map((word) => word.slice(0, 5)).join(" ");
+}
+
+/**
+ * "art. 36 OchrLok" with "art. 36 ust. 1 OchrLok" verified, or read under the act's title: an act map's label names the
+ * act at whose address any provision was read under that label. Taken for an unknown act, a provision verified two
+ * paragraphs earlier got ⚠️ and the whole answer a warning (live tenancy case 2026-12-30).
+ */
+function mapLabelRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
+  if (reference.kind !== "statute" || reference.claim.trim().replace(CLAIM_UNITS, "") !== "") return undefined;
+  const at = reference.lineText.indexOf(reference.claim);
+  if (at < 0) return undefined;
+  const after = reference.lineText.slice(at + reference.claim.length).replace(/^(?:\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\])+/u, "").replace(SUBUNITS_AFTER, "");
+  const label = MAP_LABEL_AFTER.exec(after)?.[0].trim().toLocaleLowerCase("pl");
+  // "art. 36 ust. 2 ustawy o ochronie praw lokatorów": the act by its title.
+  const title = !label && /^\s*ustaw\p{L}*\s/iu.test(after) ? titleStem(after) : "";
+  if (!label && !title) return undefined;
+  const address = (record: VerificationRecord) => (record.sourceUrl ?? "").replace(/#.*$/u, "");
+  const read = ledger.all().filter((record) => record.kind === "statute" && record.status === "VERIFIED" && !record.asOf && record.sourceUrl);
+  const addresses = new Set(read.filter((record) => (label ? comparableClaim(record.claim).endsWith(` ${label}`) : [record.actDescriptor?.title ?? "", record.claim.replace(/^.*?(?=ustaw)/iu, "")].some((name) => titleStem(name) === title))).map(address));
+  if (addresses.size !== 1) return undefined;
+  const article = /^art\.?\s*\d+[a-z]*(?:\^?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?/iu.exec(reference.claim.trim())?.[0];
+  if (!article) return undefined;
+  const units = reference.claim.trim().slice(article.length);
+  // By the title only where the article's own text was read: a narrower unit on record alone does not verify the article.
+  const heading = new RegExp(`art\\.\\s*${comparableClaim(article).replace(/^art\.?\s*/u, "").replace("^", "\\^?")}(?![\\da-z])`, "iu");
+  const same = read.filter((record) => addresses.has(address(record)) && comparableClaim(record.claim).startsWith(`${comparableClaim(article)} `) && (label || heading.test(record.evidence ?? "")));
+  return same.filter((record) => comparableClaim(record.claim).startsWith(`${comparableClaim(reference.claim)} `)).at(-1) ??
+    same.filter((record) => record.evidence && units && evidenceHasUnits(record.evidence, units)).at(-1);
 }
 
 // "korekta art. 331 → 33¹ KC": the article before the arrow is the one corrected away, not a claim
@@ -1312,6 +1376,8 @@ export class FinalizationGate {
         coveringVerifiedRecord(ledger, reference, lineMarkers) ??
         caseSignatureRecord(ledger, reference) ??
         namedActRecord(ledger, reference) ??
+        mapLabelRecord(ledger, reference) ??
+        flattenedIndexRecord(ledger, reference) ??
         articleRecord(ledger, reference) ??
         // "art. 118" bez nazwy aktu, gdy w sesji zweryfikowano ten artykuł tylko jednego aktu ("art. 118 KC").
         journalNamedRecord(ledger, reference) ??
@@ -1449,8 +1515,10 @@ export class FinalizationGate {
     const readWordings = ledger.all().flatMap((record) => (record.kind === "statute" && record.status === "VERIFIED" && record.evidence ? [record.evidence] : []));
     // The rate of interest stands in the minister's notice ("M.P. 2026 poz. 642"), never in the provision that grants the
     // interest: a rate read in the notice was "not marked" beside art. 7, and the file was blocked (demand of 2026-12-26).
+    const limitationTerms = ledger.all().filter((record) => record.kind === "statute" && record.status === "VERIFIED" && !record.asOf && /termin\s+przedawnienia\s+wynosi/iu.test(record.evidence ?? ""));
     const interestNotices = ledger.all().filter((record) => record.status === "VERIFIED" && /^M\.\s?P\./u.test(record.claim) && /wysokości\s+odsetek/iu.test(record.evidence ?? ""));
     const elapsed = elapsedMonths(text);
+    const elapsedToday = elapsedMonths(`${text}\n${new Date().toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric" })}`);
     // A sum one paragraph calculates ("4 000,00 zł × 15,75% × 27/365 = 46,60 zł") is the same sum in the demand and in
     // the value of the dispute, alone and in the total (small claim 2026-12-26: marked there as unconfirmed).
     const caseAmounts = ledger.factAmountKeys();
@@ -1518,7 +1586,20 @@ export class FinalizationGate {
         // The sentence around the value: a statute named in the next one says nothing about it.
         const before = lineText.slice(0, amount.start).split(/(?<=[.;?!])\s+(?=[\p{Lu}*])/u).at(-1)!;
         const sentence = `${before}${lineText.slice(amount.start).split(/(?<=[^\d][.;?!])\s+(?=[\p{Lu}*])/u)[0]!}`;
-        const statutory = /ustawow/iu.test(sentence);
+        const statutory = /ustawow/iu.test(sentence.replace(/(?<![\p{L}])(?:nie|a\s+nie)\s+(?:jest\s+)?(?:to\s+)?(?:termin\p{L}*\s+)?ustawow\p{L}*/giu, ""));
+        // "wezwanie …, np. z terminem 7 dni": an example of a term the sender sets.
+        if (!statutory && statuteClaimsInLine(sentence).length === 0 && /wezwani/iu.test(sentence) && /(?<![\p{L}])np\.\s+(?:(?:z|w)\s+)?(?:termin\p{L}*\s+)?\**$/iu.test(before)) continue;
+        // "od 10 marca 2025 r. upłynął niespełna rok i 10 miesięcy": time counted to today, no term of the law.
+        const years = /(?:(\d{1,2})\s+lat\p{L}*|(?<![\p{L}])rok)\s+i\s+$/iu.exec(before);
+        if (amount.key.endsWith("M") && /upłyn|minę|minął/iu.test(before)) {
+          const months = Number(amount.key.slice(0, -1)) + (years ? Number(years[1] ?? 1) * 12 : 0);
+          if (elapsedToday.has(`${months}M`) || (/(?:prawie|blisko|niemal|około|niespełna)(?![\p{L}])/iu.test(before) && elapsedToday.has(`~${months}M`))) continue;
+        }
+        // "dwukrotność odsetek ustawowych za opóźnienie, dziś 18,50%": twice a rate read in this turn.
+        if (amount.key.endsWith("P") && /dwukrotn/iu.test(sentence)) {
+          const half = `${String(Math.round(Number(amount.key.slice(0, -1).replace(",", ".")) * 50) / 100).replace(".", ",")}P`;
+          if (facts.has(half) || interestNotices.some((notice) => evidenceHasAmount(notice.evidence!, half))) continue;
+        }
         if (demanded.has(amount.key) && !statutory && /(?<![\p{L}])termin\p{L}*\s+(?:to\s+|wynosi\s+)?\**$/iu.test(before) && statuteClaimsInLine(before).length === 0) continue;
         if (!statutory && statuteClaimsInLine(sentence).length === 0 && /(?<![\p{L}])to\s+(?:\p{L}+\s+){0,2}propozycj/iu.test(sentence)) continue;
         if (!ownProvision && !/ustawow/iu.test(lineText.replace(/(?<![\p{L}])nie\s+(?:jest\s+)?(?:to\s+)?(?:termin\p{L}*\s+)?ustawow\p{L}*/giu, "")) && SET_BY_SENDER.test(lineText.slice(0, amount.start))) continue;
@@ -1532,7 +1613,9 @@ export class FinalizationGate {
               ...statuteClaimsInLine(heading.cell)
             ])
           : [];
-        const record = [...columnRecords, ...lineRecords, ...(amount.key.endsWith("P") && /odset/iu.test(lineText) ? interestNotices : [])].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
+        const record = [...columnRecords, ...lineRecords, ...(amount.key.endsWith("P") && /odset/iu.test(lineText) ? interestNotices : [])].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key)) ??
+          // "Termin przedawnienia wynosiłby wtedy 3 lata": the read provision on that very term, cited elsewhere in the answer.
+          ((/termin\p{L}*\s+przedawnieni/iu.test(sentence) || (/^[\s>#*_-]*[^.:]{3,40}:\s*\d+\s+lat\p{L}*[\s*_]*$/iu.test(lineText) && lines.slice(index + 1, index + 3).some((next) => /przedawni/iu.test(next)))) ? limitationTerms.find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key)) : undefined);
         if (record) {
           findings.push({ reference, status: "VERIFIED", record });
         } else if (drafted.has(index) && !STATED_BY_LAW.test(lineText.slice(0, amount.start))) {
@@ -1553,8 +1636,12 @@ export class FinalizationGate {
     if (repeats.length > 0) {
       lines.forEach((lineText, index) => {
         const records = references.filter((reference) => reference.line === index + 1 && reference.kind === "statute").map((reference) => statuteRecord(reference.claim));
-        for (const amount of statedAmounts(lineText)) {
-          const record = records.find((candidate) => candidate && evidenceHasAmount(candidate.evidence!, amount.key));
+        // The provision's words quoted on a line of their own ("Brzmienie przepisu: „… w ciągu sześciu tygodni …”").
+        const words = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLocaleLowerCase("pl");
+        const quotes = [...lineText.matchAll(/„([^”"]{30,})[”"]/gu)].map((match) => words(match[1]!));
+        const quoted = quotes.length ? ledger.all().filter((candidate) => candidate.kind === "statute" && candidate.status === "VERIFIED" && candidate.evidence && quotes.some((quote) => words(candidate.evidence!).includes(quote))) : [];
+        for (const amount of statedAmounts(digitsForWords(lineText))) {
+          const record = records.find((candidate) => candidate && evidenceHasAmount(candidate.evidence!, amount.key)) ?? quoted.find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
           if (record) repeatable.set(amount.key, record);
         }
       });
@@ -1603,7 +1690,7 @@ export class FinalizationGate {
 
         if (
           !record.claim ||
-          !lineText.includes(
+          !withoutMarks(lineText).includes(
             record.claim
           )
         ) {
@@ -1689,7 +1776,7 @@ export class FinalizationGate {
 
         if (
           !record.claim ||
-          !lineText.includes(
+          !withoutMarks(lineText).includes(
             record.claim
           )
         ) {
@@ -1706,7 +1793,7 @@ export class FinalizationGate {
 
         if (
           !record.supportQuote ||
-          !lineText.includes(
+          !withoutMarks(lineText).includes(
             record.supportQuote
           )
         ) {
@@ -1977,7 +2064,8 @@ function insertMarkersAfterClaims(
       // After the act's short name, not inside the citation: "art. 4 pkt 1 RODO ⚠️", not
       // "art. 4 pkt 1 ⚠️ RODO" (a live case; also "art. 95n pkt 1 Prawa o adwokaturze").
       const subunit = trailingSubunit(lineText, at + claim.length);
-      const actName = NAMED_ACT_AFTER.exec(lineText.slice(at + claim.length + subunit.length))?.[0] ?? "";
+      const rest = lineText.slice(at + claim.length + subunit.length);
+      const actName = NAMED_ACT_AFTER.exec(rest)?.[0] ?? MAP_LABEL_AFTER.exec(rest)?.[0] ?? "";
       const end = at + claim.length + subunit.length + actName.length;
       lineText = `${lineText.slice(0, end)} ${marker}${lineText.slice(end)}`;
     }
@@ -2087,18 +2175,36 @@ const BLOCKING_FINDINGS = new Set<FinalizationFinding["status"]>([
  * proposition without evidence: the false ✅ goes, a ⚠️ with the reason comes in its place.
  * Returns the claims it marked, for the warning over the answer.
  */
+/** The line is the quotation with its label, court, signature and date, and claims nothing itself. */
+function quotationAlone(line: string): boolean {
+  const rest = line
+    .replace(/\s*(?:✅|⚠️|🟨|🔗)\s*\[[^\]\n]*\]/gu, " ")
+    .replace(/„[^”]*”|"[^"]*"/gu, " ")
+    .replace(/[^\s:.]{0,30}(?:\s+[^\s:.]+){0,3}:/u, " ")
+    .replace(/(?<!\p{L})(?:sygn|akt|wyrok\p{L}*|uchwał\p{L}*|postanowieni\p{L}*|orzeczeni\p{L}*|sąd\p{L}*|najwyższ\p{L}*|SN|NSA|TK|z|dnia|r|w|pkt|izb\p{L}*|cywiln\p{L}*|karn\p{L}*|stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia|[IVXLC]+|C[A-Z]{1,3}|[A-Z]{1,4}[a-z]?)(?!\p{L})/giu, " ");
+  return !/\p{L}{3,}/u.test(rest);
+}
+
 export function softenRemainingBlockers(
   text: string,
-  report: FinalizationReport
+  report: FinalizationReport,
+  // The line's quotations are in the text of the ruling it names, word for word (verbatimRulingLine).
+  verbatim: (line: string) => boolean = () => false
 ): { text: string; marked: string[] } {
   const lines = text.split(/\r?\n/u);
   const marked = new Set<string>();
   const evidence = [
-    ...report.caseQuoteFindings.filter((item) => item.status !== "VERIFIED").map((item) => ({ line: item.line, token: new RegExp(`✅\\s*\\[CASE-QUOTE:${item.evidenceHash}\\]`, "gu"), record: item.record, marker: UNCONFIRMED_CASE_EVIDENCE_MARKER_TEXT })),
-    ...report.caseSupportFindings.filter((item) => item.status !== "SUPPORTED").map((item) => ({ line: item.line, token: new RegExp(`🔗\\s*\\[CASE-SUPPORT:${item.evidenceHash}\\]`, "gu"), record: item.record, marker: UNSUPPORTED_CASE_PROPOSITION_MARKER_TEXT }))
+    ...report.caseQuoteFindings.filter((item) => item.status !== "VERIFIED").map((item) => ({ line: item.line, token: new RegExp(`✅\\s*\\[CASE-QUOTE:${item.evidenceHash}\\]`, "gu"), record: item.record, claim: false, marker: UNCONFIRMED_CASE_EVIDENCE_MARKER_TEXT })),
+    ...report.caseSupportFindings.filter((item) => item.status !== "SUPPORTED").map((item) => ({ line: item.line, token: new RegExp(`🔗\\s*\\[CASE-SUPPORT:${item.evidenceHash}\\]`, "gu"), record: item.record, claim: true, marker: UNSUPPORTED_CASE_PROPOSITION_MARKER_TEXT }))
   ];
   for (const item of evidence) {
     const current = lines[item.line - 1] ?? "";
+    // A true quotation confirms itself, not what the sentence next to it says the court held.
+    if (item.token.test(current) && (!item.claim || quotationAlone(current)) && verbatim(current)) {
+      lines[item.line - 1] = current.replace(new RegExp(` ?${item.token.source}`, "gu"), "");
+      continue;
+    }
+    item.token.lastIndex = 0;
     const next = current.replace(item.token, item.marker);
     if (next !== current) {
       lines[item.line - 1] = next;

@@ -102,6 +102,7 @@ import type {
 import { LexSkillRegistry } from "./registry.js";
 import {
   caseFileKey,
+  FRESHNESS_MAX_AGE_MS,
   VerificationLedger,
   type VerificationRecord
 } from "./verification-ledger.js";
@@ -381,7 +382,7 @@ import { documentQuoteFindings, quoteCorrectionPrompt, statuteQuoteFindings } fr
 import { SOURCES_BY_KIND } from "./legal-federation-tool-runtime.js";
 import { deadlineCorrectionPrompt, deadlineFindings as miscountedDeadlines, deadlineWarning, markWrongDeadlines } from "./deadline-check.js";
 import { caseDateCorrectionPrompt, caseDateWarning, decisionDatesInSource, missingActCorrectionPrompt, missingActWarning, missingActs, unsourcedCaseClaims, unsourcedClaimTexts, unsourcedCorrectionPrompt, unsourcedWarning } from "./citation-identity.js";
-import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, caseSignaturesIn, citedDocuments, courtAttributionFindings, courtCorrectionPrompt, courtWarning } from "./case-content-grounding.js";
+import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, caseSignaturesIn, citedDocuments, courtAttributionFindings, courtCorrectionPrompt, courtWarning, verbatimRulingLine } from "./case-content-grounding.js";
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { judgeReplies } from "./judge-replies.js";
@@ -7415,7 +7416,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     for (let round = 0; round < 2; round += 1) {
       const check = new FinalizationGate().evaluate(remarkedText, ledger);
       if (check.result !== "BLOCKED") break;
-      const softened = softenRemainingBlockers(remarkedText, check);
+      const softened = softenRemainingBlockers(remarkedText, check, (line) => verbatimRulingLine(line, [...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts]));
       softenedClaims.push(...softened.marked.filter((claim) => !softenedClaims.includes(claim)));
       if (softened.text === remarkedText) break;
       remarkedText = softened.text;
@@ -8091,6 +8092,12 @@ export class SafeSessionExecutor implements SessionExecutor {
             `nie wszystkie powołania potwierdzono w źródłach${softenedClaims.length ? ` (${softenedClaims.slice(0, 6).join(", ")}${softenedClaims.length > 6 ? " i inne" : ""})` : ""} — miejsca oznaczone ⚠️ sprawdź przed użyciem odpowiedzi`
           ]
         : []),
+      // A verification keeps its force with time; the reader learns how old the check of the act is.
+      ...(() => {
+        const old = finalization.findings.flatMap(({ record }) =>
+          record?.status === "VERIFIED" && record.temporalMode === "CURRENT" && Date.now() - Date.parse(record.freshnessCheckedAt ?? "") > FRESHNESS_MAX_AGE_MS ? [record.freshnessCheckedAt!] : []);
+        return old.length ? [`ELI teraz nie odpowiada: aktualność części przepisów sprawdzono ostatnio ${old.sort()[0]!.slice(0, 10)} — przed użyciem sprawdź, czy od tego dnia nie weszła w życie nowelizacja`] : [];
+      })(),
       // A blocked citation gate named at the top (point 9), not only in the audit.
       ...(() => {
         const names: Record<string, string> = { LEGAL_CITATIONS: "przepisów", CASE_SIGNATURES: "sygnatur orzeczeń", DOCUMENT_CITATIONS: "cytatów z dokumentów" };

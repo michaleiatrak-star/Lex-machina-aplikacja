@@ -219,6 +219,8 @@ export function unsourcedCaseClaims(text: string, readTexts: readonly string[] =
       if (!court.test(span) && !court.test(line.slice(Math.max(0, match.index - 40), match.index)) && !court.test(rest.slice(0, 40))) continue;
       const date = iso(match[1]!);
       if (!date || dated.has(date) || hasSignature(line.slice(Math.max(0, match.index - 40), match.index + span.length) + rest)) continue;
+      // "### 1. Uchwała SN z 27.07.2021 r." with "sygn. III CZP 17/21" under the heading (live 2026-12-30).
+      if (/^\s*(?:#{1,6}\s|\*\*)/u.test(line) && filled.slice(filled.findIndex((item) => item.index === index) + 1).slice(0, 2).some((item) => !/^\s*#/u.test(item.line) && hasSignature(item.line))) continue;
       if (OWN_PROCEEDING.test(line.slice(Math.max(0, match.index - 60), match.index + span.length + 30))) continue;
       claims.push({ kind: "RULING_WITHOUT_SIGNATURE", text: span.replace(/\s+/gu, " ").trim(), line: index + 1 });
     }

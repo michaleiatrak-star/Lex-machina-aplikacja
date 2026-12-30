@@ -71,6 +71,8 @@ export function checkBrowserArgs(profile: string, url: string, headless: boolean
 
 class Cdp {
   private next = 0;
+  /** The DevTools connection ended: the browser is closed. */
+  closed = false;
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
 
   constructor(private readonly ws: WebSocket) {
@@ -88,6 +90,7 @@ class Cdp {
       else call.resolve(message.result ?? {});
     });
     ws.addEventListener("close", () => {
+      this.closed = true;
       for (const call of this.pending.values()) call.reject(new Error("CHECK_BROWSER_CLOSED"));
       this.pending.clear();
     });
@@ -155,11 +158,57 @@ function decode(body: Buffer, contentType: string): string {
   }
 }
 
+const PROFILE_PREFIX = "lex-check-browser-";
+const OWNER_FILE = "lex-owner";
+const devToolsAddress = (profile: string): string | null => {
+  try {
+    const [port, browserPath] = fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split(/\r?\n/u);
+    return Number(port) && browserPath ? `ws://127.0.0.1:${Number(port)}${browserPath}` : null;
+  } catch {
+    return null;
+  }
+};
+const ownerRuns = (profile: string): boolean => {
+  try {
+    process.kill(Number(fs.readFileSync(path.join(profile, OWNER_FILE), "utf8")), 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+/**
+ * Closes the check browsers an earlier run of the application left open (killed, or a window handed
+ * over to another process, 2026-12-30). Only this application's own temporary profiles, each reached
+ * by the DevTools address in it; a profile of a running application is left alone.
+ */
+export async function closeLeftCheckBrowsers(root = os.tmpdir(), socket: (url: string) => WebSocket = (address) => new WebSocket(address)): Promise<number> {
+  let closed = 0;
+  const names = await fs.promises.readdir(root).catch(() => [] as string[]);
+  for (const name of names.filter((item) => item.startsWith(PROFILE_PREFIX))) {
+    const profile = path.join(root, name);
+    if (ownerRuns(profile)) continue;
+    const address = devToolsAddress(profile);
+    const left = address ? await Cdp.open(address, socket).catch(() => null) : null;
+    if (left) {
+      await left.send("Browser.close", {}, undefined, 3_000).catch(() => undefined);
+      left.close();
+      closed += 1;
+      await sleep(500);
+    }
+    await fs.promises.rm(profile, { recursive: true, force: true }).catch(() => undefined);
+  }
+  return closed;
+}
+let leftClosed: Promise<unknown> | null = null;
+
 /** Starts the browser on `url` (headless or a visible window) for one source's host. */
 export async function openCheckBrowser(url: string, host: string, headless: boolean, deps: CheckBrowserDeps = {}): Promise<CheckBrowser | null> {
   const executable = deps.executable === undefined ? findCheckBrowser() : deps.executable;
   if (!executable) return null;
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lex-check-browser-"));
+  await (leftClosed ??= closeLeftCheckBrowsers().catch(() => undefined));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX));
+  fs.writeFileSync(path.join(profile, OWNER_FILE), String(process.pid));
   const removeProfile = () => {
     try {
       fs.rmSync(profile, { recursive: true, force: true });
@@ -169,34 +218,45 @@ export async function openCheckBrowser(url: string, host: string, headless: bool
   };
   const spawn: Spawner = deps.spawn ?? ((command, args) => nodeSpawn(command, args, { stdio: "ignore", windowsHide: headless }));
   const child = spawn(executable, checkBrowserArgs(profile, url, headless));
+  // Edge and Chrome may hand the window over to another process and end the one started here (Windows:
+  // an application run as administrator; user 2026-12-30: the courts' portal window stayed open and its
+  // session was not taken). The end of the started process is not the end of the browser: the DevTools
+  // connection says that. A process that failed gets a short grace, a clean end the whole start time.
   let exited = false;
-  child.once("exit", () => {
+  let deadline = Date.now() + (deps.startMs ?? 20_000);
+  let browserPid: number | null = null;
+  let cdp: Cdp | null = null;
+  const ended = (graceMs: number) => {
     exited = true;
-  });
-  child.once("error", () => {
-    exited = true;
-  });
+    deadline = Math.min(deadline, Date.now() + graceMs);
+  };
+  child.once("exit", (code) => ended(code === 0 ? Infinity : 2_000));
+  child.once("error", () => ended(0));
   const kill = () => {
     if (!exited) child.kill();
+    else if (browserPid !== null && cdp && !cdp.closed) {
+      try {
+        process.kill(browserPid);
+      } catch {
+        // already ended
+      }
+    }
   };
   process.once("exit", kill);
   const socket = deps.socket ?? ((address: string) => new WebSocket(address));
-  const portFile = path.join(profile, "DevToolsActivePort");
-  const deadline = Date.now() + (deps.startMs ?? 20_000);
-  let cdp: Cdp | null = null;
-  while (!cdp && Date.now() < deadline && !exited) {
-    const [port, browserPath] = fs.existsSync(portFile) ? fs.readFileSync(portFile, "utf8").split(/\r?\n/u) : [];
-    if (port && browserPath) cdp = await Cdp.open(`ws://127.0.0.1:${Number(port)}${browserPath}`, socket).catch(() => null);
+  while (!cdp && Date.now() < deadline) {
+    const address = devToolsAddress(profile);
+    if (address) cdp = await Cdp.open(address, socket).catch(() => null);
     if (!cdp) await sleep(200);
   }
   const close = async () => {
     process.removeListener("exit", kill);
     if (cdp) {
       await cdp.send("Browser.close", {}, undefined, 3_000).catch(() => undefined);
-      cdp.close();
+      for (let i = 0; i < 20 && !(exited && cdp.closed); i += 1) await sleep(150);
     }
-    for (let i = 0; i < 20 && !exited; i += 1) await sleep(150);
     kill();
+    cdp?.close();
     removeProfile();
   };
   if (!cdp) {
@@ -204,6 +264,10 @@ export async function openCheckBrowser(url: string, host: string, headless: bool
     return null;
   }
   const browser = cdp;
+  browserPid = await browser
+    .send<{ processInfo?: Array<{ type: string; id: number }> }>("SystemInfo.getProcessInfo", {}, undefined, 5_000)
+    .then(({ processInfo = [] }) => processInfo.find((item) => item.type === "browser")?.id ?? null)
+    .catch(() => null);
   const sameSite = (target: string) => {
     try {
       const name = new URL(target).hostname;
@@ -223,6 +287,18 @@ export async function openCheckBrowser(url: string, host: string, headless: bool
     const { sessionId } = await browser.send<{ sessionId: string }>("Target.attachToTarget", { targetId: page.targetId, flatten: true });
     attached = sessionId;
     return sessionId;
+  };
+  // The user may pass the check in another tab of the window: each look goes to the source's next tab.
+  let looked: string | null = null;
+  const nextTab = async (): Promise<void> => {
+    const { targetInfos = [] } = await browser.send<{ targetInfos?: Array<{ targetId: string; type: string; url: string }> }>("Target.getTargets");
+    const ids = targetInfos.filter((item) => item.type === "page" && sameSite(item.url)).map((item) => item.targetId);
+    const next = ids[(ids.indexOf(looked ?? "") + 1) % ids.length];
+    if (!next || next === looked) return;
+    if (attached) await browser.send("Target.detachFromTarget", { sessionId: attached }).catch(() => undefined);
+    attached = null;
+    attached = (await browser.send<{ sessionId: string }>("Target.attachToTarget", { targetId: next, flatten: true })).sessionId;
+    looked = next;
   };
   const evaluate = async <T>(expression: string): Promise<T> => {
     const sessionId = await tab();
@@ -257,8 +333,11 @@ export async function openCheckBrowser(url: string, host: string, headless: bool
   }
   return {
     visible: !headless,
-    alive: () => !exited,
-    content: () => evaluate<string>("document.documentElement ? document.documentElement.outerHTML : ''").then((html) => html ?? ""),
+    alive: () => !browser.closed,
+    async content() {
+      if (!headless) await nextTab();
+      return (await evaluate<string>("document.documentElement ? document.documentElement.outerHTML : ''")) ?? "";
+    },
     async fetchPage(target, init) {
       if (!sameSite(target)) throw new Error("CHECK_BROWSER_OTHER_SITE");
       const raw = await evaluate<string>(`(${FETCH_IN_PAGE})(${JSON.stringify(target)}, ${JSON.stringify(pageRequest(init))})`);

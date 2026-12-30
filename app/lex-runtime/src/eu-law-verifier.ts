@@ -1,3 +1,6 @@
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { claimedUnitState, superscriptsAsCaret } from "./legal-source-verifier.js";
 import type { VerificationRecord } from "./verification-ledger.js";
 
@@ -59,7 +62,56 @@ const SPARQL = "https://publications.europa.eu/webapi/rdf/sparql";
 const CELLAR = "https://publications.europa.eu/resource/celex/";
 const TIMEOUT_MS = 40_000;
 
-async function sparql(fetcher: EuFetch, query: string): Promise<Array<Record<string, { value: string }>>> {
+type SparqlRows = Array<Record<string, { value: string }>>;
+
+// Permanent local copies of what Cellar gave: a version's text is downloaded once, and the act's state (in force,
+// versions, amendments) answers when Cellar does not, with the day it was checked. Set when the server starts.
+let copyDir: string | null = null;
+export function setEuLawCopyDir(dir: string | null): void {
+  copyDir = dir;
+}
+const copyFile = (name: string): string => path.join(copyDir!, name);
+async function readCopy(name: string): Promise<string | null> {
+  return copyDir ? fs.promises.readFile(copyFile(name), "utf8").catch(() => null) : null;
+}
+/** A copy that cannot be written (full disk) never stops the answer. */
+async function writeCopy(name: string, text: string): Promise<void> {
+  if (!copyDir) return;
+  const temporary = `${copyFile(name)}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+  try {
+    await fs.promises.mkdir(copyDir, { recursive: true });
+    await fs.promises.writeFile(temporary, text, "utf8");
+    await fs.promises.rename(temporary, copyFile(name));
+  } catch {
+    await fs.promises.rm(temporary, { force: true }).catch(() => undefined);
+  }
+}
+
+// The oldest saved state a verification had to rest on, by its fetcher (one wrapper for each verification).
+const SAVED_STATE_USED = new WeakMap<EuFetch, string>();
+
+async function sparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
+  const name = `stan-${createHash("sha256").update(query).digest("hex").slice(0, 32)}.json`;
+  let rows: SparqlRows;
+  try {
+    rows = await askSparql(fetcher, query);
+  } catch (error) {
+    let saved: { at: string; rows: SparqlRows } | null = null;
+    try {
+      saved = JSON.parse((await readCopy(name)) ?? "null");
+    } catch {
+      saved = null;
+    }
+    if (!saved || !Array.isArray(saved.rows) || typeof saved.at !== "string") throw error;
+    const used = SAVED_STATE_USED.get(fetcher);
+    if (!used || saved.at < used) SAVED_STATE_USED.set(fetcher, saved.at);
+    return saved.rows;
+  }
+  await writeCopy(name, JSON.stringify({ at: new Date().toISOString(), rows }));
+  return rows;
+}
+
+async function askSparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
   const response = await fetcher(SPARQL, {
     method: "POST",
     headers: { Accept: "application/sparql-results+json", "Content-Type": "application/x-www-form-urlencoded" },
@@ -232,14 +284,17 @@ export function euApplicationRule(html: string): string | null {
   return null;
 }
 
-// A version's text does not change (a new consolidation is a new CELEX): kept for the session,
-// a few acts at a time (the AI Act alone is ~1 MB and takes tens of seconds to fetch).
+// A version's text does not change (a new consolidation is a new CELEX): kept on disk for good and, for the
+// session, in memory, a few acts at a time (the AI Act alone is ~1 MB and takes tens of seconds to fetch).
 const TEXTS = new Map<string, Promise<string>>();
 
 function actText(fetcher: EuFetch, version: string): Promise<string> {
   const hit = TEXTS.get(version);
   if (hit) return hit;
   const text = (async () => {
+    const name = `${version.replace(/[^\dA-Z()-]/giu, "_")}.html`;
+    const saved = await readCopy(name);
+    if (saved) return saved;
     // CELLAR answers 303 with "Location: http://..." even to https: each hop is raised to HTTPS.
     // Older acts (31995L0046) have only an "html" manifestation: xhtml alone gives 404.
     let url = `${CELLAR}${version}`;
@@ -255,7 +310,10 @@ function actText(fetcher: EuFetch, version: string): Promise<string> {
       url = new URL(location, url).toString();
     }
     if (!response.ok) throw new Error(`CELLAR_TEXT_HTTP_${response.status}`);
-    return response.text();
+    const body = await response.text();
+    // A page without an article heading (an outage notice sent with 200) is no text of an act.
+    if (/Artykuł/iu.test(body)) await writeCopy(name, body);
+    return body;
   })();
   TEXTS.set(version, text);
   text.catch(() => TEXTS.delete(version));
@@ -283,7 +341,8 @@ export async function verifyEuArticle(args: {
   now: string;
 }): Promise<EuVerification> {
   const article = /\bart(?:ykuł\p{L}*|\.)?\s*(\d+[a-z]*)/iu.exec(superscriptsAsCaret(args.claim))?.[1]?.toLowerCase() ?? null;
-  const state = await euActState(args.fetcher, args.act.celex);
+  const fetcher: EuFetch = (input, init) => args.fetcher(input, init);
+  const state = await euActState(fetcher, args.act.celex);
   const applicable = (state?.consolidated ?? []).filter((version) => version.date <= args.today);
   const version = applicable.at(-1)?.celex ?? args.act.celex;
   const laterVersions = (state?.consolidated ?? []).filter((item) => item.date > args.today).map((item) => item.celex);
@@ -314,7 +373,7 @@ export async function verifyEuArticle(args: {
   const newest = state.consolidated.at(-1)?.date ?? "";
   let repeals: EuRepeal[] | null = null;
   try {
-    repeals = (await euRepeals(args.fetcher, args.act.celex)).filter((item) => !item.from || newest <= item.from);
+    repeals = (await euRepeals(fetcher, args.act.celex)).filter((item) => !item.from || newest <= item.from);
   } catch {
     repeals = null;
   }
@@ -337,7 +396,7 @@ export async function verifyEuArticle(args: {
   const versionDate = /-(\d{4})(\d{2})(\d{2})$/u.exec(version);
   const after = versionDate ? `${versionDate[1]}-${versionDate[2]}-${versionDate[3]}` : "0001-01-01";
   try {
-    amendmentsAfter = await euAmendmentsAfter(args.fetcher, args.act.celex, after);
+    amendmentsAfter = await euAmendmentsAfter(fetcher, args.act.celex, after);
   } catch {
     amendmentsAfter = null;
   }
@@ -363,7 +422,9 @@ export async function verifyEuArticle(args: {
     return unverified(`Po wersji ${version} weszło w życie ${inForceNow.length} aktów zmieniających (${inForceNow.map(label).join(", ")}); ` +
       "wersja skonsolidowana ich nie obejmuje, a nie wszystkie sprawdzono.");
   }
+  const savedState = SAVED_STATE_USED.get(fetcher);
   const notes = [
+    savedState ? `[Cellar teraz nie odpowiada: obowiązywanie i zmiany aktu sprawdzono ostatnio ${savedState.slice(0, 10)}; podaj tę datę w odpowiedzi.]` : "",
     untouched.length ? `[Zmiany po wersji ${version} w mocy: ${untouched.map(label).join(", ")}; ich tekst nie wymienia art. ${article}.]` : "",
     pending.length ? `[Zmiany wchodzące w życie później: ${pending.map(label).join(", ")}; brzmienie art. ${article} może się zmienić.]` : "",
     repealAhead.length ? `[Akt zostanie uchylony: ${repealLabel(repealAhead)}.]` : "",

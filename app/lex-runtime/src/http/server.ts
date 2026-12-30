@@ -89,8 +89,11 @@ import {
   applyAccountSkills
 } from "../account-skills.js";
 import {
-  CoreLawIndex
+  CoreLawIndex,
+  defaultCoreLawDir
 } from "../core-law-index.js";
+import { setEuLawCopyDir } from "../eu-law-verifier.js";
+import type { LegalActDescriptor } from "../legal-act-resolver.js";
 import {
   LocalPersonMorphology
 } from "../privacy/person-morphology.js";
@@ -884,7 +887,20 @@ export async function startLocalServer(options?: {
   const anomalyJournal =
     new AnomalyJournal(caseFileStore.rootDir);
   // Pamięć dowodowa wątku: przepis z poprzedniej wiadomości tylko przy tym samym t.j. w ELI.
-  const actFreshness = new TemporalSourceFreshnessChecker(eliFetch);
+  // ELI down: the earlier verification stands, unless the local copy already knows of a change of the act.
+  const freshnessChecker = new TemporalSourceFreshnessChecker(eliFetch);
+  const actFreshness = {
+    check: async (act: LegalActDescriptor) => {
+      try {
+        return await freshnessChecker.check(act);
+      } catch (error) {
+        const copy = coreLawIndex.summary(act.eli) ?? coreLawIndex.summary(act.baseEli);
+        if (!copy || !(copy.pendingConsolidated || copy.pendingAmendments.length)) throw error;
+        return { status: "STALE_CONSOLIDATED_TEXT" as const, mode: "CURRENT" as const, checkedAt: copy.relationsCheckedAt ?? "", baseEli: act.baseEli, pinnedEli: act.eli, amendmentsAfter: [] };
+      }
+    }
+  };
+  setEuLawCopyDir(path.join(defaultCoreLawDir(), "eu-law"));
   // An amending act after the t.j. is read from the local ELI copy when it holds its text layer
   // (not OCR); otherwise ELI is asked.
   setLocalAmendmentText((eli) => {

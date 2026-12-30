@@ -12,7 +12,6 @@ import type {
   DeterministicWorkflowReadReport
 } from "./deterministic-workflow.js";
 import {
-  FRESHNESS_MAX_AGE_MS,
   type VerificationRecord
 } from "./verification-ledger.js";
 
@@ -312,8 +311,7 @@ function entryWithoutConsolidation(record: VerificationRecord): boolean {
 
 function temporalFreshness(
   records:
-    readonly VerificationRecord[],
-  now: number
+    readonly VerificationRecord[]
 ): GateICheck {
   const statutory =
     records.filter(
@@ -336,7 +334,7 @@ function temporalFreshness(
           "CURRENT";
         const checkedAt =
           record.freshnessCheckedAt;
-        // Brzmienie obowiązujące: sprawdzenie w ELI nie starsze niż limit.
+        // Data sprawdzenia w ELI musi być znana; jej wiek nie odbiera weryfikacji, robi to znana zmiana aktu.
         return (
           record
             .temporalFreshnessStatus !==
@@ -346,15 +344,6 @@ function temporalFreshness(
             Date.parse(
               checkedAt
             )
-          ) ||
-          (
-            expected ===
-              "CURRENT" &&
-            now -
-              Date.parse(
-                checkedAt
-              ) >
-              FRESHNESS_MAX_AGE_MS
           )
         );
       }
@@ -560,7 +549,6 @@ export function evaluateGateIInvariants(
       rejected: number;
       quotedWithoutExactHighlight: number;
     };
-    now?: number;
   }
 ): GateIInvariantReport {
   const checks:
@@ -580,9 +568,7 @@ export function evaluateGateIInvariants(
         args.verificationRecords
       ),
       temporalFreshness(
-        args.verificationRecords,
-        args.now ??
-          Date.now()
+        args.verificationRecords
       ),
       citationLedger(
         args.finalization
