@@ -3724,6 +3724,7 @@ setBaseCompleteness((database, base) => {
   const progress = adapter.progress(database) + unreadScansProgress(database, adapter.source);
   // A copy older than its source is complete only once the check of counts has brought the rest.
   if (GAP_PROBES[adapter.source] && copyState(database, adapter.source)?.done && !gapState(database, adapter.source)?.finishedAt) return false;
+  if (/niepełne \(serwer/u.test(progress)) return false;
   if (/nie rozpoczęto|w toku|pełne pobieranie:/u.test(progress) && !/pobrane w całości/u.test(progress)) return false;
   return /pobrane w całości|z eksportu CSV/u.test(progress) ? true : null;
 });

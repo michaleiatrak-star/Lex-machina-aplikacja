@@ -27,13 +27,20 @@ type ZusState = {
   since: string | null;
   /** The archive being read: its subject, the bytes that arrived (of the total) or the files read from it. */
   archive?: { label: string; bytes: number; total: number; files?: number } | null;
+  /** Archives whose connection broke (the server resumes nothing): what arrived is stored, the rest is asked again later. */
+  broken?: Record<string, { label: string; bytes: number; at: string }>;
 };
+// A broken archive is asked again after the other archives and the current interpretations, at most once an hour.
+const BROKEN_AGAIN_MS = 3_600_000;
 
 const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
 const archiveProgress = (archive: ZusState["archive"]) =>
   !archive ? "" : archive.files !== undefined
     ? `; archiwum „${archive.label}”: odczytanych plików ${archive.files}`
     : `; archiwum „${archive.label}”: ${megabytes(archive.bytes)}${archive.total ? ` z ${megabytes(archive.total)}` : ""} MB`;
+
+const brokenProgress = (broken: ZusState["broken"]) =>
+  Object.values(broken ?? {}).map((item) => `; archiwum „${item.label}” niepełne (serwer ZUS zerwał połączenie po ${megabytes(item.bytes)} MB), do ponowienia`).join("");
 
 export type ZusListItem = { id: string; sign: string; decisionUrl: string; subject: string | null; published: string | null };
 
@@ -134,24 +141,32 @@ const docImages = async (bytes: Uint8Array) => {
 const isPdf = (bytes: Uint8Array) => bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
 const isDoc = (bytes: Uint8Array) => bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
 
-async function downloadArchive(ctx: SyncContext, url: string, onPart: (bytes: number, total: number) => void, idleMs: number): Promise<Uint8Array | null> {
+/** The archive, or the part of it that arrived before the connection broke; null for 404. */
+async function downloadArchive(ctx: SyncContext, url: string, onPart: (bytes: number, total: number) => void, idleMs: number): Promise<{ data: Uint8Array; whole: boolean } | null> {
   ctx.requests += 1;
   const silent = new AbortController();
   const drop = () => silent.abort(new DOMException("The source sent nothing", "TimeoutError"));
   let timer = setTimeout(drop, idleMs);
+  const parts: Uint8Array[] = [];
   try {
     const response = await ctx.fetcher(url, { signal: silent.signal, headers: { accept: "*/*" } });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`HTTP_${response.status} ${url.slice(0, 120)}`);
     const size = Number(response.headers.get("content-length") ?? 0);
     if (size > ARCHIVE_MAX_BYTES) throw new Error(`ZUS_ARCHIVE_TOO_LARGE ${size}`);
-    return new Uint8Array(await readBody(response, (bytes) => {
+    const data = await readBody(response, (bytes, part) => {
       clearTimeout(timer);
       if (ctx.halted) return drop();
       timer = setTimeout(drop, idleMs);
+      parts.push(part);
       ctx.lastActivity = Date.now();
       onPart(bytes, size);
-    }));
+    });
+    return { data: new Uint8Array(data), whole: true };
+  } catch (error) {
+    // Nothing arrived: an ordinary failure of the source, reported and tried again by the build.
+    if (!parts.length || ctx.halted) throw error;
+    return { data: new Uint8Array(Buffer.concat(parts)), whole: false };
   } finally {
     clearTimeout(timer);
   }
@@ -185,52 +200,69 @@ export function zusAdapter(readers: ZusTextReaders, rulingDate: (text: string) =
     progress: (db) => {
       const state = db.state<ZusState>("ZUS");
       if (!state) return "nie rozpoczęto";
-      if (state.completedAt) return `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych`;
-      return `pełne pobieranie: archiwa RAR ${state.archivesDone.length}, aktualne interpretacje strona ${state.page}${archiveProgress(state.archive)}`;
+      if (state.completedAt) return `${brokenProgress(state.broken) ? "bieżące interpretacje " : ""}pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych${archiveProgress(state.archive)}${brokenProgress(state.broken)}`;
+      return `pełne pobieranie: archiwa RAR ${state.archivesDone.length}, aktualne interpretacje strona ${state.page}${archiveProgress(state.archive)}${brokenProgress(state.broken)}`;
     },
     async run(ctx) {
       const state: ZusState = ctx.db.state<ZusState>("ZUS") ?? { archivesDone: [], page: 1, completedAt: null, since: null };
       const save = () => ctx.db.saveState("ZUS", state);
       // 1. The archives (until 2013), one per run: each is a single large download.
       const page = await ctx.html(PAGE);
-      const archive = zusArchiveLinks(page ?? "").find((link) => !state.archivesDone.includes(link.url));
+      const archive = zusArchiveLinks(page ?? "").find((link) => {
+        const broken = state.broken?.[link.url];
+        return !state.archivesDone.includes(link.url) && (!broken || (state.completedAt !== null && ctx.now().getTime() - Date.parse(broken.at) >= BROKEN_AGAIN_MS));
+      });
       if (archive && ctx.open) {
         const topic = archive.label.replace(/^Pobierz\s+/u, "").replace(/\s*\.RAR.*$/iu, "").trim();
         state.archive = { label: topic, bytes: 0, total: 0 };
         save();
-        const data = await downloadArchive(ctx, archive.url, (bytes, total) => {
+        const reply = await downloadArchive(ctx, archive.url, (bytes, total) => {
           if (bytes - state.archive!.bytes < ARCHIVE_PROGRESS_BYTES) return;
           state.archive = { label: topic, bytes, total };
           save();
         }, idleMs);
-        if (data) {
+        let whole = true;
+        if (reply) {
+          const data = reply.data;
+          whole = reply.whole;
           let files = 0;
-          for await (const file of (readers.archive ?? rarDocuments)(data)) {
-            // A pasted scan is read page by page through OCR: each file is activity too.
-            ctx.lastActivity = Date.now();
-            files += 1;
-            if (files === 1 || files % 25 === 0) {
-              state.archive = { label: topic, bytes: data.byteLength, total: data.byteLength, files };
-              save();
+          try {
+            for await (const file of (readers.archive ?? rarDocuments)(data)) {
+              // A pasted scan is read page by page through OCR: each file is activity too.
+              ctx.lastActivity = Date.now();
+              files += 1;
+              if (files === 1 || files % 25 === 0) {
+                state.archive = { label: topic, bytes: data.byteLength, total: data.byteLength, files };
+                save();
+              }
+              const sourceId = `${archive.url.split("/").at(-2)}/${file.name}`;
+              if (ctx.db.has("ZUS", sourceId)) continue;
+              const text = await textOf(ctx, file.bytes);
+              const name = file.name.split("/").at(-1)!.replace(/\.(pdf|docx?)$/iu, "");
+              ctx.store(
+                {
+                  source: "ZUS", sourceId, court: COURT, courtType: "AUTHORITY", division: topic || null,
+                  signatures: [ZUS_SIGN.exec(text.slice(0, 4000))?.[1] ?? name], date: rulingDate(text.slice(0, 4000)),
+                  kind: "interpretacja ZUS (archiwum)", judges: [], keywords: topic ? [topic] : [], legalBases: [], summary: null,
+                  url: archive.url, modified: null
+                },
+                text
+              );
             }
-            const sourceId = `${archive.url.split("/").at(-2)}/${file.name}`;
-            if (ctx.db.has("ZUS", sourceId)) continue;
-            const text = await textOf(ctx, file.bytes);
-            const name = file.name.split("/").at(-1)!.replace(/\.(pdf|docx?)$/iu, "");
-            ctx.store(
-              {
-                source: "ZUS", sourceId, court: COURT, courtType: "AUTHORITY", division: topic || null,
-                signatures: [ZUS_SIGN.exec(text.slice(0, 4000))?.[1] ?? name], date: rulingDate(text.slice(0, 4000)),
-                kind: "interpretacja ZUS (archiwum)", judges: [], keywords: topic ? [topic] : [], legalBases: [], summary: null,
-                url: archive.url, modified: null
-              },
-              text
-            );
+          } catch (error) {
+            // The end of a broken archive cannot be read; its documents before that place are held.
+            if (whole) throw error;
           }
         }
-        state.archivesDone.push(archive.url);
+        const { [archive.url]: _, ...broken } = state.broken ?? {};
+        state.broken = broken;
+        if (whole) state.archivesDone.push(archive.url);
+        else state.broken[archive.url] = { label: topic, bytes: reply!.data.byteLength, at: ctx.now().toISOString() };
         state.archive = null;
         save();
+        // One archive is two requests: without this the build took the source for read to its end and
+        // stopped after the first archive (found 2026-12-30).
+        ctx.turnOver = true;
         return;
       }
       // 2. The current interpretations, page by page; after the full pass, from `since` on.

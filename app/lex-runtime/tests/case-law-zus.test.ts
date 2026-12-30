@@ -106,11 +106,47 @@ describe("a large archive on a slow line", () => {
     expect(adapter.progress(db)).toContain("archiwa RAR 1");
   });
 
-  it("is dropped when the connection falls silent, and stays to be read", async () => {
+  it("keeps what arrived of a broken archive, goes on to the current interpretations and asks for it again later", async () => {
     const db = database();
-    const adapter = zusAdapter({ pdf: async () => text, archive }, rulingDate, 200);
-    const ctx = new SyncContext(db, slow(2, 5, true) as never, 50, 0, () => new Date());
-    await expect(adapter.run(ctx)).rejects.toThrow();
+    let broken = true;
+    let clock = Date.parse("2026-12-30T10:00:00Z");
+    const asked: string[] = [];
+    const fetcher = async (url: string, init?: RequestInit) => {
+      asked.push(url);
+      if (url.includes("inne.rar")) return slow(2, 5, broken)(url, init);
+      if (url.endsWith("/inne/interpretacje")) return new Response(archivePage);
+      if (url.includes("getFile")) return new Response(new TextEncoder().encode("%PDF- decyzja"));
+      return new Response(new URL(url).searchParams.get(`${P}cur`) === "1" ? `<ul>${item(1, "DI/100000/1/1/2014", "02.01.2014")}</ul>` : "<ul></ul>");
+    };
+    const partial = async function* () {
+      yield { name: "inne/(inne-0001) FEP.pdf", bytes: new TextEncoder().encode("%PDF- archiwum") };
+      if (broken) throw new Error("File read error");
+      yield { name: "inne/(inne-0002) FEP.pdf", bytes: new TextEncoder().encode("%PDF- archiwum 2") };
+    };
+    let read = 0;
+    const adapter = zusAdapter({ pdf: async () => `${text} nr ${(read += 1)}`, archive: partial }, rulingDate, 200);
+    const run = () => runAdapter(adapter, db, fetcher as never, 50, 0, () => new Date(clock));
+    const first = await run();
+    // `more` keeps the build going: a run of two requests used to end it.
+    expect(first).toMatchObject({ stored: 1, more: true });
+    expect(first.error).toBeUndefined();
+    expect(adapter.progress(db)).toContain("archiwum „Inne” niepełne (serwer ZUS zerwał połączenie po 6 MB), do ponowienia");
+    expect((await run()).stored).toBe(1);
+    expect(adapter.progress(db)).toMatch(/^bieżące interpretacje pobrane w całości.*niepełne/u);
+    asked.length = 0;
+    await run();
+    expect(asked.some((url) => url.includes("inne.rar"))).toBe(false);
+    clock += 2 * 3_600_000;
+    broken = false;
+    expect((await run()).stored).toBe(1);
+    expect(adapter.progress(db)).toMatch(/^pobrane w całości/u);
+  });
+
+  it("reports an archive of which nothing arrived", async () => {
+    const db = database();
+    const adapter = zusAdapter({ pdf: async () => text, archive }, rulingDate, 100);
+    const run = await runAdapter(adapter, db, slow(0, 1, true) as never, 50, 0);
+    expect(run.error).toBeTruthy();
     expect(adapter.progress(db)).toContain("archiwa RAR 0");
   });
 });

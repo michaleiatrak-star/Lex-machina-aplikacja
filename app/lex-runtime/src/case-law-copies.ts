@@ -211,7 +211,7 @@ export const COPY_IDLE_MS = 90_000;
 export const COPY_RESUME_ATTEMPTS = 3;
 
 /** A reply's body, part by part (each part reported), as one buffer. */
-export async function readBody(reply: Response, onPart: (bytes: number) => void): Promise<ArrayBuffer> {
+export async function readBody(reply: Response, onPart: (bytes: number, part: Uint8Array) => void): Promise<ArrayBuffer> {
   if (!reply.body) return reply.arrayBuffer();
   const reader = reply.body.getReader();
   const parts: Uint8Array[] = [];
@@ -221,7 +221,7 @@ export async function readBody(reply: Response, onPart: (bytes: number) => void)
     if (done) break;
     parts.push(value);
     size += value.byteLength;
-    onPart(size);
+    onPart(size, value);
   }
   const whole = new Uint8Array(size);
   let at = 0;
