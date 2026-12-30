@@ -48,6 +48,21 @@ if (-not (Get-Command Get-FileHash -ErrorAction SilentlyContinue)) {
   }
 }
 
+# One top-level folder (or file) of the bundle into the installed runtime. python is mirrored: copied over
+# an older one, the previous packages stayed beside the new (two paddleocr-*.dist-info, modules of the old
+# release), and the reader could load either. The other folders keep what is not in the bundle.
+function Copy-RuntimePart([string]$stage, [string]$runtime, [string]$name) {
+  if (Test-Path -LiteralPath (Join-Path $stage $name) -PathType Container) {
+    $mode = if ($name -eq "python") { "/MIR" } else { "/E" }
+    $null = robocopy.exe (Join-Path $stage $name) (Join-Path $runtime $name) $mode /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
+  } else {
+    $null = robocopy.exe $stage $runtime $name /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
+  }
+  if ($LASTEXITCODE -gt 7) {
+    throw "OFFLINE_BUNDLE_COPY_FAILED:${LASTEXITCODE}:$name"
+  }
+}
+
 function Test-IsAdministrator {
   $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
   $principal = [Security.Principal.WindowsPrincipal]::new($identity)
@@ -296,15 +311,7 @@ try {
   foreach ($part in ($parts | Sort-Object Bytes -Descending)) {
     $name = $part.Item.Name
     Set-StageProgress ("Instalowanie narzędzi aplikacji: " + $name + "…") 60 88 ($installed / $allBytes)
-    if ($part.Item.PSIsContainer) {
-      $null = robocopy.exe $part.Item.FullName (Join-Path $runtime $name) /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
-    } else {
-      $null = robocopy.exe $stage $runtime $name /R:1 /W:1 /NFL /NDL /NJH /NJS /NP
-    }
-    $robocopyCode = $LASTEXITCODE
-    if ($robocopyCode -gt 7) {
-      throw "OFFLINE_BUNDLE_COPY_FAILED:${robocopyCode}:$name"
-    }
+    Copy-RuntimePart $stage $runtime $name
     $installed += $part.Bytes
     Set-StageProgress ("Instalowanie narzędzi aplikacji: " + $name + "…") 60 88 ($installed / $allBytes)
   }

@@ -1,5 +1,6 @@
 # OCR, pseudonymization with stanza NER and transcription, CPU only (torch from the CPU index).
 paddleocr==3.8.0
+paddlex==3.8.0
 paddlepaddle==3.2.2
 stanza==1.14.0
 torch==2.14.0
