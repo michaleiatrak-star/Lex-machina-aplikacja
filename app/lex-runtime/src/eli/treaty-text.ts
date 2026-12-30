@@ -95,6 +95,8 @@ function polishScore(line: string): number {
     else if (FOREIGN.has(word)) score -= 1;
   }
   score += (line.match(/cz|sz|rz|dz/giu)?.length ?? 0) * 0.5;
+  // Another alphabet, also as OCR gives it (the Ukrainian half of DU/2009/858).
+  score -= line.match(/[\p{Script=Cyrillic}\p{Script=Greek}]/gu)?.length ?? 0;
   score -= (line.match(/[qvx]|th|tion/giu)?.length ?? 0) * 0.5 + (line.match(/[àâçèêëîïôûùñ¿¡]/giu)?.length ?? 0);
   // In doubt the line stays: a lost line of the Polish text is worse than a foreign word in it.
   return Math.max(-3, Math.min(3, score)) + 0.1;
@@ -141,10 +143,7 @@ export function polishPart(text: string): string {
 export function polishTextWhole(read: readonly string[], pages: number, languages: number): boolean {
   if (languages < 2 || read.length < 3) return false;
   const letters = read.map((text) => text.match(/\p{L}/gu)?.length ?? 0);
-  const polish = read.map((text) => {
-    const lines = text.split("\n");
-    return polishLines(lines).filter(Boolean).length * 2 > lines.length;
-  });
+  const polish = read.map((text) => !foreignPage(text));
   const own = polish.filter(Boolean).length;
   if (!own || polish.slice(-2).some(Boolean)) return false;
   if (own * languages >= pages * 0.8) return true;
@@ -153,6 +152,26 @@ export function polishTextWhole(read: readonly string[], pages: number, language
   const ownLetters = letters.reduce((sum, count, index) => sum + (polish[index] ? count : 0), 0);
   const foreignLetters = (foreign.reduce((sum, count) => sum + count, 0) / foreign.length) * (pages - own);
   return ownLetters * (languages - 1) >= foreignLetters * 0.8;
+}
+
+/** Most lines of the page are in another language; a page of numbers or names is not. */
+export function foreignPage(text: string): boolean {
+  const lines = text.split("\n");
+  return polishLines(lines).filter(Boolean).length * 2 <= lines.length;
+}
+
+const FOREIGN_RUN = 3;
+const PROBES = 12;
+
+/**
+ * The number of languages is not known (ELI's own file): after three foreign pages in a row, the pages to try
+ * before the rest is left unread - evenly through it, the last one included. Null: read on in order. In COTIF
+ * (DU/2007/674) the Polish text is 150 of 502 pages.
+ */
+export function translationProbes(read: readonly string[], pages: number): number[] | null {
+  const left = pages - read.length;
+  if (left <= PROBES * 2 || read.length <= FOREIGN_RUN || !read.slice(-FOREIGN_RUN).every(foreignPage)) return null;
+  return Array.from({ length: PROBES }, (_, index) => read.length + Math.round(((index + 1) * left) / PROBES));
 }
 
 const TREATY = /^(?:konwencj|umow|protok|traktat|porozumieni|pakt|kart|statut)/iu;

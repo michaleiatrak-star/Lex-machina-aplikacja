@@ -161,6 +161,33 @@ describe("scanned ELI PDFs", () => {
     expect(outcome).toEqual({ decision: "DENY", reason: "CORE_LAW_OCR_TEXT" });
   });
 
+  it("leaves the translations of ELI's own file unread, unless Polish text follows them", async () => {
+    const own = (page: number) => `Artykuł ${page}\nStrony zapewniają przewóz oraz odpowiadają za szkodę, jeżeli konwencja tak stanowi.`;
+    const foreign = "The carrier shall be liable for the loss of the goods and for the delay.\nThis shall apply to all of the parties.";
+    const read = async (polish: (page: number) => boolean) => {
+      // The first page has its own text layer, as in DU/2007/674.
+      const pageTexts = [own(1), ...Array.from({ length: 99 }, () => "")];
+      const pdf = { extract: async () => ({ text: "", pages: 100, bytes: 4, pageTexts: [...pageTexts] }) };
+      const seen: number[] = [];
+      const ocr = { recognizePages: async (_data: Uint8Array, pages: number[]) => { seen.push(...pages); return pages.map((page) => ({ page, text: polish(page) ? own(page) : foreign })); } };
+      const { fetcher } = fakeEli({ "DU/2007/674": { title: "Protokół wprowadzający zmiany do Konwencji", type: "Protokół", status: "obowiązujący", textPDF: true } });
+      const index = new CoreLawIndex(tempDir("lex-core-scan-"), fetcher, pdf, () => Date.parse("2026-12-30T10:00:00Z"), 0, ocr);
+      index.load(tempDir("lex-core-scan-corpus-"));
+      index.addUserAct({ currentEli: "DU/2007/674", baseEli: "DU/2007/674", title: "Protokół" }, "admin");
+      await settled(index);
+      return { seen, record: index.record("DU/2007/674")! };
+    };
+    const cotif = await read((page) => page <= 30);
+    expect(cotif.seen.length).toBe(29 + 3 + 12);
+    expect(cotif.record.articleOrder).toHaveLength(30);
+    expect(cotif.record.text).not.toContain("carrier");
+    // A Polish annex near the end: everything is read, each page once.
+    const annex = await read((page) => page <= 30 || page >= 92);
+    expect(annex.seen.length).toBe(99);
+    expect(new Set(annex.seen).size).toBe(99);
+    expect(annex.record.articleOrder).toHaveLength(39);
+  });
+
   it("reports an ELI scan without the act text and retries it only daily", async () => {
     // DU/1965/232: w ELI jest tylko strona numeru z odesłaniem do załącznika.
     const pdf = { extract: async () => ({ text: "", pages: 1, bytes: 4, pageTexts: [""] }) };

@@ -37,7 +37,7 @@ import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
 import { findMszTreaty, MSZ_TREATIES } from "./eli/msz-treaties.js";
-import { isTreaty, linesByColumn, polishPart, polishTextWhole, treatyHeading } from "./eli/treaty-text.js";
+import { isTreaty, linesByColumn, polishPart, polishTextWhole, foreignPage, translationProbes, treatyHeading } from "./eli/treaty-text.js";
 
 // The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
 // Off with LEX_ELI_FULL_CATALOG=0 (a slow link); Polish law only.
@@ -1100,7 +1100,8 @@ function eliOrder(eli: string): [number, number] {
  * same act maps): every act the user's copy does not hold yet is taken from it, so the acts are
  * there at the first start instead of downloading for an hour. Acts already held stay (they may
  * be newer); the daily ELI check then keeps all of them current. A seed entry without its text
- * (ELI had none, a scan without OCR) is not copied: the user's copy tries it itself.
+ * (ELI had none, a scan without OCR) is not copied: the user's copy tries it itself. An act held
+ * without any provision (a scan's title page) takes the seed's text read by OCR.
  */
 export function seedCoreLawCopy(directory: string, seedDir: string): { added: string[] } {
   const seedIndex = path.join(seedDir, "index.json");
@@ -1121,12 +1122,14 @@ export function seedCoreLawCopy(directory: string, seedDir: string): { added: st
   }
   const added: string[] = [];
   for (const [eli, entry] of Object.entries(seed.acts ?? {})) {
-    if (state.acts[eli]?.fetchedAt) continue;
+    const own = state.acts[eli];
+    const readScan = Boolean(own?.fetchedAt) && own!.articleCount === 0 && entry.articleCount > 0 && entry.textSource === "ocr";
+    if (own?.fetchedAt && !readScan) continue;
     const file = fileNameFor(entry.currentEli ?? eli);
     const source = path.join(seedDir, file);
     if (!entry.fetchedAt || !fs.existsSync(source)) continue;
     const destination = path.join(directory, file);
-    if (!fs.existsSync(destination)) fs.copyFileSync(source, destination);
+    if (readScan || !fs.existsSync(destination)) fs.copyFileSync(source, destination);
     state.acts[eli] = { ...entry, lastError: null };
     added.push(eli);
   }
@@ -2584,17 +2587,22 @@ export class CoreLawIndex {
     const todo = scanned.filter((page) => typeof cached[page] !== "string");
     this.progress = { eli, phase: "ocr", done: scanned.length - todo.length, total: scanned.length };
     // The Polish text comes first; once it is whole, the translations after it are not read (CMR: 11 of 29 pages).
-    const polishDone = (): boolean => {
+    // The pages held so far, in order; a page with its own text layer (the first one of ELI's file) counts too.
+    const readSoFar = (): string[] => {
       const read: string[] = [];
-      for (let page = 1; typeof cached[page] === "string"; page += 1) read.push(cached[page]!);
-      return polishTextWhole(read, pageTexts.length, languages ?? 1);
+      for (let page = 1; page <= pageTexts.length; page += 1) {
+        const text = scanned.includes(page) ? cached[page] : pageTexts[page - 1];
+        if (typeof text !== "string") break;
+        read.push(text);
+      }
+      return read;
     };
-    for (let start = 0; start < todo.length && !polishDone(); start += OCR_BATCH_PAGES) {
-      const batch = todo.slice(start, start + OCR_BATCH_PAGES);
-      const before = this.progress.done;
+    const ocr = this.ocr;
+    const readPages = async (batch: number[]): Promise<void> => {
+      const before = this.progress!.done;
       let results;
       try {
-        results = await this.ocr.recognizePages(bytes, batch, (done) => {
+        results = await ocr.recognizePages(bytes, batch, (done) => {
           if (this.progress?.eli === eli) this.progress.done = before + done;
         });
       } catch (error) {
@@ -2603,9 +2611,34 @@ export class CoreLawIndex {
         throw new CoreLawOcrError(`OCR skanu ELI nie powiódł się (strona ${batch[0]}): ${ocrFailureText(detail)}`, batch[0]!);
       }
       for (const result of results) cached[result.page] = scanText(result);
-      this.progress.done = before + batch.length;
+      this.progress!.done = before + batch.length;
       fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
       fs.writeFileSync(cacheFile, JSON.stringify(cached));
+    };
+    let probed = false;
+    for (let start = 0; start < todo.length; start += OCR_BATCH_PAGES) {
+      const read = readSoFar();
+      if (polishTextWhole(read, pageTexts.length, languages ?? 1)) break;
+      // Polish again after a foreign passage: the next foreign run is tried anew.
+      if (read.length && !foreignPage(read.at(-1)!)) probed = false;
+      const probes = probed || languages !== undefined ? null : translationProbes(read, pageTexts.length)?.filter((page) => scanned.includes(page));
+      if (probes?.length) {
+        probed = true;
+        let whole = true;
+        for (const page of probes) {
+          if (typeof cached[page] !== "string") await readPages([page]);
+          whole &&= foreignPage(cached[page]!);
+          if (!whole) break;
+        }
+        if (whole) {
+          // Only translations are left: neither they nor the pages tried belong to the text.
+          const last = read.findLastIndex((text) => !foreignPage(text)) + 1;
+          for (const page of scanned) if (page > last) delete cached[page];
+          break;
+        }
+      }
+      const batch = todo.slice(start, start + OCR_BATCH_PAGES).filter((page) => typeof cached[page] !== "string");
+      if (batch.length) await readPages(batch);
     }
     for (const page of scanned) {
       if (typeof cached[page] === "string" && page <= pageTexts.length) {

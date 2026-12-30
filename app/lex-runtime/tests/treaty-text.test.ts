@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreLawIndex, needsAnchorUpgrade, splitArticles } from "../src/core-law-index.js";
 import { findMszTreaty, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
-import { isTreaty, linesByColumn, polishPart, treatyHeading, polishTextWhole } from "../src/eli/treaty-text.js";
+import { isTreaty, linesByColumn, polishPart, treatyHeading, polishTextWhole, foreignPage, translationProbes } from "../src/eli/treaty-text.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -160,4 +160,15 @@ describe("the Polish text of a treaty is whole", () => {
     expect(polishTextWhole([...pages(14, 70, 6), own(70)], 89, 3)).toBe(false);
   });
   it("in pages of one size, as before", () => expect(polishTextWhole(pages(10, 20, 2), 30, 3)).toBe(true));
+  it("another alphabet is another language; a list of names or numbers is not", () => {
+    expect(foreignPage("311. Рудка\n312. Рудня\n313. Ружин")).toBe(true);
+    expect(foreignPage("20. Antoniówka (tomaszowski)\n21. Antopol\n22. Arusin\n23. Hola")).toBe(false);
+  });
+  it("of an unknown number of languages is tried through the rest of the file, the last page included", () => {
+    expect(translationProbes(pages(150, 5, 2), 502)).toBeNull();
+    const probes = translationProbes(pages(150, 5, 3), 502)!;
+    expect([probes.length, probes[0]! > 153, probes.at(-1)]).toEqual([12, true, 502]);
+    // A short rest is simply read.
+    expect(translationProbes(pages(10, 5, 3), 30)).toBeNull();
+  });
 });
