@@ -19,6 +19,7 @@ import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } f
 import tls from "node:tls";
 import { lenientGet, malformedHeader } from "./lenient-fetch.js";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
+import { threadWatch } from "./thread-held.js";
 import { CaseLawDatabase, caseLawDisk, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, sameRulingKind, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
 import { SAME_DOCUMENT_CONTAIN, duplicateProgress, textAgreement, type DuplicateCheck } from "./case-law-agreement.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
@@ -98,6 +99,9 @@ const turnMs = () => Number(process.env.LEX_CASE_LAW_TURN_MS) || 10 * 60_000;
  */
 const PATIENCE: Record<string, { answerMs: number; retries: number }> = { "eureka.mf.gov.pl": { answerMs: 15_000, retries: 7 } };
 
+const HELD_RETRIES = 5;
+const HELD_NOTE = "przyczyna po stronie komputera: aplikacja lub komputer (uśpienie, duża operacja na bazie, zajęty dysk) stały w tym czasie i połączenia wygasły; pobieranie wznowi się samo";
+
 export class SyncContext {
   requests = 0;
   stored = 0;
@@ -124,6 +128,8 @@ export class SyncContext {
   halted = false;
   /** Whether the download is still wanted (not stopped by the administrator); a long file asks on its way. */
   wanted: () => boolean = () => true;
+  /** Long files are read in a thread of their own (file-stream-thread.ts): the application, not a test's fetcher. */
+  ownThread = false;
   /** When the last request ended or a document was stored (the stall check). */
   lastActivity = Date.now();
   /** Waits for the office's task (user-work.ts). */
@@ -227,7 +233,9 @@ export class SyncContext {
    */
   private async fetchRetrying(target: string, init: RequestInit): Promise<Response> {
     const patience = PATIENCE[new URL(target).hostname] ?? { answerMs: 90_000, retries: 2 };
+    let held = 0;
     for (let attempt = 0; ; attempt += 1) {
+      const sent = Date.now();
       try {
         const response = await this.fetcher(target, { ...init, signal: init.signal ?? AbortSignal.timeout(patience.answerMs) });
         this.lastActivity = Date.now();
@@ -247,6 +255,12 @@ export class SyncContext {
           const response = await lenientGet(target, init.headers, init.signal ?? AbortSignal.timeout(90_000));
           this.lastActivity = Date.now();
           return response;
+        }
+        // The application stood still meanwhile (thread-held.ts): asked again, not one of the source's failures.
+        if (!init.signal && held < HELD_RETRIES && transientNetworkError(error) && threadWatch.heldSince(sent)) {
+          held += 1;
+          attempt -= 1;
+          continue;
         }
         if (attempt >= patience.retries || !transientNetworkError(error)) throw error;
         await new Promise((resolve) => setTimeout(resolve, retryPauseMs(Math.min(attempt, 1))));
@@ -3857,14 +3871,18 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   const ctx = new SyncContext(database, checked ?? (more.length ? chained : host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
   ctx.live = Boolean(diagnose);
   ctx.othersWait = othersWait;
+  if (diagnose) ctx.ownThread = true;
   if (diagnose) ctx.wanted = () => syncActive || building.has(adapter.source);
   ctx.route = checked?.route ?? null;
+  const started = Date.now();
   let error: string | undefined;
   // A stalled run (no request ended for STALL_MS) is stopped: the build connects again later.
   let stallTimer: NodeJS.Timeout | undefined;
   const stalled = new Promise<void>((resolve) => {
     stallTimer = setInterval(() => {
       if (ctx.held || Date.now() - ctx.lastActivity < stallMs) return;
+      // The application or the computer stood still: that time is not the source's silence.
+      if (threadWatch.heldSince(ctx.lastActivity)) { ctx.lastActivity = Date.now(); return; }
       ctx.halted = true;
       resolve();
     }, Math.min(30_000, stallMs));
@@ -3879,7 +3897,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
     error = runErrorText(caught);
     // A network failure says where the connection breaks (user 2026-12-03: every source stood on
     // "brak połączenia ze źródłem (ECONNRESET)" with no way to tell the source from the computer).
-    if (diagnose && transientNetworkError(caught) && ctx.lastHost && !host) error = `${error} · ${await diagnose(ctx.lastHost)}`.slice(0, 400);
+    if (diagnose && transientNetworkError(caught) && ctx.lastHost && !host) error = `${error} · ${threadWatch.heldSince(started) ? HELD_NOTE : await diagnose(ctx.lastHost)}`.slice(0, 400);
   } finally {
     clearInterval(stallTimer);
     await checked?.close().catch(() => undefined);
@@ -3897,6 +3915,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
     const secondStalled = new Promise<void>((resolve) => {
       secondTimer = setInterval(() => {
         if (second.held || Date.now() - second.lastActivity < stallMs) return;
+        if (threadWatch.heldSince(second.lastActivity)) { second.lastActivity = Date.now(); return; }
         second.halted = true;
         resolve();
       }, Math.min(30_000, stallMs));
@@ -4223,6 +4242,7 @@ export function progressPhase(progress: string): "NONE" | "PARTIAL" | "COMPLETE"
 }
 
 export function startCaseLawSync(options: CaseLawSyncOptions = {}): () => void {
+  threadWatch.start();
   startedWith = options;
   imageOcrEngine = options.imageOcr ?? null;
   const isServerMode = options.isServerMode ?? (() => false);
