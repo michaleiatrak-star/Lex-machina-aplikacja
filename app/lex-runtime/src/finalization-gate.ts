@@ -1636,8 +1636,12 @@ export class FinalizationGate {
     if (repeats.length > 0) {
       lines.forEach((lineText, index) => {
         const records = references.filter((reference) => reference.line === index + 1 && reference.kind === "statute").map((reference) => statuteRecord(reference.claim));
+        // The provision's words quoted on a line of their own ("Brzmienie przepisu: „… w ciągu sześciu tygodni …”").
+        const words = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLocaleLowerCase("pl");
+        const quotes = [...lineText.matchAll(/„([^”"]{30,})[”"]/gu)].map((match) => words(match[1]!));
+        const quoted = quotes.length ? ledger.all().filter((candidate) => candidate.kind === "statute" && candidate.status === "VERIFIED" && candidate.evidence && quotes.some((quote) => words(candidate.evidence!).includes(quote))) : [];
         for (const amount of statedAmounts(digitsForWords(lineText))) {
-          const record = records.find((candidate) => candidate && evidenceHasAmount(candidate.evidence!, amount.key));
+          const record = records.find((candidate) => candidate && evidenceHasAmount(candidate.evidence!, amount.key)) ?? quoted.find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
           if (record) repeatable.set(amount.key, record);
         }
       });

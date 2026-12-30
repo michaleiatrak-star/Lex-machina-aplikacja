@@ -78,6 +78,13 @@ describe("figures", () => {
     expect(mark("Termin przedawnienia wynosiłby wtedy 4 lata, z wyjątkiem (art. 117¹ KC).", limitation, other)).toMatch(/4 lata ⚠️/u);
   });
 
+  it("a term of the provision quoted on a line of its own, repeated further on", () => {
+    const loan = record("art. 723 KC", "Art. 723. Jeżeli termin zwrotu pożyczki nie jest oznaczony, dłużnik obowiązany jest zwrócić pożyczkę w ciągu sześciu tygodni po wypowiedzeniu przez dającego pożyczkę.");
+    const answer = (term: string) => `Podstawa: art. 723 KC.\n- Brzmienie: „dłużnik obowiązany jest zwrócić pożyczkę w ciągu sześciu tygodni po wypowiedzeniu”.\n- Termin zwrotu wynosi ${term} od wypowiedzenia, a dopiero potem biegnie przedawnienie.`;
+    expect(mark(answer("6 tygodni"), loan)).not.toMatch(/6 tygodni ⚠️/u);
+    expect(mark(answer("8 tygodni"), loan)).toMatch(/8 tygodni ⚠️/u);
+  });
+
   it("a term the sender sets by way of example, but not a term of the law", () => {
     expect(mark("**1. Wezwanie do zapłaty** (list polecony i e-mail), np. z terminem 7 dni.")).not.toContain("NIEWERYFIKOWANE");
     expect(mark("Wyślij wezwanie do podpisu (termin np. 7 dni to moja propozycja, nie termin ustawowy).")).not.toContain("NIEWERYFIKOWANE");
