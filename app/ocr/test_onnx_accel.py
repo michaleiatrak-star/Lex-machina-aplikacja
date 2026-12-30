@@ -57,6 +57,24 @@ class BackendTests(unittest.TestCase):
             "CPUExecutionProvider",
         ])
 
+    def test_folded_page_reader_shares_the_card_session(self):
+        session = Session()
+        own = SimpleNamespace(model_name="PP-OCRv6_medium_rec", runner=accel.OrtRunner(session, lambda x: ["cpu"], "PP-OCRv6_medium_rec"))
+        ocr = SimpleNamespace(paddlex_pipeline=SimpleNamespace(text_det_model=None, text_rec_model=own))
+        second = SimpleNamespace(model_name="PP-OCRv6_medium_rec", runner=lambda x: ["cpu"])
+        other = SimpleNamespace(model_name="UVDoc", runner=lambda x: ["cpu"])
+        self.assertTrue(accel.share_runner(ocr, second))
+        self.assertFalse(accel.share_runner(ocr, other))
+        self.assertEqual(second.runner(["line"]), ["line"])
+        self.assertEqual(session.calls, 1)
+        self.assertEqual(other.runner(["line"]), ["cpu"])
+
+    def test_a_network_that_left_the_card_is_reported(self):
+        with patch.object(accel, "run_failed", False), contextlib.redirect_stderr(io.StringIO()):
+            runner = accel.OrtRunner(Session(fail=True), lambda x: ["cpu"], "rec")
+            self.assertEqual(runner(["line"]), ["cpu"])
+            self.assertTrue(accel.run_failed)
+
     def test_directml_keeps_its_execution_contract(self):
         seen = {}
         ort = SimpleNamespace(

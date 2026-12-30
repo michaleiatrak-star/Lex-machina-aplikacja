@@ -29,6 +29,10 @@ PROVIDERS = {
 APPLE_ONNX_DETECTION_MAX_PIXELS = 6_000_000
 
 
+# A network left the card in the middle of the work: the rest is read on the processor.
+run_failed = False
+
+
 class OrtRunner:
     """The predictor's runner: the same call (x = list of input arrays, a list of outputs back)."""
 
@@ -39,6 +43,7 @@ class OrtRunner:
         self.inputs = [item.name for item in session.get_inputs()]
 
     def __call__(self, x):
+        global run_failed
         if self.session is not None:
             if sys.platform == "darwin" and self.name == "PP-OCRv6_medium_det" and x:
                 shape = getattr(x[0], "shape", ())
@@ -49,6 +54,7 @@ class OrtRunner:
                 return self.session.run(None, dict(zip(self.inputs, x)))
             except Exception as error:  # noqa: BLE001
                 self.session = None
+                run_failed = True
                 print("LEX_OCR_ACCEL_RUN_FAILED:%s:%s:%s" % (self.name, type(error).__name__, str(error)[:200]), file=sys.stderr, flush=True)
         return self.fallback(x=x)
 
@@ -147,6 +153,18 @@ def predictors(ocr):
     if ori is not None:
         found.append(ori)
     return [(getattr(item, "model_name", ""), item) for item in found]
+
+
+def share_runner(ocr, predictor):
+    """The card's session of the page's own network for another predictor of the same model (the
+    folded page's second reading ran on the processor, line by line, 2026-12-30)."""
+    name = getattr(predictor, "model_name", "")
+    for known, item in predictors(ocr):
+        runner = getattr(item, "runner", None)
+        if known == name and isinstance(runner, OrtRunner) and runner.session is not None and hasattr(predictor, "runner"):
+            predictor.runner = OrtRunner(runner.session, predictor.runner, name)
+            return True
+    return False
 
 
 def accelerate(ocr, onnx_dir=None):

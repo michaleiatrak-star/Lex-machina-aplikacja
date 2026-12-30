@@ -487,10 +487,10 @@ class FoldReader:
     """Lines of a folded page read along their own shape: a polygon detector scoring the line
     inside its contour, straight lines cut as before, broken ones along their midline."""
 
-    def __init__(self, models: dict, kwargs: dict) -> None:
+    def __init__(self, models: dict, kwargs: dict, on_card=lambda predictor: None) -> None:
         from paddlex.inference.pipelines.components import CropByPolys
 
-        self.models, self.kwargs = models, kwargs
+        self.models, self.kwargs, self.on_card = models, kwargs, on_card
         self.detector = None
         self.recognizer = None
         self.crop = CropByPolys(det_box_type="quad")
@@ -506,6 +506,7 @@ class FoldReader:
             )
             post = self.detector.paddlex_predictor.post_op
             post.box_type, post.score_mode = "poly", "slow"
+            self.on_card(self.detector.paddlex_predictor)
         return _lines_of(list(self.detector.predict(image))[0]["dt_polys"])
 
     @staticmethod
@@ -526,6 +527,7 @@ class FoldReader:
             self.recognizer = TextRecognition(
                 model_name="PP-OCRv6_medium_rec", model_dir=str(self.models["text_recognition_model_dir"]), **self.kwargs
             )
+            self.on_card(self.recognizer.paddlex_predictor)
         lines = []
         for poly, shape in found:
             if shape["bent"]:
@@ -564,7 +566,7 @@ class FoldMode:
                 if found is not None and not FoldReader.folded(found):
                     return None
                 if self.reader is None:
-                    self.reader = FoldReader(self.models, self._kwargs(mkldnn))
+                    self.reader = FoldReader(self.models, self._kwargs(mkldnn), self.engine.on_card)
                 if found is None:
                     found = self.reader.detect(image)
                 folded = self.reader.folded(found)
@@ -813,6 +815,21 @@ class OcrEngine:
         except Exception as error:  # noqa: BLE001
             self.accel = None
             print(f"LEX_OCR_ACCEL_FAILED:{type(error).__name__}:{str(error)[:200]}", file=sys.stderr, flush=True)
+
+    def on_card(self, predictor) -> None:
+        """Another predictor of the same model on the card, when the page's own runs there."""
+        if self.accel:
+            from onnx_accel import share_runner
+
+            share_runner(self.ocr, predictor)
+
+    def card_in_use(self) -> str | None:
+        """The card's provider; None also when a network went back to the processor meanwhile."""
+        if not self.accel:
+            return None
+        import onnx_accel
+
+        return None if onnx_accel.run_failed else self.accel
 
     def _fallback(self, error: Exception) -> None:
         print(
@@ -1231,7 +1248,7 @@ def run_job(engine: dict, input_path: str, output_path: str, pages: list[int], m
         "mkldnn": bool(getattr(ocr, "mkldnn", False)),
         # Why the plain (about 5x slower) path runs: oneDNN failed to start or to run.
         "mkldnnError": getattr(ocr, "mkldnn_error", None),
-        "accel": getattr(ocr, "accel", None),
+        "accel": ocr.card_in_use() if hasattr(ocr, "card_in_use") else getattr(ocr, "accel", None),
         "marks": getattr(ocr, "latin_dir", None) is not None,
     }
     print("LEX_OCR_STATS " + json.dumps(stats), file=sys.stderr, flush=True)

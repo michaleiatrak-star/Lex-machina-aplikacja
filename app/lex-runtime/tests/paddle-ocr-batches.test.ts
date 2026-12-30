@@ -116,6 +116,25 @@ describe("LocalPaddleOcrEngine: long scans", () => {
     }
   });
 
+  it("a quiet reading whose card failed takes the free cores for the next page", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "lex-ocr-card-failed-test-"));
+    const worker = path.join(dir, "worker.cjs");
+    await writeFile(worker, `${FAKE_WORKER}\nprocess.stderr.write('LEX_OCR_STATS {"loadSeconds":0,"pageSeconds":[1],"threads":2,"mkldnn":true,"accel":null}\\n');`);
+    process.env.FAKE_OCR_LOG = path.join(dir, "calls.log");
+    process.env.FAKE_OCR_THREADS_LOG = "1";
+    try {
+      const engine = new LocalPaddleOcrEngine({
+        python: process.execPath, workerPath: worker, quiet: true, room: async () => 4,
+        acceleration: () => ({ env: { LEX_OCR_ACCEL: "dml" }, maxWorkers: 2 })
+      });
+      await engine.recognizePages(new Uint8Array([37, 80, 68, 70]), [1, 2]);
+      const calls = (await readFile(process.env.FAKE_OCR_LOG, "utf8")).trim().split("\n");
+      if (!process.env.LEX_OCR_THREADS) expect(calls).toEqual(["1 pause t2", "2 pause t4"]);
+    } finally {
+      delete process.env.FAKE_OCR_THREADS_LOG;
+    }
+  });
+
   it("removes only its own folders left for a day", async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "lex-ocr-leftovers-test-"));
     const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);

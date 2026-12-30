@@ -223,6 +223,8 @@ implements OcrEngine {
   private readonly persistent: boolean;
   private readonly textModelResident: () => boolean;
   private readonly quiet: boolean;
+  /** The last pass ran on the card (true until one did not). */
+  private ranOnCard = true;
   private readonly room: (options: RoomOptions) => Promise<number>;
 
   constructor(options: LocalPaddleOcrOptions = {}) {
@@ -334,7 +336,8 @@ implements OcrEngine {
         if (!this.quiet) return threads;
         const given = await this.room({ needs: () => (ocrServePool.holds(QUIET_GROUP) ? 0 : OCR_WORKER_MEMORY_BYTES), onWait: () => ocrServePool.closeIdle(QUIET_GROUP) });
         // On the card the cores hardly matter: one number, so that a change of the load does not load the models anew.
-        return threads ?? (acceleration?.env.LEX_OCR_ACCEL === "dml" ? QUIET_CARD_THREADS : String(given));
+        // The card failed in the last pass: the page is read on the processor, with the cores that are free.
+        return threads ?? (acceleration?.env.LEX_OCR_ACCEL === "dml" && this.ranOnCard ? QUIET_CARD_THREADS : String(given));
       };
       const done = batches.map(() => 0);
       const report = onPage ? () => onPage(done.reduce((sum, value) => sum + value, 0)) : undefined;
@@ -545,6 +548,7 @@ implements OcrEngine {
         // From the whole output: a line can arrive split across two chunks.
         const stats = parseOcrStats(stderr, workerCount ?? 1);
         if (stats) {
+          if (acceleration) this.ranOnCard = stats.accel !== null;
           if (!this.quiet) lastOcrRun = stats;
           collect?.push(stats);
         }
@@ -634,6 +638,7 @@ implements OcrEngine {
     }
     const stats = parseOcrStats(stderr, args.workerCount ?? 1);
     if (stats) {
+      if (acceleration) this.ranOnCard = stats.accel !== null;
       if (!this.quiet) lastOcrRun = stats;
       args.collect?.push(stats);
     }
