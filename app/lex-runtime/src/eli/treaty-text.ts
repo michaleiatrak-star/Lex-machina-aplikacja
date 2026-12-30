@@ -69,16 +69,47 @@ function distance(a: string, b: string): number {
   return row[b.length]!;
 }
 
+const ROMAN_NUMBER = /^(?=[IVXLC])C{0,3}(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/u;
+
+/**
+ * A Roman heading that repeats the number before it, with the number after them one too far, is the missing one
+ * (a stroke of "II" lost in DU/1965/167: "pierwszy, I, III").
+ */
+export function consecutiveHeadings(pages: readonly string[]): string[] {
+  const out = pages.map((page) => page.split("\n"));
+  const found = out.flatMap((lines, page) =>
+    lines.flatMap((line, index) => {
+      const match = /^Artykuł (\d+) \((?:pierwszy|[IVXLC]+)\)$/u.exec(line);
+      return match ? [{ page, index, id: Number(match[1]) }] : [];
+    })
+  );
+  for (let at = 1; at < found.length - 1; at += 1) {
+    const here = found[at]!;
+    if (here.id === found[at - 1]!.id && found[at + 1]!.id === here.id + 2) {
+      here.id += 1;
+      out[here.page]![here.index] = `Artykuł ${here.id}`;
+    }
+  }
+  return out.map((lines) => lines.join("\n"));
+}
+
 /** "Artykuł8", "Artyku ł 10", "Artykuł pierwszy", "Artykuł IV" of a scan as the heading the articles are split by. */
 export function treatyHeading(line: string): string {
   const match = /^\s*A\s?r\s?t\s?y\s?k\s?u\s?[łl]\s*(\d{1,3}[a-z]?|pierwszy|[IVXLC]{1,7})\s*\.?\s*$/u.exec(line);
   // The word misread in a line of its own ("Ariykuł 37", "A rtyku } 41" in the scan of CMR).
   const misread = match ? null : /^\s*(A[^\d]{4,9}?)\s*(\d{1,3}[a-z]?)\s*\.?\s*$/u.exec(line);
   if (misread && !/^Article/u.test(misread[1]!) && distance(misread[1]!.replace(/\s/gu, ""), "Artykuł") <= 2) return `Artykuł ${misread[2]}`;
+  // The Roman number or the word before it misread: "Artykuł lI", "Artyku}XV", "Artvkul XXIII.".
+  const roman = match ? null : /^\s*(A[^\d\s]{4,8}?)(?:\s*([IVXLC][IVXLCl1|]{0,6})|\s+([l1|][IVXLCl1|]{1,6}))\s*\.?\s*$/u.exec(line);
+  if (roman && distance(roman[1]!, "Artykuł") <= 2) {
+    const id = (roman[2] ?? roman[3]!).replace(/[l1|]/gu, "I");
+    if (/[IVXLC]/u.test(roman[2] ?? roman[3]!) && ROMAN_NUMBER.test(id)) return `Artykuł ${romanValue(id)} (${id})`;
+  }
   // "Art 2" and "Art, 3." alone in a line (Dz.U. of the 1930s).
   if (!match) return line.replace(/^\s*Art\s*[.,]?\s*(\d{1,3}[a-z]?)\s*[.,]?\s*$/u, "Art. $1.");
   const id = match[1]!;
   if (/^\d/u.test(id)) return `Artykuł ${id}`;
+  if (id !== "pierwszy" && !ROMAN_NUMBER.test(id)) return line;
   return `Artykuł ${id === "pierwszy" ? 1 : romanValue(id)} (${id})`;
 }
 

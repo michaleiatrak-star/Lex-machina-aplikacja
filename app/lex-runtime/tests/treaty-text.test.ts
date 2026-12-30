@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreLawIndex, needsAnchorUpgrade, splitArticles } from "../src/core-law-index.js";
 import { findMszTreaty, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
-import { isTreaty, linesByColumn, polishPart, treatyHeading, polishTextWhole, foreignPage, translationProbes } from "../src/eli/treaty-text.js";
+import { consecutiveHeadings, isTreaty, linesByColumn, polishPart, treatyHeading, polishTextWhole, foreignPage, translationProbes } from "../src/eli/treaty-text.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -170,5 +170,20 @@ describe("the Polish text of a treaty is whole", () => {
     expect([probes.length, probes[0]! > 153, probes.at(-1)]).toEqual([12, true, 502]);
     // A short rest is simply read.
     expect(translationProbes(pages(10, 5, 3), 30)).toBeNull();
+  });
+});
+
+describe("Roman headings of a scan", () => {
+  it("are read despite a misread letter", () => {
+    expect(["Artykuł lI", "Artyku}XV", "Artvkul XXIII.", "ArtykulII", "Artykuł XIV", "Artykuł |V"].map(treatyHeading)).toEqual([
+      "Artykuł 2 (II)", "Artykuł 15 (XV)", "Artykuł 23 (XXIII)", "Artykuł 2 (II)", "Artykuł 14 (XIV)", "Artykuł 4 (IV)"
+    ]);
+    for (const line of ["Artykuł 11", "Aneks I", "Artykuł IIX", "Artykuł ten", "Akty I", "Aktualny C"]) expect(treatyHeading(line)).toBe(line);
+  });
+  it("one repeating the number before it is the missing one, only when the next shows the gap", () => {
+    const heads = (...ids: string[]) => consecutiveHeadings([ids.slice(0, 2).join("\nT.\n"), ids.slice(2).join("\nT.\n")]).join("\n").split("\n").filter((line) => line !== "T.");
+    expect(heads("Artykuł 1 (pierwszy)", "Artykuł 1 (I)", "Artykuł 3 (III)")).toEqual(["Artykuł 1 (pierwszy)", "Artykuł 2", "Artykuł 3 (III)"]);
+    const quoted = ["Artykuł 5 (V)", "Artykuł 5 (V)", "Artykuł 6 (VI)"];
+    expect(heads(...quoted)).toEqual(quoted);
   });
 });

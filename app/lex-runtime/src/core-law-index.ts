@@ -37,7 +37,7 @@ import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
 import { findMszTreaty, MSZ_TREATIES } from "./eli/msz-treaties.js";
-import { isTreaty, linesByColumn, polishPart, polishTextWhole, foreignPage, translationProbes, treatyHeading } from "./eli/treaty-text.js";
+import { consecutiveHeadings, isTreaty, linesByColumn, polishPart, polishTextWhole, foreignPage, translationProbes, treatyHeading } from "./eli/treaty-text.js";
 
 // The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
 // Off with LEX_ELI_FULL_CATALOG=0 (a slow link); Polish law only.
@@ -2647,7 +2647,7 @@ export class CoreLawIndex {
     }
     // A scanned page of the issue has the neighbouring acts too (DU/1993/161: § 27-28 of item 160 above it).
     const own = withoutNeighbourActs(pageTexts, pageTexts.map((page, index) => (scanned.includes(index + 1) ? cached[index + 1] : repaired[index]) ?? page), eli);
-    pageTexts.splice(0, pageTexts.length, ...own);
+    pageTexts.splice(0, pageTexts.length, ...consecutiveHeadings(own));
     fs.rmSync(cacheFile, { force: true });
     return { text: joined(), pages: extracted.pages, ocrPages: scanned.filter((page) => typeof cached[page] === "string"), pageTexts, blankPages: scanned.length };
   }
