@@ -752,7 +752,7 @@ function linkUnmarkedQuotes(
     if (/(?<![\p{L}])(?:przykład(?:ow\p{L}+\s+(?:treść|brzmienie|zdanie))?|wzór|szablon|proponuję|treść\s+wezwania)\s*:\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
     // "**Do wezwania lub pozwu:** „12 000 zł wraz z odsetkami…”", "**Formuła do pozwu:** „…”": wording for the user's
     // own letter (both live cases of 2026-12-30).
-    if (/(?:^|\n)[\s>#*_-]*(?:(?:Gotow\p{L}+\s+)?(?:formuła|zapis|zdanie|treść|sformułowanie)\s+)?do\s+(?:wezwania|pozwu|pisma|wniosku|umowy|sprzeciwu)(?:\s+(?:lub|albo|i|oraz)\s+(?:do\s+)?\p{L}+)?[*_\s]*:[*_\s]*$/iu.test(text.slice(Math.max(0, match.index - 120), match.index))) continue;
+    if (/(?:^|\n)[\s>#*_-]*(?:(?:Gotow\p{L}+\s+)?(?:formuła|zapis|zdanie|treść|sformułowanie)\s+)?do\s+(?:wezwania|pozwu|pisma|wniosku|umowy|sprzeciwu)(?:\s+(?:lub|albo|i|oraz)\s+(?:do\s+)?\p{L}+)?[*_\s]*:[*_\s>]*$/iu.test(text.slice(Math.max(0, match.index - 120), match.index))) continue;
     // "**Żądanie w pozwie**\n> „o zasądzenie od pozwanego kwoty 12 000 zł…”": the relief the answer proposes (live
     // AUTO 2026-12-29). A bare label counts only without case documents: with them it may head the opponent's claim.
     const heading = text.slice(Math.max(0, match.index - 160), match.index);

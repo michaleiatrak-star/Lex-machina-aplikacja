@@ -85,6 +85,11 @@ describe("figures", () => {
     expect(mark(answer("8 tygodni"), loan)).toMatch(/8 tygodni ⚠️/u);
   });
 
+  it("a heading with the limitation period its paragraph explains", () => {
+    expect(mark("**Odsetki: 3 lata**\n- Odsetki za 2026 r. przedawnią się 31.12.2029.", limitation)).not.toContain("NIEWERYFIKOWANE");
+    expect(mark("**Odsetki: 5 lat**\n- Odsetki za 2026 r. przedawnią się 31.12.2029.", limitation)).toContain("NIEWERYFIKOWANE");
+  });
+
   it("a term the sender sets by way of example, but not a term of the law", () => {
     expect(mark("**1. Wezwanie do zapłaty** (list polecony i e-mail), np. z terminem 7 dni.")).not.toContain("NIEWERYFIKOWANE");
     expect(mark("Wyślij wezwanie do podpisu (termin np. 7 dni to moja propozycja, nie termin ustawowy).")).not.toContain("NIEWERYFIKOWANE");
@@ -110,5 +115,6 @@ describe("wording for the user's own letter", () => {
   it("is no quotation of the files", () => {
     expect(check("**Do wezwania lub pozwu:** „12 000 zł wraz z odsetkami ustawowymi za opóźnienie od dnia 11 marca 2025 r. do dnia zapłaty”")).not.toContain("CYTAT");
     expect(check("**Formuła do wezwania lub pozwu:** „4 500 zł wraz z odsetkami ustawowymi za opóźnienie od dnia 16 października 2026 r. do dnia zapłaty”")).not.toContain("CYTAT");
+    expect(check("**Formuła do wezwania lub pozwu:**\n> „4 500 zł wraz z odsetkami ustawowymi za opóźnienie od dnia 16 października 2026 r. do dnia zapłaty”")).not.toContain("CYTAT");
   });
 });

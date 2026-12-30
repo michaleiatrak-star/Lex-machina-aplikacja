@@ -1615,7 +1615,7 @@ export class FinalizationGate {
           : [];
         const record = [...columnRecords, ...lineRecords, ...(amount.key.endsWith("P") && /odset/iu.test(lineText) ? interestNotices : [])].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key)) ??
           // "Termin przedawnienia wynosiłby wtedy 3 lata": the read provision on that very term, cited elsewhere in the answer.
-          (/termin\p{L}*\s+przedawnieni/iu.test(sentence) ? limitationTerms.find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key)) : undefined);
+          ((/termin\p{L}*\s+przedawnieni/iu.test(sentence) || (/^[\s>#*_-]*[^.:]{3,40}:\s*\d+\s+lat\p{L}*[\s*_]*$/iu.test(lineText) && lines.slice(index + 1, index + 3).some((next) => /przedawni/iu.test(next)))) ? limitationTerms.find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key)) : undefined);
         if (record) {
           findings.push({ reference, status: "VERIFIED", record });
         } else if (drafted.has(index) && !STATED_BY_LAW.test(lineText.slice(0, amount.start))) {
