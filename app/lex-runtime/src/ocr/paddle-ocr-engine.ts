@@ -401,7 +401,8 @@ implements OcrEngine {
       };
       await Promise.all(Array.from({ length: Math.min(workers, batches.length) }, lane));
       await draining;
-      if (collected.length > 0) {
+      // The quiet reading of law scans (lowest priority, 2 threads) is not the user's last OCR: 640 s a page shown in Settings (2026-12-30).
+      if (collected.length > 0 && !this.quiet) {
         lastOcrRun = { ...mergeOcrRunStats(collected, pages.length, (performance.now() - started) / 1000, workers), textModelResident: this.textModelResident() };
       }
 
@@ -544,7 +545,7 @@ implements OcrEngine {
         // From the whole output: a line can arrive split across two chunks.
         const stats = parseOcrStats(stderr, workerCount ?? 1);
         if (stats) {
-          lastOcrRun = stats;
+          if (!this.quiet) lastOcrRun = stats;
           collect?.push(stats);
         }
         writeOcrRunLog(pages, code, stderr);
@@ -633,7 +634,7 @@ implements OcrEngine {
     }
     const stats = parseOcrStats(stderr, args.workerCount ?? 1);
     if (stats) {
-      lastOcrRun = stats;
+      if (!this.quiet) lastOcrRun = stats;
       args.collect?.push(stats);
     }
     writeOcrRunLog(pages, 0, stderr);
