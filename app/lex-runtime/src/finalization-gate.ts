@@ -2175,6 +2175,16 @@ const BLOCKING_FINDINGS = new Set<FinalizationFinding["status"]>([
  * proposition without evidence: the false ✅ goes, a ⚠️ with the reason comes in its place.
  * Returns the claims it marked, for the warning over the answer.
  */
+/** The line is the quotation with its label, court, signature and date, and claims nothing itself. */
+function quotationAlone(line: string): boolean {
+  const rest = line
+    .replace(/\s*(?:✅|⚠️|🟨|🔗)\s*\[[^\]\n]*\]/gu, " ")
+    .replace(/„[^”]*”|"[^"]*"/gu, " ")
+    .replace(/[^\s:.]{0,30}(?:\s+[^\s:.]+){0,3}:/u, " ")
+    .replace(/(?<!\p{L})(?:sygn|akt|wyrok\p{L}*|uchwał\p{L}*|postanowieni\p{L}*|orzeczeni\p{L}*|sąd\p{L}*|najwyższ\p{L}*|SN|NSA|TK|z|dnia|r|w|pkt|izb\p{L}*|cywiln\p{L}*|karn\p{L}*|stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia|[IVXLC]+|C[A-Z]{1,3}|[A-Z]{1,4}[a-z]?)(?!\p{L})/giu, " ");
+  return !/\p{L}{3,}/u.test(rest);
+}
+
 export function softenRemainingBlockers(
   text: string,
   report: FinalizationReport,
@@ -2184,12 +2194,13 @@ export function softenRemainingBlockers(
   const lines = text.split(/\r?\n/u);
   const marked = new Set<string>();
   const evidence = [
-    ...report.caseQuoteFindings.filter((item) => item.status !== "VERIFIED").map((item) => ({ line: item.line, token: new RegExp(`✅\\s*\\[CASE-QUOTE:${item.evidenceHash}\\]`, "gu"), record: item.record, marker: UNCONFIRMED_CASE_EVIDENCE_MARKER_TEXT })),
-    ...report.caseSupportFindings.filter((item) => item.status !== "SUPPORTED").map((item) => ({ line: item.line, token: new RegExp(`🔗\\s*\\[CASE-SUPPORT:${item.evidenceHash}\\]`, "gu"), record: item.record, marker: UNSUPPORTED_CASE_PROPOSITION_MARKER_TEXT }))
+    ...report.caseQuoteFindings.filter((item) => item.status !== "VERIFIED").map((item) => ({ line: item.line, token: new RegExp(`✅\\s*\\[CASE-QUOTE:${item.evidenceHash}\\]`, "gu"), record: item.record, claim: false, marker: UNCONFIRMED_CASE_EVIDENCE_MARKER_TEXT })),
+    ...report.caseSupportFindings.filter((item) => item.status !== "SUPPORTED").map((item) => ({ line: item.line, token: new RegExp(`🔗\\s*\\[CASE-SUPPORT:${item.evidenceHash}\\]`, "gu"), record: item.record, claim: true, marker: UNSUPPORTED_CASE_PROPOSITION_MARKER_TEXT }))
   ];
   for (const item of evidence) {
     const current = lines[item.line - 1] ?? "";
-    if (item.token.test(current) && verbatim(current)) {
+    // A true quotation confirms itself, not what the sentence next to it says the court held.
+    if (item.token.test(current) && (!item.claim || quotationAlone(current)) && verbatim(current)) {
       lines[item.line - 1] = current.replace(new RegExp(` ?${item.token.source}`, "gu"), "");
       continue;
     }

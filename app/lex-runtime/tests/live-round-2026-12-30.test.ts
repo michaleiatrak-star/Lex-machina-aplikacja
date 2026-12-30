@@ -32,6 +32,13 @@ describe("a true quotation of a ruling", () => {
     expect(verbatimRulingLine(line.replace("99/21", "98/21"), [RULING])).toBe(false);
   });
 
+  it("a claim next to a true quotation keeps its warning", () => {
+    const claim = `SN przesądził tę zasadę. „${QUOTE}” 🔗 [CASE-SUPPORT:aaaaaaaaaaaaaaaaaaaa] (sygn. III CSK 99/21)`;
+    const support = (text: string) => softenRemainingBlockers(text, { ...new FinalizationGate().evaluate(text, new VerificationLedger()) }, () => true).text;
+    expect(support(claim)).toContain("teza nie wynika z tekstu orzeczenia");
+    expect(support(claim.replace("SN przesądził tę zasadę. ", "- "))).not.toContain("teza nie wynika");
+  });
+
   it("the application's mark inside the quotation changes nothing", () => {
     expect(verbatimRulingLine(line.replace("Przepis ten", "Przepis ten ⚠️ [NIEWERYFIKOWANE]"), [RULING])).toBe(true);
   });
