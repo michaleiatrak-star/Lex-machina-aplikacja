@@ -23,7 +23,7 @@ const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(),
 const portal = (asked: string[], files = [SCAN]) => (async (url: string) => {
   asked.push(url);
   if (files.includes(url)) return new Response(`%PDF-1.4 ${url}`, { headers: { "content-type": "application/pdf" } });
-  return new Response(files.map((file, index) => `{"title":"Stanowisko zmyślone ${index + 1}","href":"${file}"}`).join(","), { headers: { "content-type": "text/html" } });
+  return new Response(`"totalCount":${files.length},` + files.map((file, index) => `{"title":"Stanowisko zmyślone ${index + 1}","href":"${file}"}`).join(","), { headers: { "content-type": "text/html" } });
 }) as never;
 /** OCR that reads every page but those `refuse` names an error for. */
 const engine = (read: number[], refuse: (page: number) => string | null = () => null) => ({

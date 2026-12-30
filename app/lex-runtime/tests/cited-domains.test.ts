@@ -1,9 +1,11 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { letterHeadingDomains, orderTurnDomains } from "../src/cited-domains.js";
+import { letterHeadingDomains, orderTurnDomains, threadDomain } from "../src/cited-domains.js";
 import { parseFlashRouting, rankDomains, signalModule, suggestDomainModules, withoutAuthors } from "../src/domain-module-map.js";
 import { documentHeadings } from "../src/session-executor.js";
 import { LexSkillRegistry } from "../src/registry.js";
+import { amendsDocument } from "../src/document-edit.js";
+import { earlierUserTurns, threadUserText } from "../src/skill-selection.js";
 import { requestIntent, requestOf } from "../src/request-intent.js";
 
 const registry = new LexSkillRegistry(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana"));
@@ -126,5 +128,48 @@ describe("pismo proste: dziedzina z okoliczności w dokumentach nie dokłada mod
     expect(skill("Napisz dla Romana Wiąza wniosek o przywrócenie terminu do złożenia wniosku o uzasadnienie wyroku i przygotuj gotowy plik Word. Podaj też, do kiedy trzeba je złożyć i ile to kosztuje.")).toBe("pisma-proste-v2");
     expect(skill("Napisz skargę na czynność komornika w imieniu Eweliny Jarząb i przygotuj gotowy plik Word.")).toBe("pisma-proste-v2");
     expect(skill("Napisz pozew o zapłatę. Nie zadawaj pytań.")).not.toBe("pisma-proste-v2");
+  });
+});
+
+describe("dziedzina rozmowy", () => {
+  const read = {
+    cited: (text: string) => (/art\. 415/u.test(text) ? "dr-02-prawo-cywilne-rodzinne-gospodarcze" : undefined),
+    matter: (text: string, strongOnly: boolean) => rankDomains(registry, rows, text).filter((domain) => domain.strong || !strongOnly)[0]?.skill
+  };
+  const COMPLAINT = "Przygotuj reklamację laptopa z żądaniem naprawy. Kupujący: Jan Przykładowy, ul. Lipowa 5, 20-001 Lublin. Zakup przez internet 3 listopada 2026 r., cena 4 200 zł, odbiór 5 listopada 2026 r., do użytku prywatnego. Ekran gaśnie od 26 listopada 2026 r.";
+  const DATA = "Uzupełnij dane: numer zamówienia 778/2026, e-mail jan@example.com.";
+
+  it("uzupełnienie danych nie zmienia dziedziny pisma", () => {
+    expect(threadDomain([COMPLAINT], read)).toMatch(/^dr-02/u);
+    expect(threadDomain([DATA, COMPLAINT], read)).toMatch(/^dr-02/u);
+    expect(threadDomain(["Zmień żądanie na wymianę na nowy egzemplarz.", DATA, COMPLAINT], read)).toMatch(/^dr-02/u);
+  });
+
+  it("uzupełnienie i korekta zachowują dziedzinę nawet przy wyraźnej nazwie innej", () => {
+    for (const change of [
+      "Uzupełnij dane: umowa o pracę z 3 marca 2026 r., pracodawca ABC sp. z o.o.",
+      "Uzupełnij braki: numer zamówienia publicznego 12/2026 i faktura VAT 7/2026.",
+      "Popraw pismo: dodaj, że odwołuję się od decyzji ZUS.",
+      "Zmień w piśmie podstawę na art. 415 KC."
+    ]) {
+      expect(threadDomain([change, "Pracodawca wręczył mi wypowiedzenie umowy o pracę."], read), change).toMatch(/^dr-04/u);
+      expect(threadDomain([change, COMPLAINT], read), change).toMatch(/^dr-02/u);
+    }
+  });
+
+  it("wiadomość wprost o innej dziedzinie albo z przepisem ją zmienia", () => {
+    expect(threadDomain(["Pracodawca wręczył mi wypowiedzenie umowy o pracę, czy mogę odwołać się do sądu pracy?", COMPLAINT], read)).toMatch(/^dr-04/u);
+    expect(threadDomain(["A co z art. 415 KC?", "Pracodawca wręczył mi wypowiedzenie umowy o pracę."], read)).toMatch(/^dr-02/u);
+  });
+
+  it("rzeczownik od czasownika zmiany nie jest poleceniem korekty", () => {
+    for (const request of [COMPLAINT, "Przygotuj wezwanie o usunięcie wady lokalu.", "Napisz pozew o naprawienie szkody.", "Przygotuj wniosek o zmianę imienia."]) expect(amendsDocument(request), request).toBe(false);
+    for (const change of ["Napraw pismo.", "Popraw pozew.", "Zmień żądanie na wymianę.", "Zmieńcie termin w piśmie.", "Usuń akapit o odsetkach.", "Dodaj do umowy karę umowną.", "Uzupełnij braki.", DATA, "Wprowadź poprawki do pisma."]) expect(amendsDocument(change), change).toBe(true);
+  });
+
+  it("nagłówek wyboru skilli nie jest treścią rozmowy", () => {
+    const thread = `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\nUżytkownik: ${COMPLAINT}\n\nAsystent: Gotowe.\n\nUżytkownik: ${DATA}`;
+    expect(earlierUserTurns(thread)).toEqual([COMPLAINT]);
+    expect(threadUserText(thread)).toBe(`${COMPLAINT}\n${DATA}`);
   });
 });

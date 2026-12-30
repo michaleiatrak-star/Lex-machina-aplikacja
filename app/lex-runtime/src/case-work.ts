@@ -233,6 +233,10 @@ export function turnIssues(result: {
     if (/UNVERIFIED|NOT_FOUND|AMBIGUOUS/u.test(reference.status)) open.set(issueKey(reference.claim), `do weryfikacji w źródle: ${reference.claim}`);
   }
   for (const record of result.evidence ?? []) {
+    // Only what the answer says: an article it read and dropped came back as "czwarta pozycja na liście otwartych nie
+    // dotyczy żadnej tezy tej analizy" (live lease 2026-12-30).
+    const unit = /art\.\s*\d+\p{L}{0,3}/iu.exec(record.claim)?.[0].replace(/\s+/gu, " ").toLowerCase();
+    if (unit && result.answer && !new RegExp(`${unit.replace(".", "\\.")}(?![\\p{L}\\d])`, "iu").test(result.answer.replace(/\s+/gu, " "))) continue;
     if (record.status === "UNVERIFIED") open.set(issueKey(record.claim), `do weryfikacji w źródle: ${record.claim}`);
   }
   if (result.announcedStep) open.set(issueKey(`krok:${result.announcedStep}`), `do zbadania (zapowiedziane, niewykonane): ${result.announcedStep}`);

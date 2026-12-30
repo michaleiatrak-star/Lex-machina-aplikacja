@@ -24,6 +24,9 @@ import { SN_PROXY_PREFIX } from "./sn-proxy.js";
 import { browserSameOrigin } from "./browser-access.js";
 import type { LegalStyleProfile } from "../legal-document-ast.js";
 import { answerDocumentMarkup, answerValidationContext } from "../answer-document.js";
+import { classifyDocument } from "../document-kind.js";
+import { completesDocument } from "../document-edit.js";
+import { conversationDocument, editTargets, hasGaps, pointsAtFiles, wantsStoredDocument, type EditCandidate } from "../edit-target.js";
 import { contractEditsNotice, withContractEdits } from "../contract-final-edits.js";
 import { withSectionBeforeDisclaimer } from "../legal-disclaimer.js";
 import { auditKeepsAnswer } from "../document-generation-validation.js";
@@ -2289,6 +2292,8 @@ function restoreSessionDocumentAliases(
   return restored;
 }
 
+const CITATION_SOURCE_GONE = new Set(["UNKNOWN_LOCAL_DOCUMENT", "DOCUMENT_NOT_FINALIZED", "INVALID_DOCUMENT_CHUNK_SELECTION", "UNKNOWN_DOCUMENT_CHUNK"]);
+
 async function refreshDocumentCitations(args: {
   result: SessionExecutionResponse;
   documentService: DocumentService;
@@ -2305,6 +2310,8 @@ async function refreshDocumentCitations(args: {
   }
 
   for (const citation of citations) {
+    // The text of the user's own message (session-executor.ts): not a file, it cannot have changed.
+    if (citation.documentId.startsWith("message:")) continue;
     let protectedOnly = false;
     if (
       citation.caseId &&
@@ -2347,15 +2354,12 @@ async function refreshDocumentCitations(args: {
         );
     }
 
-    const refreshed =
-      await args.documentService
-        .resolveProtectedChunks({
-          documentId:
-            citation.documentId,
-          chunkIndices: [
-            citation.chunkIndex
-          ]
-        }, { protectedOnly });
+    // A file removed while the answer was being written costs the citation, never the answer.
+    const refreshed = await args.documentService
+      .resolveProtectedChunks({ documentId: citation.documentId, chunkIndices: [citation.chunkIndex] }, { protectedOnly })
+      .catch((error: unknown) => {
+        throw error instanceof Error && CITATION_SOURCE_GONE.has(error.message) ? new Error("DOCUMENT_CITATION_SOURCE_UNAVAILABLE") : error;
+      });
     const chunk =
       refreshed.chunks.find(
         (item) =>
@@ -2400,7 +2404,7 @@ async function rememberThreadEvidence(args: {
 }): Promise<void> {
   const records = args.result[SESSION_EXECUTION_INTERNAL]?.verificationRecords ?? [];
   const skills = args.result.loadedSkills ?? [];
-  if (records.length === 0 && skills.length === 0 && !args.result[SESSION_EXECUTION_INTERNAL]?.lookups?.length && !args.result.mandatoryPath && !args.result.modeDecision && !args.realValues?.length) return;
+  if (records.length === 0 && skills.length === 0 && !args.result[SESSION_EXECUTION_INTERNAL]?.lookups?.length && !args.result[SESSION_EXECUTION_INTERNAL]?.figures?.length && !args.result.mandatoryPath && !args.result.modeDecision && !args.realValues?.length) return;
   try {
     const caseView = args.caseAccessService.openCase(args.actor, args.caseId);
     await args.caseAccessService.withCaseDataKey(args.actor, args.caseId, "WRITE", (caseDataKey) =>
@@ -2415,7 +2419,9 @@ async function rememberThreadEvidence(args: {
           ...(args.result.mandatoryPath ? { path: args.result.mandatoryPath } : {}),
           realValueHashes: realValueHashes(args.realValues ?? []),
           caseReferences: args.result[SESSION_EXECUTION_INTERNAL]?.caseReferences ?? [],
-          lookups: args.result[SESSION_EXECUTION_INTERNAL]?.lookups ?? []
+          lookups: args.result[SESSION_EXECUTION_INTERNAL]?.lookups ?? [],
+          figures: args.result[SESSION_EXECUTION_INTERNAL]?.figures ?? [],
+          ...(args.result[SESSION_EXECUTION_INTERNAL]?.openFields ? { openFields: args.result[SESSION_EXECUTION_INTERNAL]!.openFields! } : {})
         })
       })
     );
@@ -4622,6 +4628,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 freshnessCheckedAt: record.freshnessCheckedAt ?? null
               })),
               sources: memory.evidence.sources,
+              figures: (memory.evidence.figures ?? []).map(({ value, status, at, origin, about }) => ({ value, status, at, origin: origin ?? null, about: about ?? null })),
+              openFields: memory.evidence.openFields ?? [],
               skills: memory.evidence.skills
             }
           : null
@@ -9283,7 +9291,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         const redactionFile =
           req.body?.source === "REDACTION" &&
           earlierUserTurns.length > 0 &&
-          options.sessionExecutor?.pleadingRedactionFor?.(earlierUserTurns.join("\n")) === true;
+          (options.sessionExecutor?.pleadingRedactionFor?.(earlierUserTurns.join("\n")) === true ||
+            // "Uzupełnij braki" names no pleading: it was one by the file that came with the message.
+            earlierUserTurns.some((turn) => options.sessionExecutor?.pleadingRedactionFor?.(turn, [{ chunks: [{ text: "POZEW" }] }]) === true));
         // A long letter written in parts in the chat (long-document.ts): the file renders the
         // joined parts, each checked against the plan; the export gate and HYBRID-VAL still run.
         const longDocumentId = typeof req.body?.longDocumentId === "string" ? req.body.longDocumentId : null;
@@ -11519,12 +11529,99 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         return null;
       }
     };
+    const attachDocumentToEdit = async (caseId: string, message: string): Promise<void> => {
+      const access = options.caseAccessService;
+      const search = options.caseKnowledgeSearch as Pick<LocalCaseKnowledgeSearch, "listDocuments"> | undefined;
+      if (!access || !search?.listDocuments) return;
+      try {
+        const actor = responseAuthContext(res);
+        const view = access.openCase(actor, caseId);
+        if (!view.canReidentify) return;
+        await access.withCaseDataKey(actor, caseId, "ANALYZE", async (caseDataKey) => {
+          const key = { caseId, caseDataKey, keyVersion: view.keyVersion };
+          const uploads = (await options.secureCaseUploadStore?.listUploads(key).catch(() => [])) ?? [];
+          // A document's id is the hash of its file: the file's name and date from the uploads.
+          const files = new Map<string, { filename: string; at: string }>(uploads.flatMap((upload) =>
+            [{ sha256: upload.sha256, filename: upload.filename }, ...upload.extracted.map((entry) => ({ sha256: entry.sha256, filename: entry.relativePath.split("/").at(-1)! }))].map((file) => [`doc_${file.sha256.slice(0, 24)}`, { filename: file.filename, at: upload.storedAt }] as const)
+          ));
+          const documents = await search.listDocuments({ ...key, headChars: 24_000 });
+          const reviewed = localModel ? null : new Set((await search.listDocuments({ ...key, reviewedOnly: true })).map((item) => item.documentId));
+          const candidates: EditCandidate[] = documents.filter((item) => item.head).map((item) => ({
+            id: item.documentId,
+            source: "FILE",
+            filename: files.get(item.documentId)?.filename ?? item.documentId,
+            at: files.get(item.documentId)?.at ?? "",
+            gaps: hasGaps(item.head!),
+            kind: classifyDocument({ text: item.head! })
+          }));
+          // Files the application made in this case, with their data restored; read as a pasted text is.
+          const generated = new Map<string, string>();
+          if (options.officeEditor && options.secureCaseArtifactStore) {
+            const made = (await options.secureCaseArtifactStore.listArtifacts(key).catch(() => []))
+              .filter((item) => item.sensitivity === "CLEAR_PII" && /\.(?:docx|odt)$/iu.test(item.filename) && item.bytes <= 8 * 1024 * 1024)
+              .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+              .slice(0, 6);
+            for (const item of made) {
+              const data = await options.secureCaseArtifactStore.readArtifact({ ...key, artifactId: item.artifactId, maxBytes: 8 * 1024 * 1024 });
+              try {
+                const text = templateText(await options.officeEditor.read(data, item.mediaType)).trim();
+                if (!text) continue;
+                generated.set(item.artifactId, text);
+                candidates.push({ id: item.artifactId, source: "GENERATED", filename: item.filename, at: item.createdAt, gaps: hasGaps(text), kind: classifyDocument({ text: text.slice(0, 12_000) }) });
+              } catch (error) {
+                console.error("EDIT_TARGET_READ_FAILED", error instanceof Error ? error.message : String(error));
+              } finally {
+                data.fill(0);
+              }
+            }
+          }
+          const { targets, others } = editTargets(message, candidates);
+          const usable = targets.filter((item) => item.source === "GENERATED" || !reviewed || reviewed.has(item.id)).slice(0, localModel ? 1 : targets.length);
+          const waiting = targets.filter((item) => item.source === "FILE" && reviewed && !reviewed.has(item.id));
+          if (waiting.length) workflowNotices.push(ATTACHMENT_NOTICES.editUnreviewed(waiting.map((item) => item.filename)));
+          if (!usable.length) {
+            // The file may be one whose reading the user has not finished: no document of it yet.
+            const read = new Set(documents.map((document) => document.documentId));
+            const unread = uploads.filter((upload) => !upload.archive && !read.has(`doc_${upload.sha256.slice(0, 24)}`)).map((upload) => upload.filename);
+            if (!waiting.length && unread.length) workflowNotices.push(ATTACHMENT_NOTICES.editUnread(unread));
+            return;
+          }
+          for (const item of usable) {
+            const chunks = documents.find((document) => document.documentId === item.id)?.chunks ?? 0;
+            if (item.source === "FILE") attachments.push({ caseId, documentId: item.id, chunkIndices: Array.from({ length: Math.min(32, chunks) }, (_, at) => at + 1) });
+            else request.query = `${request.query}\n\nPISMO DO ZMIANY (plik przygotowany wcześniej w tej sprawie):\n\n${generated.get(item.id)!}`;
+          }
+          const made = usable.filter((item) => item.source === "GENERATED").map((item) => item.kind);
+          if (made.length) {
+            request.auxiliaryText ??= message;
+            request.editedDocuments = made;
+          }
+          workflowNotices.push(ATTACHMENT_NOTICES.editTargets(usable.map((item) => item.filename), others));
+          request.onStep?.("PREPARE", `pismo do zmiany z akt sprawy (${usable.length})`);
+        });
+      } catch (error) {
+        // The message goes on without it: the case tools can still read the file.
+        console.error("EDIT_TARGET_FAILED", error instanceof Error ? error.message : String(error));
+      }
+    };
     const revisionAhead = knowledge.caseId ? await reviseCaseWorkflow(knowledge.caseId, latestUserMessage(parseSkillSelectionEnvelope(request.query).query)) : null;
     if (pleadingEdit) {
       res.json(draftEditedResponse(request, pleadingEdit));
       return;
     }
     if (revisionAhead) request.onStep?.("PREPARE", `poprawka użytkownika: krok „${revisionAhead.revision.label}” wykonywany ponownie`);
+    // "Popraw pozew", "uzupełnij braki" with no file sent and no letter in the conversation: the document
+    // of the case it means goes whole, as if the user had attached it (edit-target.ts). A letter whose
+    // workflow is under way is changed there.
+    {
+      const thread = parseSkillSelectionEnvelope(request.query).query;
+      const editMessage = request.auxiliaryText ?? latestUserMessage(thread);
+      const inConversation = () => conversationDocument(thread) !== null;
+      if (
+        attachments.length === 0 && knowledge.caseId && knowledge.includeCase && !revisionAhead && editMessage.length < 1_500 && wantsStoredDocument(editMessage) &&
+        (pointsAtFiles(editMessage) || (!inConversation() && (await caseWorkflowUnderWay(knowledge.caseId)) === null))
+      ) await attachDocumentToEdit(knowledge.caseId, editMessage);
+    }
     // A part of a long letter asked for in a case ("Popraw część 3 z 3."): legal work of that
     // letter, never the conversational lane (the router read the short message as non-legal).
     const partRequest =

@@ -8,12 +8,14 @@ const EDIT_VERB =
   "(?:popraw(?!n)\\p{L}*|skoryguj\\p{L}*|skorygowa\\p{L}*|zmie[nń]|zmie[nń]ci\\p{L}*|zmieni[cć]|przebuduj\\p{L}*|przebudowa\\p{L}*|przeredaguj\\p{L}*|przeredagowa\\p{L}*|zredaguj\\p{L}*|zredagowa\\p{L}*|" +
   "przer[oó]b\\p{L}*|przerobi[cć]|przepisz\\p{L}*|przepisa[cć]|przeformu[lł]\\p{L}*|dodaj\\p{L}*|doda[cć]|dopisz\\p{L}*|dopisa[cć]|do[lł][oó][zż]\\p{L}*|wstaw\\p{L}*|uzupe[lł]ni[jć]\\p{L}*|usu[nń]\\p{L}*|skre[sś]l\\p{L}*|wykre[sś]l\\p{L}*|" +
   "skr[oó][cć]|skr[oó]ci[cć]|rozbuduj\\p{L}*|rozbudowa[cć]|rozwi[nń]|rozwin[aą][cć]|rozszerz\\p{L}*|zaktualizuj\\p{L}*|zaktualizowa[cć]|dostosuj\\p{L}*|dostosowa[cć]|napraw\\p{L}*|upro[sś][cć]\\p{L}*|z[lł]agod[zź]\\p{L}*|zaostrz\\p{L}*|doprecyzuj\\p{L}*|zast[aą]p\\p{L}*)";
+// The verbs' nouns are no request: "z żądaniem naprawy", "o usunięcie wady" (live 2026-12-30: a complaint taken for an edit).
+const NOT_A_NOUN = "(?!(?:na|po)praw(?:a|y|[eę]|ie|[aą])(?![\\p{L}]))(?!\\p{L}+(?:ni|[eę]ci)(?:e|a|u|em)(?![\\p{L}]))";
 const EDIT_NOUN = "(?:korekt\\p{L}*|redakcj\\p{L}*|przebudow\\p{L}*|zmian(?:y|[eę]|ami)?|poprawk\\p{L}*|popraw(?:ion|en)\\p{L}*\\s+wersj\\p{L}*|poprawieni\\p{L}*|uzupe[lł]nieni\\p{L}*)";
 const ASK = "(?:zr[oó]b|wykonaj|przygotuj|napisz|zaproponuj|wprowad[zź]|nanie[sś]|prosz[eę]\\s+o|poprosz[eę]\\s+o|potrzebuj[eę]|chc[eę])";
 // A passage to write for a document: "napisz dodatkowy akapit do apelacji", "przygotuj klauzulę".
 const PASSAGE = "(?:akapit|fragment|ust[eę]p|paragraf|punkt|klauzul|postanowieni\\p{L}*\\s+umown|wst[eę]p|zako[nń]czeni)";
 const EDIT = new RegExp(
-  `${L}(?:${EDIT_VERB}(?![\\p{L}])|${ASK}\\s+(?:(?:mi|nam)\\s+)?(?:\\p{L}+\\s+)?${EDIT_NOUN}(?![\\p{L}])|${ASK}\\s+(?:(?:mi|nam)\\s+)?(?:\\p{L}+\\s+)?${PASSAGE})`,
+  `${L}(?:${NOT_A_NOUN}${EDIT_VERB}(?![\\p{L}])|${ASK}\\s+(?:(?:mi|nam)\\s+)?(?:\\p{L}+\\s+)?${EDIT_NOUN}(?![\\p{L}])|${ASK}\\s+(?:(?:mi|nam)\\s+)?(?:\\p{L}+\\s+)?${PASSAGE})`,
   "iu"
 );
 const REWRITE = new RegExp(`${L}${ASK}[^.?!]{0,60}?(?:jeszcze\\s+raz|od\\s+nowa|na\\s+nowo)(?![\\p{L}])`, "iu");
@@ -57,6 +59,48 @@ const NAMED = DOCUMENTS.map(([skill, pattern]) => ({ skill, pattern: new RegExp(
 // "do pozwu", "z umowy", "w uzasadnieniu apelacji": the document the passage goes into or out of.
 const INTO = /(?<![\p{L}])(?:do|w|we|z|ze)\s+(?:(?:tej|tego|mojej|mojego|naszej|naszego|tym|moim|naszym|uzasadnieni\p{L}*|tre[sś]ci|projekt\p{L}*|petitum)\s+){0,2}$/iu;
 
+// "Uzupełnij dane", "uzupełnij braki", "uzupełnij brakujące informacje": the document is meant though not
+// named (user, 2026-12-29). Gaps of something else ("braki w analizie", "braki dowodowe") are other work.
+const COMPLETE = new RegExp(
+  `${L}(?:uzupe[lł]ni(?:j|[cć]|jcie)|wype[lł]ni(?:j|[cć]|jcie)|wpisz|podstaw)\\s+(?:(?:mi|nam|tu|tutaj|prosz[eę]|wszystkie|te|puste|brakuj[aą]ce|pozosta[lł]e|formalne|moje|nasze)\\s+){0,3}(?:dane|danych|braki|brak|brakuj[aą]ce|luki|pola|miejsca|informacje|elementy)(?![\\p{L}])`,
+  "iu"
+);
+const OTHER_GAPS = /(?<![\p{L}])(?:dowodow|analiz|argumentacj|orzecznictw|chronologi|raport|tabel|profil|ustawieni|kont(?:o|a|em|ie)(?![\p{L}]))\p{L}*/iu;
+
+/** Asked to fill in what a document lacks, whether or not the message names the document. */
+export function completesDocument(text: string): boolean {
+  return COMPLETE.test(text) && !OTHER_GAPS.test(text) && !QUESTION.test(text.trim());
+}
+
+/** A change or completion of what is already written: it is no new matter, so the domain stays (user, 2026-12-30). */
+export function amendsDocument(text: string): boolean {
+  return asksToEdit(text) || completesDocument(text);
+}
+
+const SIMPLE_KINDS: ReadonlySet<string> = new Set(["SPRZECIW", "WNIOSEK", "ZAWIADOMIENIE", "WYJASNIENIA", "OSWIADCZENIE_STRONY"]);
+
+/** The skill that edits a document of this kind; null for evidence, decisions and legal materials. */
+export function skillOfKind(kind: { kind?: string; category: string }): string | null {
+  if (SIMPLE_KINDS.has(kind.kind ?? "")) return LETTER;
+  if (kind.category === "PISMO_PROCESOWE") return PLEADING;
+  if (kind.category === "UMOWA") return CONTRACT;
+  return kind.category === "INNE" || (kind.category === "KORESPONDENCJA" && !["DECYZJA_UBEZPIECZYCIELA", "ODPOWIEDZ_NA_REKLAMACJE", "KOMUNIKATOR"].includes(kind.kind ?? "")) ? LETTER : null;
+}
+
+/**
+ * The skill for a change of a document that came with the message: the one it names, else by the
+ * kind of what came. The user's own text to correct is no opponent's letter to analyse.
+ */
+export function deliveredEditSkill(text: string, materials: ReadonlyArray<{ kind?: string; category: string }>): string | null {
+  if (!asksToEdit(text) && !completesDocument(text)) return null;
+  // Gaps a court ordered to fill: the answer to its summons, a simple letter.
+  if (completesDocument(text) && materials.some((material) => material.kind === "WEZWANIE_SADU_BRAKI")) return LETTER;
+  const named = editedDocumentSkill(text);
+  if (named !== undefined) return named;
+  const skills = new Set(materials.map(skillOfKind));
+  return [PLEADING, LETTER, CONTRACT].find((skill) => skills.has(skill)) ?? null;
+}
+
 export function asksToEdit(text: string): boolean {
   return !FORMAT_ONLY.test(text) && (EDIT.test(text) || REWRITE.test(text)) && !QUESTION.test(text.trim());
 }
@@ -74,7 +118,8 @@ export function editedDocumentSkill(text: string): string | null | undefined {
   return CLAUSE.test(text) && !STATUTE_POINT.test(text) ? CONTRACT : undefined;
 }
 
-/** "Popraw to pismo", "dodaj akapit" with no kind named: the letters' skill takes it when nothing else does. */
+/** "Popraw to pismo", "dodaj akapit", "uzupełnij dane" with no kind named: the letters' skill takes it when nothing else does. */
 export function genericEdit(text: string): boolean {
-  return asksToEdit(text) && editedDocumentSkill(text) === undefined && GENERIC.test(text);
+  if (editedDocumentSkill(text) !== undefined) return false;
+  return (asksToEdit(text) && GENERIC.test(text)) || completesDocument(text);
 }

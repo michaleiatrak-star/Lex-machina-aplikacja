@@ -109,6 +109,7 @@ import { BielikRoutingEvaluator, readRoutingCases, routingPackFile } from "../bi
 import { ModelAutoRouter, routingTrainingExamples } from "../model-auto-routing.js";
 import { augmentRoutingCases } from "../routing-augment.js";
 import { configureLocalOfflineMode } from "../local-offline-mode.js";
+import { setInterestCorpus } from "../statutory-interest.js";
 import { configureGeminiSearchKey, configureProviderSearchKey, configureWebSearchSettings, startpageSessionStore, searxngUrlForced, setSearxngUrl, webSearchDataDirectory, webSearchSettings, wokandaSessionDiskStore } from "../web-search-settings.js";
 import { autostartLocalSearxng, firstRunLocalSearch, hideDockerDashboardOnStart, LOCAL_SEARXNG_URL } from "../searxng-local.js";
 import { CdpPageRenderer, configurePageRenderer } from "../browser-render.js";
@@ -890,6 +891,7 @@ export async function startLocalServer(options?: {
     const record = coreLawIndex.record(eli);
     return record && (record.textSource === "html" || record.textSource === "pdf") && record.text?.trim() ? record.text : null;
   });
+  setInterestCorpus(registry.root);
   const sessionExecutor = withAnomalyJournal(
     new SafeSessionExecutor(
       registry,

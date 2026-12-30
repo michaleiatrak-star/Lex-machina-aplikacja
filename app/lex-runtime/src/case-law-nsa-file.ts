@@ -28,6 +28,8 @@ export const RESUME_LIMIT = 590_000_000;
 /** A stream silent for this long is broken off. */
 const SILENT_MS = 90_000;
 const IDLE_TRIES = 3;
+/** The pause after them, in which the pages are read. */
+const IDLE_PAUSE_MS = 3_600_000;
 /** Free space kept for the base beside the file itself. */
 const FREE_MARGIN = 20 * 1024 ** 3;
 /** Parts read for one unit of the run's budget (a part holds 100 rows). */
@@ -53,6 +55,9 @@ export type NsaState = {
   /** Streams in a row that brought nothing new, and when the next one is due after too many. */
   idle?: number;
   retryAt?: string | null;
+  /** When the last bytes came, and what broke the last stream. */
+  movedAt?: string;
+  broken?: { at: string; error: string } | null;
   /** Set when the file held too little to take the place of the base (kept as it was). */
   keptOld?: number;
 };
@@ -68,6 +73,8 @@ export type NsaContext = {
   lastActivity: number;
   readonly open: boolean;
   readonly halted?: boolean;
+  /** The run gives its place up at the next occasion: no new stream is opened. */
+  readonly turnOver?: boolean;
   wanted?(): boolean;
   now(): Date;
   get(url: string, init?: RequestInit): Promise<Response | null>;
@@ -261,7 +268,7 @@ async function download(ctx: NsaContext, state: NsaState, target: string, save: 
     bytes += waiting;
     held = [];
     waiting = 0;
-    state = { ...state, bytes };
+    state = { ...state, bytes, movedAt: ctx.now().toISOString() };
     save(state);
   };
   try {
@@ -294,16 +301,18 @@ async function download(ctx: NsaContext, state: NsaState, target: string, save: 
   } catch (error) {
     if (state.file && nsaState(ctx.db)?.file) {
       write();
-      // Three streams in a row that brought nothing new: a day's pause, not the same gigabytes every few minutes.
+      // Three streams in a row that brought nothing new: a pause, not the same gigabytes every few minutes.
       const idle = bytes > start ? 0 : (state.idle ?? 0) + 1;
-      save({ ...state, idle: idle % IDLE_TRIES, retryAt: idle >= IDLE_TRIES ? new Date(ctx.now().getTime() + 86_400_000).toISOString() : null });
+      const cause = (error as { cause?: { code?: string } } | null)?.cause?.code;
+      const text = stop.signal.aborted ? "serwer przestał wysyłać plik" : `${error instanceof Error ? error.message : String(error)}${cause ? ` (${cause})` : ""}`;
+      save({ ...state, idle: idle % IDLE_TRIES, retryAt: idle >= IDLE_TRIES ? new Date(ctx.now().getTime() + IDLE_PAUSE_MS).toISOString() : null, broken: { at: ctx.now().toISOString(), error: text.slice(0, 120) } });
     }
     throw error;
   } finally {
     clearTimeout(silent);
     stop.abort();
   }
-  state = { ...state, idle: 0, retryAt: null };
+  state = { ...state, idle: 0, retryAt: null, broken: null };
   return bytes >= file.size ? { ...state, bytes, step: "CASES", part: 0, downloadedAt: ctx.now().toISOString() } : state;
 }
 
@@ -337,7 +346,18 @@ export async function runNsaFile(ctx: NsaContext, freeBytes: () => number | null
   // The base moved to another disk without the file: it is downloaded again.
   if (state.step !== "DOWNLOAD" && state.step !== "SWEEP" && !fs.existsSync(target)) save({ ...state, step: "DOWNLOAD", part: 0, bytes: 0, etag: null, rulings: 0 });
   if (state.step === "DOWNLOAD") {
-    save(await download(ctx, state, target, save));
+    for (;;) {
+      const before = fs.existsSync(target) ? fs.statSync(target).size : 0;
+      try {
+        save(await download(ctx, state, target, save));
+        break;
+      } catch (error) {
+        // A break after new bytes: the next stream at once, in the same run.
+        const grown = nsaState(ctx.db)?.file && fs.existsSync(target) && fs.statSync(target).size > before;
+        if (!grown || !ctx.open || ctx.wanted?.() === false) throw error;
+        await new Promise((resolve) => setTimeout(resolve, Number(process.env.LEX_SYNC_RETRY_MS ?? 5_000)));
+      }
+    }
     // Waiting for its next try: before the first whole file the pages are read meanwhile.
     if (state.step === "DOWNLOAD" && state.retryAt) return state.through !== null;
   }
@@ -410,6 +430,9 @@ export async function runNsaFile(ctx: NsaContext, freeBytes: () => number | null
   return true;
 }
 
+const gigabytes = (bytes: number): string => (bytes / 1e9).toFixed(2).replace(".", ",");
+const local = (at: string): string => new Date(at).toLocaleString("sv-SE").slice(0, 16);
+
 /** The state as text for the settings window; null before the import has begun. */
 export function nsaProgress(db: CaseLawDatabase): string | null {
   const state = nsaState(db);
@@ -420,7 +443,9 @@ export function nsaProgress(db: CaseLawDatabase): string | null {
   if (!file) return `pobrane w całości (stan pliku NSA: ${state.through}, pobrano ${state.downloadedAt?.slice(0, 10) ?? "?"}); dociąganie nowych z przyrostów tygodniowych${kept}; ${source}`;
   const what = file.full ? "podmiana bazy na plik NSA" : "przyrost NSA";
   const at = {
-    DOWNLOAD: `pobrano ${Math.floor((state.bytes / file.size) * 100)}% z ${(file.size / 1e9).toFixed(1).replace(".", ",")} GB`,
+    DOWNLOAD: `pobrano ${gigabytes(state.bytes)} z ${gigabytes(file.size)} GB (${Math.floor((state.bytes / file.size) * 100)}%)`
+      + (state.movedAt ? `, ostatni przyrost ${local(state.movedAt)}` : "")
+      + (state.broken ? `; połączenie przerwane ${local(state.broken.at)} (${state.broken.error}), ${state.retryAt ? `ponowienie po ${local(state.retryAt)}, do tego czasu czytane są strony CBOSA` : "pobieranie wznawia się od tego miejsca"}` : ""),
     CASES: `odczyt spisu spraw, część ${state.part}`,
     RULINGS: `wczytano ${state.rulings} orzeczeń`,
     SWEEP: "usuwanie wcześniejszych wpisów"

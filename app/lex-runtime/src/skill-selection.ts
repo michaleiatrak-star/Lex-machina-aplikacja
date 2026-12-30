@@ -1,3 +1,4 @@
+import { amendsDocument } from "./document-edit.js";
 import { caseLawQuestion, offenceQuestion, statuteQuestion } from "./legal-question-kind.js";
 import { parseFlashRouting, rankDomains } from "./domain-module-map.js";
 import type { LexSkillRecord, LexSkillRegistry } from "./registry.js";
@@ -77,14 +78,18 @@ export function latestUserTurn(
     : query;
 }
 
+// The chat's header of chosen skills is no word of the user's: read with the first message, it turned a complaint
+// about a laptop into a tax matter for the domains' classifier at every later turn (2026-12-30).
+const withoutEnvelope = (query: string): string => query.replace(/^__LEX_SKILLS_V1__[^\n]*(?:\n(?!\n)|$)?/u, ""); // "\n\nAsystent:" after it (the case timeline) stays a turn of its own
+
 // Everything the user wrote in the thread (and its summary), without the
 // assistant's answers: the matter a follow-up ("a jaki termin?") belongs to.
 export function threadUserText(
   query: string
 ): string {
-  return query
+  return withoutEnvelope(query)
     .split(/\n\n(?=Użytkownik: |Asystent: )/u)
-    .filter((part) => !part.startsWith("Asystent: "))
+    .filter((part) => part && !part.startsWith("Asystent: "))
     .map((part) => part.replace(/^Użytkownik: /u, ""))
     .join("\n");
 }
@@ -104,8 +109,8 @@ export function currentReferenceText(query: string): string {
 // The user's earlier turns, newest first (without the latest one): the request a short
 // follow-up ("ok, robisz to.") continues.
 export function earlierUserTurns(query: string): string[] {
-  const parts = query.split(/\n\n(?=Użytkownik: |Asystent: )/u);
-  const users = parts.filter((part, index) => index === 0 ? !part.startsWith("Asystent: ") : part.startsWith("Użytkownik: ")).map((part) => part.replace(/^Użytkownik: /u, ""));
+  const parts = withoutEnvelope(query).split(/\n\n(?=Użytkownik: |Asystent: )/u);
+  const users = parts.filter((part, index) => index === 0 && part ? !part.startsWith("Asystent: ") : part.startsWith("Użytkownik: ")).map((part) => part.replace(/^Użytkownik: /u, ""));
   return users.slice(0, -1).reverse();
 }
 
@@ -821,8 +826,10 @@ export function resolveAdditionalSkills(
     const flashRows = parseFlashRouting(
       registry.get(activeJurisdictionPack())?.body ?? ""
     );
+    // A correction of the letter adds no domain of its own: the message it corrects names it.
+    const matterTurn = amendsDocument(currentTurn) ? earlierUserTurns(query).find((earlier, index, all) => index === all.length - 1 || !amendsDocument(earlier)) ?? currentTurn : currentTurn;
     const flashDomains = flashRows.length
-      ? rankDomains(registry, flashRows, currentTurn).map((domain) => domain.skill)
+      ? rankDomains(registry, flashRows, matterTurn).map((domain) => domain.skill)
       : [];
     const rankedDomains = flashDomains.length
       ? flashDomains

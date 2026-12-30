@@ -363,6 +363,9 @@ describe("a checkpoint answer missing its contract elements", () => {
         const last = received.messages.at(-1)?.content;
         if (typeof last === "string" && last.includes("nie spełnia kontraktu checkpointu")) {
           corrections.push(last);
+          // The round names the main call's prompt: an account's Claude reads that from its cache.
+          expect(received.accountCacheFrom?.systemPrompt).toBe(received.systemPrompt);
+          expect(received.accountCacheFrom?.messages.at(-1)?.content).toContain("48 000");
           return { fullText: corrections.length === 1 ? second : third };
         }
         return { fullText: first };

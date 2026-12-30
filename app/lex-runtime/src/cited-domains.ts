@@ -1,3 +1,4 @@
+import { amendsDocument } from "./document-edit.js";
 import { resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { suggestDomainModules, type DomainModule } from "./domain-module-map.js";
 import { isDomainSkill } from "./jurisdiction.js";
@@ -56,4 +57,15 @@ export function orderTurnDomains(registry: LexSkillRegistry, caseText: string, h
       (domain) => !isCited(domain) && !isAsked(domain) && !headingDomains.some((other) => other.skill === domain.skill) && !(headingDomains.length && actMapOnly(domain))
     )
   ];
+}
+
+/**
+ * The domain a thread is in: each message keeps the one before unless it cites an act or names another domain outright;
+ * a correction or completion of the letter ("Uzupełnij dane: umowa o pracę z 3 marca") never changes it.
+ */
+export function threadDomain(
+  latestFirst: string[],
+  read: { cited: (text: string) => string | undefined; matter: (text: string, strongOnly: boolean) => string | undefined }
+): string | undefined {
+  return latestFirst.reduceRight<string | undefined>((kept, text) => (amendsDocument(text) ? kept : undefined) ?? read.cited(text) ?? read.matter(text, true) ?? kept ?? read.matter(text, false), undefined);
 }

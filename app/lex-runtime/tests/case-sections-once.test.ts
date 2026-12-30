@@ -28,6 +28,20 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
     expect(third.slice(0, marked + 1).map((item) => item.text)).toEqual(second.slice(0, marked + 1).map((item) => item.text));
   });
 
+  it("moduły etapu w pierwszej wiadomości stoją za stałą częścią sprawy: druga wiadomość i runda uzupełniająca czytają ją z pamięci", () => {
+    const stage = "\n\n[LEX_STAGE_MODULES — INSTRUKCJE ETAPU]\nmoduły W1";
+    const question = "Przygotuj pozew";
+    const ask = (stableText: string, text: string) =>
+      JSON.parse(claudeCachedInput(`${rules}\n\n# GATE I — PLAN\nkrok\n\n${module}\n\nCONVERSATION:\nUSER:\n${text}`, [], stableText, "sprawa-9").stdin).message.content as Array<{ text: string; cache_control?: unknown }>;
+    const first = ask(`INSTRUKCJE${stage}`, question);
+    const marked = first.findIndex((item) => item.cache_control);
+    expect(first[marked]!.text).toContain("# MODUŁ KC");
+    expect(first.findIndex((item) => item.text.includes("moduły W1"))).toBeGreaterThan(marked);
+    const same = (other: typeof first) => expect(other.slice(0, marked + 1).map((item) => item.text)).toEqual(first.slice(0, marked + 1).map((item) => item.text));
+    same(ask(`INSTRUKCJE${stage}`, `${question}\n\n[DATA DZISIEJSZA]\n\nASSISTANT:\nprojekt\n\nUSER:\nuzupełnij`));
+    same(ask(`INSTRUKCJE${stage}\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\nUżytkownik: ${question}\n\nAsystent: projekt\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]`, "Zmień żądanie"));
+  });
+
   it("runda poprawek w tym samym kroku nie przenosi działu", () => {
     blocks(turn(1), [module]);
     expect(blocks(turn(1), [module]).at(-1)!.text.split("CONVERSATION:")[0]).toContain("# MODUŁ KC");
@@ -105,5 +119,43 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
       expect(named.map((item) => item.text).join("\n")).toContain("LEGENDA: JAK ODPOWIADAĆ");
       expect(named.at(-1)!.text).toContain("[PII:PERSON:0001]");
     });
+  });
+
+  it("moduł wybrany dopiero przez drugie pytanie idzie z nim, a wysłana już stała część zostaje bez zmian", () => {
+    const base = (extra: string, turns: string[]) =>
+      `# RDZEŃ\n${"zasada ".repeat(900)}\n\n# MODUŁY WYZWOLONE\n- a${extra ? "\n- słownik" : ""}\n\n## MODUŁ: a\n\n${"treść a ".repeat(400)}${extra}\n\n## MODUŁ: z\n\n${"treść z ".repeat(400)}` +
+      (turns.length ? `\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n${turns.join("\n\n")}\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]` : "");
+    const ask = (text: string, extra: string, turns: string[]) => claudeCachedInput(`${rules}\n\n# GATE I — PLAN\nkrok\n\nCONVERSATION:\nUSER:\n${text}`, [], base(extra, turns), "sprawa-umowa");
+    const dictionary = `\n\n## MODUŁ: słownik\n\n${"hasło ".repeat(200)}`;
+    const first = ask("pytanie 1", "", []);
+    const second = ask("pytanie 2", dictionary, turn(1));
+    expect(second.system).toBe(first.system);
+    expect(second.stdin).toContain("## MODUŁ: słownik");
+    expect(second.stdin).toContain("zastępuje tamtą");
+    // A module no longer chosen is named; what the system prompt already holds is not sent again.
+    expect(ask("pytanie 3", "", [...turn(1), ...turn(2)]).stdin).not.toContain("UZUPEŁNIENIE (aplikacja)");
+    expect(second.stdin).not.toContain("treść z treść z");
+    // Another skill's instructions replace the system prompt.
+    const other = claudeCachedInput(`${rules}\n\n# GATE I — PLAN\nkrok\n\nCONVERSATION:\nUSER:\npytanie 4`, [], `# INNY SKILL\n${"reguła ".repeat(2_000)}\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n${turn(1).join("\n\n")}\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]`, "sprawa-umowa");
+    expect(other.system).toContain("# INNY SKILL");
+    // Another matter never gets this one's text.
+    expect(claudeCachedInput("x\n\nCONVERSATION:\nUSER:\npytanie 1", [], base(dictionary, turn(1)), "inna-sprawa").system).toContain("## MODUŁ: słownik");
+  });
+
+  // Live 2026-12-30: the second question about a contract wrote 274 thousand tokens again, because the address in the
+  // first question went from [PII:ADDRESS:0002] to [PII:ADDRESS:0001] and the conversation was taken for another one.
+  it("nowy moduł przy drugim pytaniu nie zmienia promptu systemowego, także po przenumerowaniu symboli", () => {
+    const system = (extra: string) => `INSTRUKCJE\n\n## MODUŁ: a\n${"zasada a ".repeat(800)}${extra}\n\n## MODUŁ: z\n${"zasada z ".repeat(800)}`;
+    const glossary = `\n\n## MODUŁ: slownik\n${"pojęcie ".repeat(200)}`;
+    const contract = (address: string) => `Przeanalizuj umowę najmu lokalu w [PII:ADDRESS:${address}] zawartą z [PII:PERSON:0001|INS].`;
+    const ask = (stableText: string, text: string) => claudeCachedInput(`${rules}\n\nCONVERSATION:\nUSER:\n${text}`, [], stableText, "sprawa-7");
+    const later = (address: string, question = contract(address)) =>
+      ask(`${system(glossary)}\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\nUżytkownik: ${question}\n\nAsystent: analiza\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]`, "Zaproponuj brzmienie § 3.");
+    const first = ask(system(""), contract("0002"));
+    const second = later("0001");
+    expect(second.system).toBe(first.system);
+    expect(second.stdin).toContain("## MODUŁ: slownik");
+    // Another conversation of the case gets its own instructions whole.
+    expect(later("0001", "Napisz wypowiedzenie umowy.").system).toContain("## MODUŁ: slownik");
   });
 });

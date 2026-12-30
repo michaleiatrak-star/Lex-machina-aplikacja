@@ -50,3 +50,15 @@ export function peselCheckText(texts: string[], vault: Vault): string {
     ...lines.values()
   ].join("\n");
 }
+
+/**
+ * A letter with a PESEL number that fails its check digit, and an answer that does not say so: a number copied from a
+ * document read by a tool, past the check of the material above (live correction 2026-12-29: a wrong number from the
+ * lease went into the claim). Empty when there is nothing to add.
+ */
+export function letterPeselNotice(letter: string, answer: string, vault: Vault): string {
+  if (/PESEL[^\n]{0,160}(?:nieprawidłow|błędn|nie\s+przechodz)|(?:nieprawidłow|błędn)[^\n]{0,60}PESEL/iu.test(answer)) return "";
+  const wrong = [...peselCheckText([letter], vault).matchAll(/^- (\[[^\]]+\]): NIEPRAWIDŁOWY/gmu)].map((match) => match[1]!);
+  if (!wrong.length) return "";
+  return `⚠️ Kontrola aplikacji: numer PESEL w piśmie (${wrong.join(", ")}) nie przechodzi kontroli cyfr. Sprawdź go z dokumentem tożsamości przed złożeniem pisma.`;
+}

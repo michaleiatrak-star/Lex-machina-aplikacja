@@ -17,6 +17,10 @@ describe("text pasted in a case chat", () => {
     const order = `Przygotuj wezwanie do zapłaty 12 000 zł z umowy pożyczki z 10 marca 2024 r. Pożyczkodawca: [PII:PERSON:0001], ul. Lipowa 1. Pożyczkobiorca: [PII:PERSON:0002], ul. Długa 5. ${"Termin zapłaty 7 dni, odsetki ustawowe za opóźnienie. ".repeat(6)}`;
     expect(order.length).toBeGreaterThan(400);
     expect(pastedCaseDocument(order)).toBeNull();
+    // The same order as the interface sends it, behind the chosen skills' header; a pasted document keeps its text without it.
+    const header = '__LEX_SKILLS_V1__ {"auto":false,"manual":["pisma-proste-v2"],"caseType":["pisma-proste-v2"]}\n';
+    expect(pastedCaseDocument(header + order)).toBeNull();
+    expect(pastedCaseDocument(header + PROTOCOL)).toEqual(pastedCaseDocument(PROTOCOL));
     expect(pastedCaseDocument(`Przygotuj odpowiedź na to pismo:\n\n${PROTOCOL}`)).not.toBeNull();
     expect(pastedCaseDocument("Co zeznał [PII:PERSON:0001] o zdarzeniu z 3 stycznia?")).toBeNull();
   });

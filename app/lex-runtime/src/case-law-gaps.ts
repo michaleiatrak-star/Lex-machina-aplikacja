@@ -104,7 +104,11 @@ export function gapState(db: CaseLawDatabase, source: CaseLawSource): GapState |
 /** Whether a check is under way or due (a week after the last one, a day after one that failed). */
 export function gapsDue(db: CaseLawDatabase, probe: GapProbe, now: Date): boolean {
   const state = gapState(db, probe.source);
-  if (state?.retryAt && now.toISOString() < state.retryAt) return false;
+  // A pause saved by a version that waited a day after every broken connection is not waited out: the
+  // portal's refused headers are read since, and the check still stood until the next afternoon (user 2026-12-29).
+  const broken = /fetch failed|TIMEOUT|UND_ERR|ECONN|ETIMEDOUT/iu.test(state?.error ?? "");
+  const limit = broken ? now.getTime() + BROKEN_RETRY_HOURS * 3_600_000 : Infinity;
+  if (state?.retryAt && now.toISOString() < state.retryAt && Date.parse(state.retryAt) <= limit) return false;
   if (state?.finishedAt && now.getTime() - Date.parse(state.finishedAt) < GAP_INTERVAL_DAYS * 86_400_000) return false;
   return db.factsReady() && probe.ready(db);
 }

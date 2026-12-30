@@ -13,9 +13,10 @@ const RESULT =
 const DISCLAIMER_START = /\n\s*(?:⚖️|\*\*?Ważna informacja|Ważna informacja|Informacja ma charakter|To wyjaśnienie ma charakter)/u;
 
 // The answer itself announced and not given ("Sprawdziłem w Kodeksie cywilnym terminy (…), więc teraz składam
-// odpowiedź." — the whole answer after nine tool rounds, live 2026-12-29).
+// odpowiedź." — the whole answer after nine tool rounds, live 2026-12-29); also with what it will hold ("teraz składam
+// krótką odpowiedź z tekstem dla klienta i uwagami dla prawnika.", a client's report with nothing after it).
 const ANSWER_ANNOUNCED =
-  /(?<!\p{L})(?<!nie\s)(?:(?:składam|formułuję|piszę|podaję|przygotowuję|przedstawiam|udzielam|redaguję|przechodzę\s+do)|(?:teraz|zaraz)\s+(?:sformułuję|napiszę|podam|przygotuję|przedstawię|udzielę|zredaguję|przejdę\s+do))\s+(?:(?:teraz|już)\s+)?(?:\p{L}+\s+){0,2}(?:odpowied\p{L}*|analiz\p{L}*|raport\p{L}*|pism\p{L}*|podsumowani\p{L}*|rozwinięci\p{L}*|wyjaśnieni\p{L}*)\s*[.:…]*\s*$/iu;
+  /(?<!\p{L})(?<!nie\s)(?:(?:składam|formułuję|piszę|podaję|przygotowuję|przedstawiam|udzielam|redaguję|przechodzę\s+do)|(?:teraz|zaraz)\s+(?:sformułuję|napiszę|podam|przygotuję|przedstawię|udzielę|zredaguję|przejdę\s+do))\s+(?:(?:teraz|już)\s+)?(?:\p{L}+\s+){0,2}(?:odpowied\p{L}*|analiz\p{L}*|raport\p{L}*|pism\p{L}*|podsumowani\p{L}*|rozwinięci\p{L}*|wyjaśnieni\p{L}*)(?:\s+(?:z|ze|dla|o|w|wraz|na)\s[^.:;?!\d\n]{0,140})?\s*[.:…]*\s*$/iu;
 // Something is asked of the user first: a finished answer.
 const ASKS_USER = /\?|(?<!\p{L})(?:podaj|prześlij|wskaż|uzupełnij|dołącz|proszę)(?!\p{L})/iu;
 const ANNOUNCED_ANSWER_CHARS = 400;
@@ -26,10 +27,18 @@ export function onlyAnnouncesAnswer(answer: string): boolean {
   return body.length > 0 && body.length <= ANNOUNCED_ANSWER_CHARS && ANSWER_ANNOUNCED.test(body) && !ASKS_USER.test(body);
 }
 
+// The author's own progress as the first line ("Kończę zestawienie; weryfikacja jest już zrobiona.", live 2026-12-29).
+const WORK_DONE =
+  /^\s*(?:kończę|skończyłem|skończyłam|zakończyłem|zakończyłam|mam\s+już|weryfikacja\s+(?:jest\s+)?(?:już\s+)?(?:zrobiona|zakończona))(?!\p{L})(?![^\n]*(?:\d|:\s*$))[^\n]{0,160}(?:zestawieni|weryfikacj|sprawdz|odpowied|materiał|źród|orzecze|analiz|zrobion|zakończon)[^\n]{0,80}$/iu;
+
+// "Składam teraz odpowiedź: przepisy i orzecznictwo mam już sprawdzone." (live 2026-12-30).
+const ANSWER_AND_WORK_DONE =
+  /^\s*(?:teraz\s+)?(?:składam|podaję|przedstawiam|formułuję|piszę)\s+(?:teraz\s+|już\s+)?(?:\p{L}+\s+)?(?:odpowied\p{L}*|analiz\p{L}*|raport\p{L}*)\s*[:;,–-][^\n\d]{0,160}(?:sprawdz|zweryfikow|gotow|zebran)\p{L}*\s*\.?\s*$/iu;
+
 /** An answer that opens with that announcement ("Sprawdziłem już podstawy zwrotu (…). Teraz składam odpowiedź."): without it. */
 export function withoutAnnouncement(answer: string): string {
   const opening = /^\s*([^\n]+)\n+/u.exec(answer);
-  if (!opening || !onlyAnnouncesAnswer(opening[1]!)) return answer;
+  if (!opening || !(onlyAnnouncesAnswer(opening[1]!) || WORK_DONE.test(opening[1]!) || ANSWER_AND_WORK_DONE.test(opening[1]!))) return answer;
   const rest = answer.slice(opening[0].length).replace(/^(?:-{3,}\s*\n)?\s*/u, "");
   return rest.trim() ? rest : answer;
 }

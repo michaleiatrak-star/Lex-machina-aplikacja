@@ -28,6 +28,15 @@ export const ATTACHMENT_NOTICES = {
     `Uwaga: wybrane przez Ciebie dokumenty nie mieszczą się w oknie modelu w całości (potrzeba ok. ${trimmed.neededTokens} tokenów, ` +
     `miejsca jest ok. ${trimmed.budgetTokens}). Odpowiadam na podstawie ich początkowej części; to, co dotarło do modelu, widać pod odpowiedzią. ` +
     `Aby objąć resztę, wybierz mniej fragmentów albo zapytaj o dalszą część osobno.`,
+  // The document to change was taken from the case's files: the user sees which one.
+  editTargets: (names: readonly string[], others: number): string =>
+    names.length === 1
+      ? `Pismo do zmiany z akt sprawy: ${names[0]} (dołączono w całości).`
+      : `Do prośby pasują z akt sprawy: ${names.join("; ")}${others ? ` i ${others} starszych` : ""} (dołączono w całości). Jeśli chodzi o inny dokument, podaj jego nazwę albo załącz go do wiadomości.`,
+  editUnreviewed: (names: readonly string[]): string =>
+    `Uwaga: nie mogę zmienić pisma z akt, bo nie zatwierdzono jeszcze jego podglądu: ${names.join("; ")}. Otwórz podgląd pliku, zatwierdź go i wyślij wiadomość ponownie.`,
+  editUnread: (names: readonly string[], shown = 5): string =>
+    `Uwaga: w aktach nie ma odczytanego pisma pasującego do prośby, a te pliki czekają na odczytanie lub zatwierdzenie: ${names.slice(0, shown).join("; ")}${names.length > shown ? ` (i ${names.length - shown} więcej)` : ""}. Jeśli chodzi o któryś z nich, zatwierdź go w aktach i wyślij wiadomość ponownie.`,
   overLimit: (limit: number, left: number, searched = 0): string =>
     `Uwaga: do jednej wiadomości można dołączyć w całości najwyżej ${limit} dokumentów. Pierwsze ${limit} dołączono w całości; ` +
     (searched > 0

@@ -1,6 +1,6 @@
 import { caseLawQuestion, conceptQuestion, differenceQuestion, statuteQuestion } from "./legal-question-kind.js";
 import { asksAbout, asksToDraft, draftingSchema, matchSchema, repliesToDemand, type SchemaEntry } from "./skill-schema-catalog.js";
-import { editedDocumentSkill, genericEdit } from "./document-edit.js";
+import { editedDocumentSkill, genericEdit, deliveredEditSkill } from "./document-edit.js";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { politeAsCommand, requestIntent, requestOf, withoutRoutingMarkers } from "./request-intent.js";
 import { COURT_FORMAL, COURT_POSITION } from "./document-kind.js";
@@ -468,6 +468,7 @@ function decideTaskOnce(
 // attached -> evidence, "znajdź orzeczenia" with the pozew -> court analysis).
 const FORM_ONLY =
   /(?<![\p{L}])(?:uporz[aą]dkuj\s+form|wyg[lł]ad[zź]|popraw\p{L}*\s+(?:\p{L}+\s+)?(?:styl|j[eę]zyk|redakc|interpunkc|liter[oó]wk)|przeredaguj|skr[oó][cć](?![\p{L}])|redakcyjn)/iu;
+const NEW_ARGUMENT = /(?<![\p{L}])(?:zarzut|argument|orzeczni|orzecze[nń]|przepis|roszcze|twierdze)\p{L}*/iu;
 const OTHER_OBJECT = /(?<![\p{L}])(?:raport|umow|aneks|regulamin|chronologi|streszczeni)/iu;
 const CASE_LAW_SEARCH =
   /(?<![\p{L}])(?:(?:znajd[zź]|wyszukaj|poszukaj)\s+(?:\p{L}+\s+){0,2}(?:orzecz|orzeczni|wyrok[oó]w|judykat)|jakie\s+(?:s[aą]|jest)\s+(?:\p{L}+\s+){0,2}(?:orzeczeni|orzecznictw))/iu;
@@ -515,6 +516,15 @@ export function namedWorkFirst(
   // An edit of a document the message names; with files delivered their kind decides (editsDelivered).
   const edited = materials.length ? undefined : editedDocumentSkill(question);
   if (edited) return to(edited, "zmiana dokumentu nazwanego w poleceniu");
+  // The user's own document came to be corrected or completed ("uzupełnij braki" + the pozew went to the
+  // court analysis as the opponent's letter, 2026-12-29). An assessment or a reply asked for stays as routed.
+  const own = materials.length && !ANALYSIS_INTENT.test(question) && !REPLY_REQUEST.test(question) && !asksToDraft(question) ? deliveredEditSkill(question, materials) : null;
+  // New charges, arguments or law for one's pleading keep the analysis before the pleading; data to put in do not.
+  const analysisFirst = own === PLEADING_SKILL && decision?.then === own && NEW_ARGUMENT.test(question);
+  if (own && own !== decision?.primary && !analysisFirst) {
+    const form = redaction && own === redaction.skill && !NEW_SUBSTANCE.test(question) ? [redaction.module] : undefined;
+    return to(own, "zmiana dostarczonego dokumentu", form);
+  }
   if (asksToDraft(question)) {
     if (PLEADING_BY_NAME.test(question) && !REPLY_REQUEST.test(question)) return to(PLEADING_SKILL, "pismo procesowe nazwane w poleceniu");
     if (LETTER_BY_NAME.test(question) && !/(?<![\p{L}])(?:pozew|pozw|apelacj|za[zż]aleni)/iu.test(question) && (!decision || !materials.length) && defenceCount(question) < 2) return to("pisma-proste-v2", "pismo proste nazwane w poleceniu");

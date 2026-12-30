@@ -75,6 +75,8 @@ export type ProviderStreamParams = {
   // than five minutes) reads it from the cache. The rest of the prompt is cached for five
   // minutes (a 1-hour write costs twice the input price).
   promptCacheTtl?: "5m" | "1h";
+  /** Work read and answered over a long time (a pleading, an analysis of the files, a contract): claudeConversationTtl. */
+  longWork?: boolean;
   // Length of the system prompt's part that is the same for every checkpoint of one
   // workflow (the rest is the checkpoint's own files and state). Anthropic API: the two
   // parts go as separate system blocks with a cache breakpoint after the first, so the

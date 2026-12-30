@@ -74,6 +74,7 @@ it("a chamber that does not answer does not hold the others; the round ends only
   await runAdapter(rioAdapter, db, site.fetcher, 5_000, 0, now);
   expect(db.count("RIO")).toBe(25);
   expect(db.state<State>("RIO")).toMatchObject({ rounds: 1 });
+  expect(rioAdapter.progress(db)).toMatch(/^pełny przegląd zakończony \d{4}-\d\d-\d\d; następny przegląd zacznie się od początku$/u);
 });
 
 it("a site that never answers is never taken as read, and the state of 0.2.117 is taken over", async () => {

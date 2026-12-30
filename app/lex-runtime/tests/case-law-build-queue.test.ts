@@ -54,6 +54,25 @@ it("the source waiting longest gets the free place, not the one that has just le
   expect(order.slice(0, 9)).toEqual(["TK", "UODO", "KNF", "TK", "UODO", "KNF", "TK", "UODO", "KNF"]);
 });
 
+it("a build that has not run yet says it waits for its turn, and a long run gives its place up", async () => {
+  process.env.LEX_CASE_LAW_TURN_MS = "20";
+  let turns = 0;
+  const slow: SyncAdapter = { source: "TK", label: "TK", progress: () => "", async run(ctx) { turns += 1; while (ctx.open) await new Promise((resolve) => setTimeout(resolve, 5)); if (turns > 3) ctx.requests = 0; } } as SyncAdapter;
+  let ran = 0;
+  const quick: SyncAdapter = { source: "WSD", label: "WSD", progress: () => "", async run() { ran += 1; } } as SyncAdapter;
+  const end = startCaseLawSync({ adapters: [slow, quick], fetcher: async () => new Response("ok"), budget: 600, gapMs: 0, waitRetryMs: 5, intervalMs: 3_600_000 });
+  buildCaseLawSource("TK");
+  buildCaseLawSource("WSD");
+  expect(status("WSD")).toMatchObject({ building: true, lastRun: { at: null, held: true, waiting: expect.stringMatching(/^czeka na swoją kolej.*\(1\. w kolejce\)$/u) } });
+  await vi.waitFor(() => expect(ran).toBe(1));
+  // The long one goes on from its place: it was not taken for finished.
+  await vi.waitFor(() => expect(turns).toBeGreaterThan(1));
+  expect(status("TK")?.building).toBe(true);
+  stopCaseLawBuild("TK");
+  delete process.env.LEX_CASE_LAW_TURN_MS;
+  end();
+});
+
 it("a PDF that cannot be read does not stop the Rzecznik Finansowy: its card is kept, the next one is read", async () => {
   db.saveState("RF:archive", { at: "2026-12-24T00:00:00.000Z" });
   const broken = new Uint8Array(17 * 1024 * 1024);

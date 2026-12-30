@@ -87,3 +87,22 @@ export function lostAnchorsNotice(version: number, lost: readonly LostAnchor[], 
   });
   return `**Wersja ${version} projektu pisma nie zawiera elementów wersji ${version - 1}** (${lost.length}) — ${parts.join(" | ")}. Przywróć je w kolejnym kroku albo potwierdź, że usunięcie jest zamierzone.`;
 }
+
+/**
+ * What a corrected document left out of the one it changes. A value the user asked to change is
+ * replaced, not lost: a kind counts only when the new text holds fewer of its values than before.
+ * Quotes and table rows are left to the reader (names in them carry other symbols).
+ */
+export function omittedAnchors(previous: string, next: string): LostAnchor[] {
+  const lost = lostAnchors(previous, next).filter((anchor) => anchor.kind !== "CYTAT" && anchor.kind !== "TABELA");
+  if (!lost.length) return [];
+  const added = lostAnchors(next, previous);
+  return lost.filter((anchor) => lost.filter((item) => item.kind === anchor.kind).length > added.filter((item) => item.kind === anchor.kind).length);
+}
+
+export function omittedAnchorsNotice(lost: readonly LostAnchor[], shown = 12): string {
+  const groups = new Map<LostAnchorKind, string[]>();
+  for (const anchor of lost) groups.set(anchor.kind, [...(groups.get(anchor.kind) ?? []), anchor.text]);
+  const parts = [...groups.entries()].map(([kind, items]) => `${LABEL[kind]}: ${items.slice(0, shown).join("; ")}${items.length > shown ? ` (i ${items.length - shown} więcej)` : ""}`);
+  return `**Do sprawdzenia: poprawiona wersja nie zawiera elementów pierwotnego pisma** (${lost.length}) — ${parts.join(" | ")}. Jeśli nie miały zniknąć, napisz „przywróć pominięte elementy”.`;
+}

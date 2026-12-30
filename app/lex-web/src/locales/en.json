@@ -4188,5 +4188,13 @@
   "Pokaż w rozmowie": "Show in the conversation",
   "Karta pliku jest we wcześniejszej części rozmowy.": "The file card is in an earlier part of the conversation.",
   "Pokaż mniej": "Show less",
-  "Pokaż wszystkie ({count})": "Show all ({count})"
+  "Pokaż wszystkie ({count})": "Show all ({count})",
+  "Okno weryfikacji {label} zostało zamknięte, zanim weryfikacja przeszła (zamyka się samo po 15 minutach): otwórz je ponownie.": "The {label} verification window was closed before the check was passed (it closes itself after 15 minutes): open it again.",
+  "Sesja {label} nie została przejęta: otwórz okno ponownie i przejdź weryfikację.": "The {label} session was not taken over: open the window again and pass the check.",
+  "Kwoty i stopy ustalone wcześniej": "Amounts and rates established earlier",
+  "Dane z rozmowy i dokumentów oraz wartości policzone lub sprawdzone przez aplikację, z wynikiem sprawdzenia. Stopy i kwoty ogłaszane okresowo są po tygodniu odczytywane ponownie.": "Data from the conversation and documents and values counted or checked by the application, with the outcome of the check. Periodically announced rates and amounts are read again after a week.",
+  "Pola pisma do uzupełnienia:": "Fields of the letter to fill in:",
+  "podane w sprawie": "given in the case",
+  "potwierdzone": "confirmed",
+  "niezweryfikowane": "unverified"
 }

@@ -210,6 +210,9 @@ ADJECTIVAL_ENDINGS = {
 UNKNOWN_SURNAME_ENDINGS = (
     ("a", ("",)), ("owi", ("",)), ("iem", ("",)), ("em", ("",)), ("u", ("",)),
     ("y", ("a",)), ("i", ("a",)), ("ę", ("a",)), ("ą", ("a",)),
+    # A surname declined as an adjective ("Janem Testowym", "Janowi Testowemu", "Anny Testowej"): the nominative came
+    # out "Jan Testowym", its genitive "Jana Testowyma" (live contract 2026-12-30).
+    ("ym", ("y",)), ("emu", ("y",)), ("ego", ("y",)), ("ej", ("a",)),
 )
 
 

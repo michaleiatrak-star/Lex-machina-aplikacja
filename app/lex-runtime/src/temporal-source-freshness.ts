@@ -1619,8 +1619,16 @@ export class TemporalSourceFreshnessChecker {
           normalizeEli(descriptor.eli)
       );
 
+    // An act never consolidated (a new act, an amending act's own transitional provisions): its published text gives the
+    // wording, and the amendments after it are checked against the article as post-t.j. ones are (live 2026-12-30:
+    // art. 4 of Dz.U. 2022 poz. 2337 read in ELI and still "NIEWERYFIKOWANE").
+    const neverConsolidated = list(baseRefs, "Inf. o tekście jednolitym").length === 0;
+    const baseAddress = /^DU\/(\d{4})\/(\d+)$/u.exec(normalizeEli(descriptor.baseEli));
     const current =
-      pickCurrentConsolidated(baseRefs);
+      pickCurrentConsolidated(baseRefs) ??
+      (neverConsolidated && baseAddress
+        ? { eli: normalizeEli(descriptor.baseEli), year: Number(baseAddress[1]), pos: Number(baseAddress[2]), status: "" }
+        : null);
 
     // A repealed pinned t.j. is only the registry lagging behind ELI when another t.j. of the
     // same act is in force: that one is used (the act itself is still checked below).
@@ -1693,6 +1701,13 @@ export class TemporalSourceFreshnessChecker {
         "CURRENT_CONSOLIDATED_TEXT_REPEALED",
         { currentEli: current.eli }
       );
+    }
+
+    if (neverConsolidated) {
+      const from = dateOnly((act as { entryIntoForce?: unknown }).entryIntoForce);
+      if (!from || from > todayWarsaw(checkedAt) || !activeStatus(text(act.status))) {
+        return fail("NO_CURRENT_CONSOLIDATED_TEXT", "NEVER_CONSOLIDATED_ACT_NOT_IN_FORCE", { currentEli: current.eli });
+      }
     }
 
     const promulgation =

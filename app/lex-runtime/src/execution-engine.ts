@@ -162,6 +162,11 @@ export type VerticalSliceResult = {
   modelPrompt?: ModelPromptForReuse;
 };
 
+/** Skills whose answers the user studies before the next message, as a rule longer than five minutes. */
+const LONG_WORK_SKILLS: ReadonlySet<string> = new Set([
+  "pisma-procesowe-v3", "analiza-sadowa-v6", "analizator-umow-v1", "analizator-dowodow-v3", "przesluchanie-swiadkow-v2-min90", "chronologia-sprawy-v1", "raport-sytuacyjny-v2"
+]);
+
 export type ModelPromptForReuse = Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "caseKey" | "promptCacheKey" | "promptCacheTtl" | "messages" | "tools"> & {
   // The call had the skill corpus as its working directory (an account's native reading), not only the prompt.
   withCorpus?: boolean;
@@ -640,6 +645,8 @@ export class LexExecutionEngine {
     // Resources the session executor already put in the prompt (mandatory path, act
     // modules, executive contract): the engine does not add a second copy.
     resourcesInContext?: readonly string[];
+    // Of those, the gates one message's words brought in, with their text in the turn's part.
+    turnGateFiles?: ReadonlyMap<string, string>;
     // The session recognised a criminal/misdemeanour matter (mandatory path facts),
     // also when the chosen domain is another one (a contract with a fraud threat).
     criminalMatter?: boolean;
@@ -1421,7 +1428,9 @@ export class LexExecutionEngine {
         const inContext = new Set<string>([
           ...CORE_LEGAL_RESOURCES,
           ...workflowPlan.semanticContextResources,
-          ...(args.resourcesInContext ?? [])
+          // A gate this message brought in stays in the contract: taken out of it, the next message without the gate
+          // wrote the whole system prompt anew (chronology, skill-bench 2026-12-29: 428 thousand characters).
+          ...(args.resourcesInContext ?? []).filter((resource) => !args.turnGateFiles?.has(resource))
         ]);
         const loaded = loadContract(this.registry, contract, {
           // Router KROK 5-6: a letter from the delivered material -> shared/FAKTY_v2.md.
@@ -1434,6 +1443,10 @@ export class LexExecutionEngine {
           ceiling: requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken)
         });
         for (const item of loaded.loaded) emit("resource_read", item.resource, "OK", "runtime-preload;executive-contract");
+        for (const item of loaded.loaded) {
+          const copy = args.turnGateFiles?.get(item.resource);
+          if (copy && args.toolSystemPromptTurn) args = { ...args, toolSystemPromptTurn: args.toolSystemPromptTurn.replace(`${copy}\n\n`, () => "").replace(copy, () => "") };
+        }
         emit(
           "gate",
           "EXECUTIVE_CONTRACT",
@@ -2681,6 +2694,7 @@ export class LexExecutionEngine {
     const fittedDocumentContext = fitDocumentContext(args.documentContext, systemPrompt.length + effectiveQuery.length + (findingsMessage?.length ?? 0), args.modelContextTokens, args.tokenCharsPerToken);
     const promptCache = {
       ...(workflowTurn || workflowPlan.executionSkill ? { promptCacheTtl: "1h" as const } : {}),
+      ...(workflowTurn || LONG_WORK_SKILLS.has(workflowPlan.executionSkill ?? "") ? { longWork: true } : {}),
       ...(cacheable && !instructionFit?.trimmed
         ? { systemPromptCachePrefix: stableText.length + 2, promptCacheKey: promptCacheKeyFor(workflowPlan.executionSkill ?? "auto", stableText) }
         : {})
@@ -2711,6 +2725,13 @@ export class LexExecutionEngine {
         content: withToday(turnInMessages && turnInstructions ? withTurnInstructions(effectiveQuery, turnInstructions) : effectiveQuery)
       }
     ];
+    // A round that completes the step: divided as the main call was (the case's own part, the earlier turns), so
+    // an account's Claude reads all of it. Without this each round wrote it anew (skill-bench 2026-12-29: 181
+    // thousand characters in the first message of a pleading).
+    const correctingCache = {
+      ...promptCache,
+      accountCacheFrom: { systemPrompt, ...promptCache, messages: workflowMessages, ...(args.caseKey ? { caseKey: args.caseKey } : {}) }
+    };
     const response: ProviderStreamResult = args.fixedAnswer !== undefined ? { fullText: args.fixedAnswer } : await this.providers.stream(
       args.provider,
       {
@@ -2820,7 +2841,7 @@ export class LexExecutionEngine {
             const corrected = await this.providers.stream(args.provider, {
               model: args.model,
               systemPrompt,
-              ...promptCache,
+              ...correctingCache,
               messages: [
                 // The main call's stage modules, case files and findings (the same cached part).
                 ...workflowMessages.slice(0, -1).filter((message) => !message.images?.length),
@@ -2870,7 +2891,7 @@ export class LexExecutionEngine {
           const corrected = await this.providers.stream(args.provider, {
             model: args.model,
             systemPrompt,
-            ...promptCache,
+            ...correctingCache,
             messages: [
               ...workflowMessages.slice(0, -1).filter((message) => !message.images?.length),
               { role: "user", content: effectiveQuery },
@@ -2919,7 +2940,7 @@ export class LexExecutionEngine {
           const corrected = await this.providers.stream(args.provider, {
             model: args.model,
             systemPrompt,
-            ...promptCache,
+            ...correctingCache,
             messages: [
               ...workflowMessages.slice(0, -1).filter((message) => !message.images?.length),
               { role: "user", content: effectiveQuery },
@@ -3095,6 +3116,9 @@ export class LexExecutionEngine {
       ["weryfikacja sygnatury interpretacji podatkowej (EUREKA)", "verify_interpretation"],
       ["weryfikacja sygnatury, cytatu i tezy orzeczenia", "verify_case_reference, verify_case_quote, verify_case_proposition"],
       ["aktualność orzeczenia wobec zmian przepisów (brzmienie na dzień orzeczenia i dziś)", "check_case_law_currency"],
+      ["obliczenie odsetek (kalkulatory.py: odsetki, okresowe, stopa) – nigdy własny rachunek", "count_statutory_interest"],
+      ["procent od kwoty: składki ZUS i zdrowotna, zasiłki, wynagrodzenie chorobowe, udziały (stawka z przepisu sprawdzonego w tej turze)", "count_percentages"],
+      ["alimenty: zaległe raty z odsetkami i podział kosztów utrzymania (kalkulatory.py: alimenty_zalegle, alimenty_podzial)", "count_maintenance"],
       ["źródła prawne przez MCP (ISAP, EUR-Lex, KRS i inne)", "list_federated_legal_sources, search_federated_legal_sources, get_federated_legal_document, call_federated_legal_source"],
       ["web_search / wyszukiwanie w internecie (także site:sn.pl, site:orzeczenia.nsa.gov.pl)", "web_search"],
       ["web_fetch / odczyt strony spoza źródeł urzędowych (URL z R1/R2A sprawdzaj narzędziami verify_*)", "fetch_auxiliary_legal_source"]

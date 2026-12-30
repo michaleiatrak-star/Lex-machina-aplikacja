@@ -129,17 +129,19 @@ export class LocalCaseKnowledgeSearch {
     // For a model outside the computer: documents the user has not reviewed are left out.
     reviewedOnly?: boolean;
     shareableOnly?: boolean;
-  }): Promise<Array<{ documentId: string; totalPages: number; chunks: number }>> {
+    // The first characters of each document's protected text (what kind of document it is).
+    headChars?: number;
+  }): Promise<Array<{ documentId: string; totalPages: number; chunks: number; head?: string }>> {
     const documentIds = await this.documents.listDocumentIds(args.caseId);
     if (documentIds.length > this.maxDocuments) {
       throw new Error("KNOWLEDGE_DOCUMENT_LIMIT_EXCEEDED");
     }
-    const result: Array<{ documentId: string; totalPages: number; chunks: number }> = [];
+    const result: Array<{ documentId: string; totalPages: number; chunks: number; head?: string }> = [];
     for (const documentId of documentIds) {
       const document = await this.documents.loadProtected({ caseId: args.caseId, caseDataKey: args.caseDataKey, keyVersion: args.keyVersion, documentId });
       if (args.reviewedOnly && document.privacy?.reviewed === false) continue;
       if (args.shareableOnly && !(document.privacy?.reviewed === true && document.privacy.shareableMaskedText === true)) continue;
-      result.push({ documentId, totalPages: document.totalPages, chunks: document.chunks.length });
+      result.push({ documentId, totalPages: document.totalPages, chunks: document.chunks.length, ...(args.headChars ? { head: document.chunks.slice(0, 4).map((chunk) => chunk.text).join("\n").slice(0, args.headChars) } : {}) });
     }
     return result;
   }

@@ -40,6 +40,11 @@ describe("pending bills for cited acts (task 08.4a)", () => {
     const text = "Podstawa: art. 94 k.p. ✅\ndalszy ciąg akapitu.\n\n| art. 94 k.p. | x |\n\nKoniec.";
     const out = placeLegislativeNotes(text, [{ anchors: ["art. 94 k.p."], line: "Prace legislacyjne: X" }]);
     expect(out).toBe("Podstawa: art. 94 k.p. ✅\ndalszy ciąg akapitu.\n\n> Prace legislacyjne: X\n\n| art. 94 k.p. | x |\n\nKoniec.");
+    // A note never splits a list (live test 2026-12-29).
+    expect(placeLegislativeNotes("1. Najem okazjonalny:\n   - termin z art. 19a.\n   - waloryzacja także wtedy.\n2. Dalej.", [{ anchors: ["art. 19a"], line: "N" }]))
+      .toBe("1. Najem okazjonalny:\n   - termin z art. 19a.\n   - waloryzacja także wtedy.\n2. Dalej.\n\n> N");
+    expect(placeLegislativeNotes("- Zwrot (art. 6):\n  - CN-1: tak.\n- Odsetki.", [{ anchors: ["art. 6"], line: "N" }]))
+      .toBe("- Zwrot (art. 6):\n  - CN-1: tak.\n- Odsetki.\n\n> N");
     expect(placeLegislativeNotes("Bez powołań.", [{ anchors: ["art. 1"], line: "N" }])).toBe("Bez powołań.\n\n> N");
   });
 

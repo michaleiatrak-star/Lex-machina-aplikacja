@@ -150,10 +150,33 @@ describe("PrawMi: sync with official sources first", () => {
     expect(prawmiStage("SN").progress(db)).toMatch(/przejrzane w całości/u);
     // Each ruling is asked once, by the base its address names.
     expect(seen.filter((url) => url.includes("/orzeczenie/")).length).toBe(3);
-    // A second pass reads the sitemap only: every ruling was handled.
+    // The map is read once a day, not in every run; between two passes there is no "strona mapy 1 z 50".
     const again: string[] = [];
     await stages(db, again);
+    expect(again).toEqual([]);
+    expect(prawmiStage("SN").progress(db)).toMatch(/nowe sprawdzane raz na dobę, ostatnio \d{4}-\d\d-\d\d \d\d:\d\d/u);
+    expect(prawmiStage("SN").progress(db)).not.toContain("strona mapy");
+    // A pass of the next day reads the sitemap only: every ruling was handled.
+    const tomorrow = () => new Date(now().getTime() + 25 * 3_600_000);
+    await runAdapter(prawmiStage("SN"), db, fetcherFor(again), 20, 0, tomorrow);
+    expect(again.filter((url) => url.includes("sitemap")).length).toBe(3);
     expect(again.filter((url) => url.includes("/orzeczenie/"))).toEqual([]);
+  });
+
+  it("names a skipped ruling at its own court's base only, and asks for it again (user 2026-12-29)", async () => {
+    const db = database();
+    db.saveState("PRAWMI:SKIP", { count: 39, last: ["i-aca-1578-22", "iii-kk-326-26"] });
+    expect(prawmiStage("CBOSA").progress(db)).not.toMatch(/pominięto|ponowienia/u);
+    for (const target of ["SN", "SP"] as const) db.saveState(`PRAWMI:${target}`, { page: 1, pages: 2, completedAt: "2026-12-13T00:00:00Z" });
+    expect(prawmiStage("SN").progress(db)).toMatch(/w PrawMi do ponowienia 1$/u);
+    const seen: string[] = [];
+    const failing: SyncFetch = async (url) => (String(url).endsWith("i-aca-1578-22") ? new Response("", { status: 500 }) : fetcherFor(seen)(url));
+    await runAdapter(prawmiStage("SN"), db, failing, 20, 0, now);
+    expect(db.holds("SN", "prawmi-iii-kk-326-26")).toBe(true);
+    expect(prawmiStage("SN").progress(db)).not.toMatch(/pominięto|ponowienia/u);
+    await runAdapter(prawmiStage("SP"), db, failing, 20, 0, now);
+    expect(prawmiStage("SP").progress(db)).toMatch(/w PrawMi pominięto \d+ \(ostatnio i-aca-1578-22\)/u);
+    expect(prawmiStage("SN").progress(db)).not.toContain("i-aca-1578-22");
   });
 
   it("an official ruling stored later removes PrawMi's copy; an official one is never blocked by it", async () => {

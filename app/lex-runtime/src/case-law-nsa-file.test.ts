@@ -109,16 +109,19 @@ describe("the administrative courts' base from NSA's own file", () => {
     expect(db.count("CBOSA")).toBe(12);
   });
 
-  it("takes up a broken stream, waits a day after three that bring nothing, and stops when asked", async () => {
+  it("takes up a broken stream, waits an hour after three that bring nothing, and stops when asked", async () => {
     const db = database();
     const file = tgz([Array.from({ length: 40 }, (_, index) => ruling(`nsa${index}`, "1", {}, { uzasadnienie: Array.from({ length: 60 }, (_, line) => `Zdanie ${line * 7919 + index} o ${(line * 104729 + index * 31) % 99991}.`).join("~") })), Array.from({ length: 40 }, (_, index) => matter(`nsa${index}`, `I FSK ${index + 1}/05`))]);
     expect(file.length).toBeGreaterThan(8_000);
     let end: number | null = 5_000;
     const source = service({ [FULL]: file }, () => end);
     await expect(runNsaFile(context(db, source.fetcher), ENOUGH)).rejects.toThrow(/terminated/u);
-    expect(nsaState(db)).toMatchObject({ bytes: 5_000, step: "DOWNLOAD", idle: 0 });
-    for (let run = 0; run < 3; run += 1) await expect(runNsaFile(context(db, source.fetcher), ENOUGH)).rejects.toThrow(/terminated/u);
-    expect(nsaState(db)?.retryAt).toBe("2026-12-27T12:00:00.000Z");
+    // The bytes that came were followed by a second stream in the same run; it brought nothing.
+    expect(source.ranges).toEqual(["bytes=0-", "bytes=5000-"]);
+    expect(nsaState(db)).toMatchObject({ bytes: 5_000, step: "DOWNLOAD", idle: 1 });
+    expect(nsaProgress(db)).toMatch(/pobrano 0,00 z 0,\d+ GB \(\d+%\), ostatni przyrost 2026-12-26 \d\d:\d\d; połączenie przerwane .*\(terminated \(UND_ERR_SOCKET\)\), pobieranie wznawia się od tego miejsca/u);
+    for (let run = 0; run < 2; run += 1) await expect(runNsaFile(context(db, source.fetcher), ENOUGH)).rejects.toThrow(/terminated/u);
+    expect(nsaState(db)?.retryAt).toBe("2026-12-26T13:00:00.000Z");
     const asked = source.ranges.length;
     expect(await runNsaFile(context(db, source.fetcher), ENOUGH)).toBe(false);
     expect(source.ranges).toHaveLength(asked);
@@ -138,8 +141,32 @@ describe("the administrative courts' base from NSA's own file", () => {
     const adapter = withNsaFile({ ...cbosaAdapter, run: async () => { asked += 1; } }, ENOUGH);
     const ctx = context(database(), (async (url: string) => (url.endsWith(".tgz") ? new Response("", { status: 500 }) : new Response(`<a href="${encodeURIComponent(FULL)}">${FULL}</a>    23-Dec-2026 17:58     1000`))) as SyncFetch);
     ctx.live = true;
-    await expect(adapter.run(ctx)).rejects.toThrow(/HTTP_500/u);
+    // The first failures are tried again within minutes, without hours of pages in between.
+    for (let run = 0; run < 3; run += 1) await expect(adapter.run(ctx)).rejects.toThrow(/HTTP_500/u);
+    expect(asked).toBe(0);
+    await adapter.run(ctx);
     expect(asked).toBe(1);
+    // The pages are read until the next try of the file, not for as long as they last.
+    expect(ctx.until).toBe(Date.parse(nsaState(ctx.db)!.retryAt!));
+    expect(ctx.open).toBe(true);
+    ctx.until = now().getTime();
+    expect(ctx.open).toBe(false);
+    expect(ctx.turnOver).toBe(true);
+  });
+
+  it("comes to the end in one run over a connection that breaks again and again", async () => {
+    process.env.LEX_SYNC_RETRY_MS = "1";
+    try {
+      const db = database();
+      const file = tgz([Array.from({ length: 40 }, (_, index) => ruling(`nsa${index}`, "1", {}, { uzasadnienie: Array.from({ length: 60 }, (_, line) => `Zdanie ${line * 7919 + index} o ${(line * 104729 + index * 31) % 99991}.`).join("~") })), Array.from({ length: 40 }, (_, index) => matter(`nsa${index}`, `I FSK ${index + 1}/05`))]);
+      let end = 0;
+      const source = service({ [FULL]: file }, () => ((end += 3_000) < file.length ? end : null));
+      await runNsaFile(context(db, source.fetcher), ENOUGH);
+      expect(source.ranges.length).toBeGreaterThan(3);
+      expect(db.count("CBOSA")).toBe(40);
+    } finally {
+      delete process.env.LEX_SYNC_RETRY_MS;
+    }
   });
 
   it("keeps the base when the file holds too little of it", async () => {

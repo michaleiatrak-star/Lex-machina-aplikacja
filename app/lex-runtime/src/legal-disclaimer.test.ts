@@ -65,6 +65,8 @@ describe("disclaimer dokładany programistycznie (KROK 7)", () => {
     expect(split.body).toBe(body);
     expect(split.disclaimer).toMatch(/nie stanowi porady prawnej/);
     expect(splitTrailingDisclaimer(body).disclaimer).toBeNull();
+    const own = "*Analiza ma charakter informacyjny i pomocniczy. Nie jest poradą prawną w rozumieniu art. 4 ust. 1 Prawa o adwokaturze ani pomocą prawną w rozumieniu art. 6 ust. 1 ustawy o radcach prawnych.*";
+    expect(splitTrailingDisclaimer(`${body}\n\n${own}`).body).toBe(body);
   });
 
   it("odcina samą notę „Przed podpisaniem” napisaną słowami modelu, także z disclaimerem", () => {

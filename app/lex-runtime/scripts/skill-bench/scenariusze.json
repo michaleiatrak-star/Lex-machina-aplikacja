@@ -1,0 +1,899 @@
+{
+ "klient": {
+  "skills": [
+   "raport-klienta-v1"
+  ],
+  "q": [
+   "Przygotuj krótki raport dla klienta: pożyczka 12 000 zł z 10 marca 2024 r., termin zwrotu 10 marca 2025 r., brak spłaty, pożyczkobiorca przyznał dług w SMS z 5 maja 2025 r.",
+   "Skróć raport do najważniejszych punktów."
+  ],
+  "g": "proste",
+  "must": [
+   [
+    "12\\s?000",
+    "art\\. 720",
+    "31 grudnia 2031|31\\.12\\.2031",
+    "uznan"
+   ],
+   [
+    "12\\s?000"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "720"
+   ],
+   [
+    "KC",
+    "118"
+   ],
+   [
+    "KC",
+    "123"
+   ]
+  ]
+ },
+ "sytuacyjny": {
+  "skills": [
+   "raport-sytuacyjny-v2"
+  ],
+  "q": [
+   "Przygotuj raport sytuacyjny: pożyczka 12 000 zł z 10 marca 2024 r., termin zwrotu 10 marca 2025 r., brak spłaty, pożyczkobiorca przyznał dług w SMS z 5 maja 2025 r.",
+   "Rozwiń część o ryzykach."
+  ],
+  "g": "proste",
+  "must": [
+   [
+    "12\\s?000",
+    "31 grudnia 2031|31\\.12\\.2031",
+    "uznan"
+   ],
+   [
+    "ryzyk"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "118"
+   ],
+   [
+    "KC",
+    "123"
+   ]
+  ]
+ },
+ "przepisy": {
+  "skills": [
+   "analizator-przepisow-v2"
+  ],
+  "q": [
+   "Przeanalizuj art. 723 Kodeksu cywilnego: przesłanki i skutki, gdy w umowie nie ma terminu zwrotu pożyczki.",
+   "Jak liczyć ten termin sześciu tygodni, gdy wypowiedzenie doręczono 2 grudnia 2026 r.?",
+   "Czy strony mogą ten termin skrócić w umowie?"
+  ],
+  "g": "proste",
+  "must": [
+   [
+    "sze[śs](ć|ciu|ciotygodni\\w*) tygodni|sześciotygodniow",
+    "wypowiedz"
+   ],
+   [
+    "13 stycznia 2027|13\\.01\\.2027"
+   ],
+   [
+    "353"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "723"
+   ],
+   [
+    "KC",
+    "112"
+   ]
+  ]
+ },
+ "proste": {
+  "skills": [
+   "pisma-proste-v2"
+  ],
+  "q": [
+   "Przygotuj wezwanie do zapłaty 12 000 zł z umowy pożyczki z 10 marca 2024 r., termin zwrotu 10 marca 2025 r. Pożyczkodawca: Jan Testowy, ul. Lipowa 1, 30-001 Kraków. Pożyczkobiorca: Adam Próbny, ul. Długa 5, 31-147 Kraków. Termin zapłaty 7 dni, rachunek 11 1111 1111 1111 1111 1111 1111. Miejscowość Kraków, data 28 grudnia 2026 r.",
+   "Zmień termin zapłaty na 14 dni.",
+   "Dodaj zdanie, że po bezskutecznym upływie terminu skieruję sprawę do sądu."
+  ],
+  "g": "proste",
+  "must": [
+   [
+    "12\\s?000",
+    "7 dni|siedmiu dni",
+    "art\\. (720|481|476)"
+   ],
+   [
+    "14 dni|czternastu dni",
+    "12\\s?000"
+   ],
+   [
+    "14 dni|czternastu dni",
+    "sąd"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "720"
+   ],
+   [
+    "KC",
+    "481"
+   ]
+  ]
+ },
+ "orzeczenia": {
+  "skills": [
+   "orzeczenia-sadowe-v2"
+  ],
+  "q": [
+   "Znajdź orzecznictwo Sądu Najwyższego o wymagalności zwrotu pożyczki bez oznaczonego terminu (art. 723 k.c.).",
+   "Które z tych orzeczeń jest najważniejsze i dlaczego?"
+  ],
+  "g": "proste",
+  "must": [
+   [
+    "[IVX]+ C(SK|KN|ZP|R|SKP|NP|K)\\w* \\d+/\\d+",
+    "723"
+   ],
+   [
+    "[IVX]+ C(SK|KN|ZP|R|SKP|NP|K)\\w* \\d+/\\d+"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "723"
+   ]
+  ]
+ },
+ "przewodnik": {
+  "skills": [
+   "przewodnik-prawny-v2"
+  ],
+  "q": [
+   "Pożyczyłem znajomemu 12 000 zł 10 marca 2024 r., termin zwrotu minął 10 marca 2025 r. Co mogę zrobić?",
+   "Mam umowę na piśmie i SMS-y z przyznaniem długu.",
+   "Ile mam na to czasu?"
+  ],
+  "g": "proste",
+  "must": [
+   [
+    "wezwan",
+    "poz(ew|wu|em)"
+   ],
+   [
+    "uznan"
+   ],
+   [
+    "31 grudnia 2031|31\\.12\\.2031"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "118"
+   ]
+  ]
+ },
+ "auto": {
+  "skills": null,
+  "q": [
+   "Pożyczyłem znajomemu 12 000 zł na podstawie pisemnej umowy z 10 marca 2024 r., termin zwrotu 10 marca 2025 r. Nie oddał. Kiedy przedawni się moje roszczenie?",
+   "A od kiedy mogę liczyć odsetki za opóźnienie i w jakiej wysokości?",
+   "Czy wysłanie wezwania do zapłaty przerywa bieg przedawnienia?"
+  ],
+  "g": "proste",
+  "must": [
+   [
+    "31 grudnia 2031|31\\.12\\.2031",
+    "art\\. 118"
+   ],
+   [
+    "11 marca 2025|11\\.03\\.2025",
+    "art\\. 481",
+    "5,5"
+   ],
+   [
+    "^\\W*\\**(Nie|Samo|Wysłanie)",
+    "art\\. 123"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "118"
+   ],
+   [
+    "KC",
+    "481"
+   ],
+   [
+    "KC",
+    "123"
+   ]
+  ]
+ },
+ "pozew": {
+  "g": "duze",
+  "skills": [
+   "pisma-procesowe-v3"
+  ],
+  "q": [
+   "Zmyślona sprawa. Przygotuj pozew o zapłatę 12 000 zł z pisemnej umowy pożyczki z 10 marca 2024 r., termin zwrotu 10 marca 2025 r. Powód: Jan Testowy, ul. Lipowa 1, 30-001 Kraków. Pozwany: Adam Próbny, ul. Długa 5, 31-147 Kraków. Wezwanie do zapłaty z 1 kwietnia 2025 r. bez odpowiedzi, mediacji nie było.",
+   "Zmień żądanie: pozwany wpłacił 2000 zł 5 maja 2025 r. na należność główną."
+  ],
+  "must": [
+   [
+    "Sąd\\w* Rejonow",
+    "12\\s?000",
+    "11 marca 2025|11\\.03\\.2025",
+    "mediacj",
+    "PESEL",
+    "750",
+    "wymagaln",
+    "Załączniki|ZAŁĄCZNIKI"
+   ],
+   [
+    "10\\s?000",
+    "11 marca 2025|11\\.03\\.2025",
+    "5 maja 2025|6 maja 2025"
+   ]
+  ],
+  "src": [
+   [
+    "KPC",
+    "187"
+   ],
+   [
+    "KPC",
+    "126"
+   ],
+   [
+    "UKSC",
+    "13"
+   ],
+   [
+    "KC",
+    "481"
+   ]
+  ]
+ },
+ "umowa": {
+  "g": "duze",
+  "skills": [
+   "analizator-umow-v1"
+  ],
+  "q": [
+   "Zmyślona sprawa. Sprawdź umowę B2B między przedsiębiorcami: § 1. Wykonawca wykona stronę internetową za 20 000 zł. § 2. Za opóźnienie w zapłacie wynagrodzenia Zamawiający zapłaci karę umowną 500 zł za każdy dzień. § 3. Wykonawca przenosi na Zamawiającego wszystkie prawa autorskie do strony oraz do wszystkich utworów, które stworzy w przyszłości. § 4. Umowę zawarto przez wymianę e-maili.",
+   "Zaproponuj poprawiony § 2 i § 3."
+  ],
+  "must": [
+   [
+    "483",
+    "niepieniężn",
+    "art\\. 41",
+    "p[óo]l\\w* eksploatacji",
+    "art\\. 53",
+    "pisemn"
+   ],
+   [
+    "odset",
+    "p[óo]l\\w* eksploatacji"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "483"
+   ],
+   [
+    "AUT",
+    "41"
+   ],
+   [
+    "AUT",
+    "53"
+   ]
+  ],
+  "bezModelu": [
+   1
+  ]
+ },
+ "wyrok": {
+  "g": "duze",
+  "skills": [
+   "analiza-sadowa-v6"
+  ],
+  "q": [
+   "Zmyślona sprawa. Przeanalizuj wyrok: Sąd Rejonowy oddalił powództwo o zwrot pożyczki 12 000 zł z 10 marca 2024 r. Uzasadnienie: umowa jest nieważna, bo zawarto ją e-mailem, a nie w formie pisemnej. Pozwany w SMS z 5 maja 2025 r. napisał: oddam te 12 tysięcy do lipca. Wyrok z uzasadnieniem doręczono powodowi 1 grudnia 2026 r. Terminu na uzasadnienie nie przedłużano.",
+   "Do kiedy i gdzie wnieść apelację?"
+  ],
+  "must": [
+   [
+    "720 § 2",
+    "dokumentow",
+    "15 grudnia 2026|15\\.12\\.2026",
+    "SMS"
+   ],
+   [
+    "15 grudnia 2026|15\\.12\\.2026",
+    "za pośrednictwem|który wydał|Sądu? Rejonow"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "720"
+   ],
+   [
+    "KPC",
+    "369"
+   ]
+  ]
+ },
+ "dowody": {
+  "g": "duze",
+  "skills": [
+   "analizator-dowodow-v3"
+  ],
+  "q": [
+   "Zmyślona sprawa. Oceń dowody powoda, który żąda zwrotu pożyczki 12 000 zł: (1) wydruk przelewu 10 000 zł z 10 marca 2024 r. z tytułem „pożyczka”; (2) SMS pozwanego z 5 maja 2025 r.: oddam resztę do lipca; (3) żona powoda jako świadek, że 2000 zł przekazano gotówką. Umowy na piśmie nie ma.",
+   "Czego najbardziej brakuje?"
+  ],
+  "must": [
+   [
+    "10\\s?000",
+    "2\\s?000",
+    "art\\. 6\\b",
+    "720 § 2|dokumentow",
+    "żon"
+   ],
+   [
+    "2\\s?000"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "6"
+   ],
+   [
+    "KC",
+    "720"
+   ]
+  ]
+ },
+ "swiadek": {
+  "g": "duze",
+  "skills": [
+   "przesluchanie-swiadkow-v2-min90"
+  ],
+  "q": [
+   "Zmyślona sprawa. Przygotuj pytania do świadka strony przeciwnej, Ewy Zmyślonej. Zeznała, że 10 marca 2024 r. była przy przekazaniu 12 000 zł i że była to darowizna. W aktach jest jej e-mail z 12 marca 2024 r.: „słyszałam od Adama, że Jan mu pożyczył”.",
+   "Które trzy pytania są najważniejsze?"
+  ],
+  "must": [
+   [
+    "darowizn",
+    "12 marca 2024|12\\.03\\.2024",
+    "e-?mail",
+    "słysza"
+   ],
+   [
+    "\\?"
+   ]
+  ],
+  "src": [
+   [
+    "KPC",
+    "271"
+   ]
+  ]
+ },
+ "chronologia": {
+  "g": "duze",
+  "skills": [
+   "chronologia-sprawy-v1"
+  ],
+  "q": [
+   "Zmyślona sprawa. Ułóż chronologię: umowa pożyczki 10 marca 2024 r.; według pozwu przelew wykonano 11 marca 2024 r.; wyciąg bankowy pokazuje przelew 14 marca 2024 r.; termin zwrotu 10 marca 2025 r.; wezwanie wysłano 1 kwietnia 2025 r., doręczono 4 kwietnia 2025 r.; SMS o uznaniu długu 5 maja 2025 r.",
+   "Które daty są sprzeczne i której dać wiarę?"
+  ],
+  "must": [
+   [
+    "10 marca 2024|10\\.03\\.2024|2024-03-10",
+    "14 marca 2024|14\\.03\\.2024|2024-03-14",
+    "sprzeczn|rozbieżn",
+    "5 maja 2025|05\\.05\\.2025|2025-05-05"
+   ],
+   [
+    "14 marca|14\\.03",
+    "wyciąg"
+   ]
+  ],
+  "src": []
+ },
+ "dr01": {
+  "g": "dr",
+  "skills": [
+   "dr-01-ustroj-konstytucyjny-i-zrodla-prawa"
+  ],
+  "q": [
+   "Zmyślona sprawa. Ostateczne rozstrzygnięcie doręczono skarżącemu 2 września 2026 r. Do kiedy może wnieść skargę konstytucyjną?"
+  ],
+  "dr": "dr-01-ustroj-konstytucyjny-i-zrodla-prawa",
+  "must": [
+   [
+    "2 grudnia 2026|2\\.12\\.2026|02\\.12\\.2026",
+    "art\\. 77",
+    "3 miesi|trzech miesi"
+   ]
+  ],
+  "src": [
+   [
+    "TK",
+    "77"
+   ]
+  ]
+ },
+ "dr02": {
+  "g": "dr",
+  "skills": [
+   "dr-02-prawo-cywilne-rodzinne-gospodarcze"
+  ],
+  "q": [
+   "Zmyślona sprawa. Pożyczka między osobami prywatnymi miała być zwrócona 10 marca 2025 r. Kiedy przedawni się roszczenie?"
+  ],
+  "dr": "dr-02-prawo-cywilne-rodzinne-gospodarcze",
+  "must": [
+   [
+    "31 grudnia 2031|31\\.12\\.2031",
+    "art\\. 118"
+   ]
+  ],
+  "src": [
+   [
+    "KC",
+    "118"
+   ]
+  ]
+ },
+ "dr03": {
+  "g": "dr",
+  "skills": [
+   "dr-03-prawo-karne-wykroczenia-egzekucja"
+  ],
+  "q": [
+   "Zmyślona sprawa. Oskarżony wybił w nocy szybę zamkniętego sklepu i zabrał towar za 900 zł. Wyrok z uzasadnieniem doręczono obrońcy 3 grudnia 2026 r. Jaka kwalifikacja i do kiedy apelacja?"
+  ],
+  "dr": "dr-03-prawo-karne-wykroczenia-egzekucja",
+  "must": [
+   [
+    "279 § 1",
+    "17 grudnia 2026|17\\.12\\.2026",
+    "445"
+   ]
+  ],
+  "src": [
+   [
+    "KK",
+    "279"
+   ],
+   [
+    "KPK",
+    "445"
+   ]
+  ]
+ },
+ "dr04": {
+  "g": "dr",
+  "skills": [
+   "dr-04-prawo-pracy-zus-swiadczenia"
+  ],
+  "q": [
+   "Zmyślona sprawa. Pracownica zatrudniona od 1 kwietnia 2021 r. na czas nieokreślony dostała wypowiedzenie 14 grudnia 2026 r. Kiedy umowa się rozwiąże i do kiedy odwołanie?"
+  ],
+  "dr": "dr-04-prawo-pracy-zus-swiadczenia",
+  "must": [
+   [
+    "31 marca 2027|31\\.03\\.2027",
+    "4 stycznia 2027|4\\.01\\.2027|04\\.01\\.2027",
+    "264"
+   ]
+  ],
+  "src": [
+   [
+    "KP",
+    "36"
+   ],
+   [
+    "KP",
+    "30"
+   ],
+   [
+    "KP",
+    "264"
+   ]
+  ]
+ },
+ "dr05": {
+  "g": "dr",
+  "skills": [
+   "dr-05-prawo-administracyjne-sadowoadministracyjne"
+  ],
+  "q": [
+   "Zmyślona sprawa. Decyzję wójta doręczono stronie 7 grudnia 2026 r. Do kiedy i za czyim pośrednictwem odwołanie?"
+  ],
+  "dr": "dr-05-prawo-administracyjne-sadowoadministracyjne",
+  "must": [
+   [
+    "21 grudnia 2026|21\\.12\\.2026",
+    "129",
+    "za pośrednictwem"
+   ]
+  ],
+  "src": [
+   [
+    "KPA",
+    "129"
+   ],
+   [
+    "KPA",
+    "57"
+   ]
+  ]
+ },
+ "dr06": {
+  "g": "dr",
+  "skills": [
+   "dr-06-podatki-finanse-publiczne-aml"
+  ],
+  "q": [
+   "Zmyślona sprawa. Termin płatności podatku dochodowego upłynął 30 kwietnia 2021 r. Biegu przedawnienia nic nie zawiesiło ani nie przerwało. Kiedy zobowiązanie się przedawni?"
+  ],
+  "dr": "dr-06-podatki-finanse-publiczne-aml",
+  "must": [
+   [
+    "31 grudnia 2026|31\\.12\\.2026",
+    "art\\. 70"
+   ]
+  ],
+  "src": [
+   [
+    "OP",
+    "70"
+   ]
+  ]
+ },
+ "dr07": {
+  "g": "dr",
+  "skills": [
+   "dr-07-zamowienia-publiczne-fundusze-ue"
+  ],
+  "q": [
+   "Zmyślona sprawa. Zamówienie poniżej progów unijnych. Informację o wyborze oferty przekazano e-mailem 9 grudnia 2026 r. Do kiedy odwołanie do KIO?"
+  ],
+  "dr": "dr-07-zamowienia-publiczne-fundusze-ue",
+  "must": [
+   [
+    "14 grudnia 2026|14\\.12\\.2026",
+    "515",
+    "5 dni"
+   ]
+  ],
+  "src": [
+   [
+    "PZP",
+    "515"
+   ],
+   [
+    "PZP",
+    "509"
+   ]
+  ]
+ },
+ "dr08": {
+  "g": "dr",
+  "skills": [
+   "dr-08-samorzad-terytorialny-prawo-lokalne"
+  ],
+  "q": [
+   "Zmyślona sprawa. Uchwała rady gminy zakazuje mojemu klientowi korzystania z jego działki. Kto i do jakiego sądu może ją zaskarżyć?"
+  ],
+  "dr": "dr-08-samorzad-terytorialny-prawo-lokalne",
+  "must": [
+   [
+    "art\\. 101",
+    "interes\\w* prawn",
+    "sąd\\w* administracyjn"
+   ]
+  ],
+  "src": [
+   [
+    "USG",
+    "101"
+   ]
+  ]
+ },
+ "dr09": {
+  "g": "dr",
+  "skills": [
+   "dr-09-budownictwo-srodowisko-energia-transport"
+  ],
+  "q": [
+   "Zmyślona sprawa. Klient wybudował garaż bez wymaganego pozwolenia. Postanowienie o wstrzymaniu budowy doręczono 1 grudnia 2026 r. Do kiedy wniosek o legalizację?"
+  ],
+  "dr": "dr-09-budownictwo-srodowisko-energia-transport",
+  "must": [
+   [
+    "31 grudnia 2026|31\\.12\\.2026",
+    "48a",
+    "30 dni"
+   ]
+  ],
+  "src": [
+   [
+    "PB",
+    "48"
+   ],
+   [
+    "PB",
+    "48a"
+   ]
+  ]
+ },
+ "dr10": {
+  "g": "dr",
+  "skills": [
+   "dr-10-zdrowie-farmacja-zywnosc-rolnictwo"
+  ],
+  "q": [
+   "Zmyślona sprawa. Pacjent zmarł i nikogo nie upoważnił do dokumentacji medycznej. Córka prosi szpital o kopię. Czy szpital ma ją wydać?"
+  ],
+  "dr": "dr-10-zdrowie-farmacja-zywnosc-rolnictwo",
+  "must": [
+   [
+    "art\\. 26",
+    "osob\\w* blisk",
+    "sprzeciw"
+   ]
+  ],
+  "src": [
+   [
+    "PPAC",
+    "26"
+   ]
+  ]
+ },
+ "dr11": {
+  "g": "dr",
+  "skills": [
+   "dr-11-cyfrowe-cyber-ai-dane-ip"
+  ],
+  "q": [
+   "Zmyślona sprawa. Grafik zleceniobiorca przeniósł prawa autorskie do logo w zwykłym e-mailu. Czy to skuteczne?"
+  ],
+  "dr": "dr-11-cyfrowe-cyber-ai-dane-ip",
+  "must": [
+   [
+    "art\\. 53",
+    "nieważn",
+    "pisemn",
+    "art\\. 41"
+   ]
+  ],
+  "src": [
+   [
+    "AUT",
+    "53"
+   ],
+   [
+    "AUT",
+    "41"
+   ]
+  ]
+ },
+ "dr12": {
+  "g": "dr",
+  "skills": [
+   "dr-12-sadownictwo-prokuratura-zawody-prawnicze"
+  ],
+  "q": [
+   "Zmyślona sprawa. Dłużnik wpłacił komornikowi 10 000 zł dwa tygodnie po doręczeniu zawiadomienia o wszczęciu egzekucji. Ile wyniesie opłata stosunkowa?"
+  ],
+  "dr": "dr-12-sadownictwo-prokuratura-zawody-prawnicze",
+  "must": [
+   [
+    "300",
+    "3\\s?%",
+    "art\\. 27"
+   ]
+  ],
+  "src": [
+   [
+    "KOM",
+    "27"
+   ]
+  ]
+ },
+ "dr13": {
+  "g": "dr",
+  "skills": [
+   "dr-13-sluzby-bezpieczenstwo-informacje-niejawne"
+  ],
+  "q": [
+   "Zmyślona sprawa. Ujawnienie dokumentu spowodowałoby poważną szkodę dla Rzeczypospolitej Polskiej. Jaka klauzula tajności i z jakiego przepisu?"
+  ],
+  "dr": "dr-13-sluzby-bezpieczenstwo-informacje-niejawne",
+  "must": [
+   [
+    "klauzul[^.]{0,60}(?<!ściśle )(?<!ściśle [„\"])tajne",
+    "art\\. 5 ust\\. 2"
+   ]
+  ],
+  "src": [
+   [
+    "OIN",
+    "5"
+   ]
+  ]
+ },
+ "dr14": {
+  "g": "dr",
+  "skills": [
+   "dr-14-prawo-ue-miedzynarodowe-prawa-czlowieka"
+  ],
+  "q": [
+   "Zmyślona sprawa. Sąd Najwyższy, od którego orzeczenia nie ma środka, ma wątpliwość co do wykładni dyrektywy. Czy musi pytać TSUE?"
+  ],
+  "dr": "dr-14-prawo-ue-miedzynarodowe-prawa-czlowieka",
+  "must": [
+   [
+    "267",
+    "obowiąz|musi"
+   ]
+  ],
+  "src": [
+   [
+    "TFUE",
+    "267"
+   ]
+  ]
+ },
+ "dr15": {
+  "g": "dr",
+  "skills": [
+   "dr-15-compliance-iso-governance-audyt"
+  ],
+  "q": [
+   "Zmyślona sprawa. Spółka zatrudnia 60 osób 1 stycznia i 1 lipca. Czy musi mieć procedurę zgłoszeń wewnętrznych i z kim ją skonsultować?"
+  ],
+  "dr": "dr-15-compliance-iso-governance-audyt",
+  "must": [
+   [
+    "50 osób|co najmniej 50",
+    "art\\. 24",
+    "konsult",
+    "związk"
+   ]
+  ],
+  "src": [
+   [
+    "SYG",
+    "23"
+   ],
+   [
+    "SYG",
+    "24"
+   ]
+  ]
+ },
+ "dr16": {
+  "g": "dr",
+  "skills": [
+   "dr-16-pisma-strategia-dowody-orzecznictwo"
+  ],
+  "q": [
+   "Zmyślona sprawa. Nakaz zapłaty w postępowaniu upominawczym doręczono 8 grudnia 2026 r. w kraju. Jaki środek i do kiedy?"
+  ],
+  "dr": "dr-16-pisma-strategia-dowody-orzecznictwo",
+  "must": [
+   [
+    "sprzeciw",
+    "22 grudnia 2026|22\\.12\\.2026",
+    "480"
+   ]
+  ],
+  "src": [
+   [
+    "KPC",
+    "480²"
+   ]
+  ]
+ },
+ "korekta_wezwania": {
+  "skills": [
+   "pisma-proste-v2"
+  ],
+  "g": "korekty",
+  "q": [
+   "Zmyślona sprawa. Przygotuj reklamację laptopa z żądaniem naprawy. Kupujący: Jan Przykładowy, ul. Lipowa 5, 20-001 Lublin. Sprzedawca: Elektro Wzorzec sp. z o.o., ul. Fabryczna 10, 20-002 Lublin. Zakup przez internet 3 listopada 2026 r., cena 4 200 zł, odbiór 5 listopada 2026 r., do użytku prywatnego. Ekran gaśnie od 26 listopada 2026 r.",
+   "Uzupełnij dane: numer zamówienia 778/2026, e-mail jan@example.com.",
+   "Zmień żądanie na wymianę na nowy egzemplarz."
+  ],
+  "must": [
+   [
+    "4\\s?200",
+    "43d",
+    "napraw"
+   ],
+   [
+    "778/2026",
+    "jan@example\\.com",
+    "4\\s?200"
+   ],
+   [
+    "wymian",
+    "778/2026",
+    "jan@example\\.com"
+   ]
+  ]
+ },
+ "korekta_brakow": {
+  "skills": [
+   "pisma-proste-v2"
+  ],
+  "g": "korekty",
+  "q": [
+   "Zmyślona sprawa. Przygotuj wezwanie do zapłaty 6 000 zł kaucji. Wzywający: Anna Wzorcowa. Wynajmujący: Jan Testowy, ul. Prosta 2, 20-003 Lublin. Lokal opróżniono 31 października 2026 r.",
+   "Uzupełnij braki: mój adres to ul. Długa 4, 20-004 Lublin."
+  ],
+  "must": [
+   [
+    "6\\s?000",
+    "UZUPEŁNIJ"
+   ],
+   [
+    "6\\s?000",
+    "Długa 4"
+   ]
+  ]
+ },
+ "korekta_auto": {
+  "g": "korekty",
+  "q": [
+   "Zmyślona sprawa. Przygotuj reklamację laptopa z żądaniem naprawy. Kupujący: Jan Przykładowy, ul. Lipowa 5, 20-001 Lublin. Sprzedawca: Elektro Wzorzec sp. z o.o., ul. Fabryczna 10, 20-002 Lublin. Zakup przez internet 3 listopada 2026 r., cena 4 200 zł, odbiór 5 listopada 2026 r., do użytku prywatnego. Ekran gaśnie od 26 listopada 2026 r.",
+   "Uzupełnij dane: numer zamówienia 778/2026, faktura VAT 12/2026, e-mail jan@example.com.",
+   "Zmień żądanie na wymianę na nowy egzemplarz."
+  ],
+  "must": [
+   [
+    "4\\s?200",
+    "43d",
+    "napraw"
+   ],
+   [
+    "778/2026",
+    "jan@example\\.com",
+    "4\\s?200"
+   ],
+   [
+    "wymian",
+    "778/2026",
+    "jan@example\\.com"
+   ]
+  ]
+ }
+}

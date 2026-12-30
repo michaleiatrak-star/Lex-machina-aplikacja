@@ -15,4 +15,10 @@ describe("błąd przebiegu bazy orzeczeń", () => {
     expect(runText(run("fetch failed (ECONNRESET)"))).toMatch(/błąd: brak połączenia ze źródłem \(ECONNRESET\)$/u);
     expect(runText(run("HTTP_500 https://api.sejm.gov.pl/sejm/term8/processes/963"))).toMatch(/błąd: HTTP_500 https:/u);
   });
+
+  it("źródło, które jeszcze nie biegło, pokazuje tylko, na co czeka", () => {
+    const text = runText({ at: null, requests: 0, stored: 0, duplicates: 0, waiting: "czeka na swoją kolej: naraz pobiera się najwyżej 4 źródeł (2. w kolejce)" });
+    expect(text).toContain("2. w kolejce");
+    expect(text).not.toMatch(/1970|Invalid/u);
+  });
 });

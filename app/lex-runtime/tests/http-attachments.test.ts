@@ -350,6 +350,49 @@ describe("G32 HTTP document attachments", () => {
     ).toHaveBeenCalledTimes(2);
   });
 
+  it("a citation of text pasted into the chat, or of a file removed meanwhile, never takes the answer away", async () => {
+    const citation = (citationId: string, documentId: string) => ({ citationId, marker: `[[LEXDOCREF:${citationId}]]`, label: "wezwanie, s. 1", documentId, chunkIndex: 0, pageStart: 1, pageEnd: 1, contextText: "treść" });
+    const ask = async (documentId: string) => {
+      const executor: SessionExecutor = {
+        execute: vi.fn(async (input) => ({
+          sessionId: "session-pasted",
+          status: "DRAFT_PRESENTABLE" as const,
+          provider: input.provider,
+          model: input.model,
+          primarySkill: input.primarySkill,
+          answer: "Treść [[LEXDOCREF:docref_1]]",
+          documentCitations: [citation("docref_1", documentId)],
+          finalization: "PASS" as const,
+          blockedReferences: [],
+          verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+          evidence: [],
+          audit: { result: "PASS" as const, eventCount: 1, closed: true }
+        }))
+      };
+      const resolveProtectedChunks = vi.fn(async () => {
+        throw new Error("UNKNOWN_LOCAL_DOCUMENT");
+      });
+      const app = createLexHttpApp({
+        registry: registry(),
+        modelCatalog: { list: vi.fn(async () => []) },
+        sessionExecutor: executor,
+        documentService: { resolveProtectedChunks, ingestPdf: vi.fn(), ingestImage: vi.fn(), review: vi.fn(), finalizeReview: vi.fn() }
+      });
+      const response = await request(app)
+        .post("/api/sessions/execute")
+        .send({ query: "Zmień termin zapłaty na 14 dni.", provider: "openai", model: "gpt-test", primarySkill: DR, mode: "PRAWNIK" })
+        .expect(200);
+      return { body: response.body, resolveProtectedChunks };
+    };
+    const pasted = await ask("message:0fbb347f23465686");
+    expect(pasted.resolveProtectedChunks).not.toHaveBeenCalled();
+    expect(pasted.body.documentCitations).toHaveLength(1);
+    expect(pasted.body.answer).toBe("Treść [[LEXDOCREF:docref_1]]");
+    const removed = await ask("doc_0123456789abcdef01234567");
+    expect(removed.body.documentCitations).toEqual([]);
+    expect(removed.body.answer).toContain("Uwaga: nie udało się potwierdzić");
+  });
+
   it("rejects malformed chunk references", async () => {
     const executor: SessionExecutor = {
       execute: vi.fn()

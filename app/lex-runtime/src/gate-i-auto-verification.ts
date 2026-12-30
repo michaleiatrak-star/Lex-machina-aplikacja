@@ -296,7 +296,7 @@ function uniqueActAlias(
 
 // The units after the article's own span that belong to the same citation.
 // "$" is OCR's "§" in a quoted document ("art. 190a $ 1 Kodeksu karnego").
-const UNIT_CHAIN_REST = /^(?:\s*(?:zd\.|zdanie)\s*\d+|\s*(?:,|i|oraz|lub|[–-])\s*(?:(?:§|\$|ust\.|pkt|lit\.|zd\.)\s*)?\d+[\p{L}]?(?![\p{L}\d.])|\s*(?:§|\$|ust\.|pkt|lit\.)\s*\d+[\p{L}]?(?![\p{L}\d]))+/u;
+const UNIT_CHAIN_REST = /^(?:\s*(?:zd\.|zdanie)\s*\d+|\s*(?:,|i|oraz|lub|[–-])\s*(?:(?:§|\$|ust\.|pkt|lit\.|zd\.)\s*)?\d+[\p{L}]?(?![\p{L}\d.])|\s*(?:§|\$|ust\.|pkt|lit\.)\s*\d+[\p{L}]?(?![\p{L}\d])|\s*lit\.?\s*\p{Ll}{1,2}\)?(?:\s*(?:,|i|oraz|lub|[–-])\s*(?:lit\.?\s*)?\p{Ll}(?![\p{L}\d]))*(?![\p{L}\d]))+/u;
 const ANAPHOR = /^\s*(?:tej|tejże|tego|tegoż|ww\.|wyżej\s+wymienionej|powołanej)\s+(?:ustawy|kodeksu|rozporządzenia|aktu)(?![\p{L}])/iu;
 const ARTICLE_CITATION = /(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}]?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}]+)*/giu;
 

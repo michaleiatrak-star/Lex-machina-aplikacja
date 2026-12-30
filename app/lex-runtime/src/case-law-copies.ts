@@ -211,7 +211,7 @@ export const COPY_IDLE_MS = 90_000;
 export const COPY_RESUME_ATTEMPTS = 3;
 
 /** A reply's body, part by part (each part reported), as one buffer. */
-async function readBody(reply: Response, onPart: () => void): Promise<ArrayBuffer> {
+export async function readBody(reply: Response, onPart: (bytes: number, part: Uint8Array) => void): Promise<ArrayBuffer> {
   if (!reply.body) return reply.arrayBuffer();
   const reader = reply.body.getReader();
   const parts: Uint8Array[] = [];
@@ -221,7 +221,7 @@ async function readBody(reply: Response, onPart: () => void): Promise<ArrayBuffe
     if (done) break;
     parts.push(value);
     size += value.byteLength;
-    onPart();
+    onPart(size, value);
   }
   const whole = new Uint8Array(size);
   let at = 0;
@@ -487,7 +487,7 @@ export function copyProgress(db: CaseLawDatabase, source: CaseLawSource): string
   const check = db.state<CopyCheck>(`${source}:COPY_CHECK`);
   const read = state.done ? "wczytana" : `plik ${Math.min(state.file + 1, state.files.length)}/${state.files.length}`;
   const left = db.copies(source);
-  return `; kopia ${set.dataset}: ${read}, ${state.stored} dokumentów; do potwierdzenia w źródle ${left}`
+  return `; kopia ${set.dataset}: ${read}, ${state.stored} dokumentów; do potwierdzenia w źródle ${left}${left ? (source === "SP" ? " (są w bazie i w wyszukiwaniu; potwierdzane przy powołaniu, bo portal po kilkunastu tekstach żąda kodu)" : " (są w bazie i w wyszukiwaniu)") : ""}`
     + (check?.checked ? `; porównane ze źródłem ${check.checked}, ${check.minor === undefined ? `różnice ${check.differed} (także sam układ tekstu)` : `różnice tylko w zapisie ${check.minor}, w treści albo metryce ${check.differed}`} (zastąpione tekstem urzędowym)` : "");
 }
 
