@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ocrAccelHeadline, ocrRunSummary } from "../settings/LocalAiSetupPanel.js";
+import { ocrAccelHeadline, ocrProcessorSummary, ocrRunSummary } from "../settings/LocalAiSetupPanel.js";
 
 describe("statystyka ostatniego OCR", () => {
   it("średnio na stronę, wczytanie modeli, silnik", () => {
@@ -28,5 +28,14 @@ describe("ostatni OCR: cały dokument", () => {
     expect(
       ocrRunSummary({ at: "", loadSeconds: 3.1, pageSeconds: Array(54).fill(3.1), threads: 14, mkldnn: true, accel: "DmlExecutionProvider", workers: 2, pages: 54, wallSeconds: 88.4 })
     ).toBe("Ostatni OCR: 54 str. w 88,4 s, 1,6 s/str. dokumentu (2 procesy naraz, w każdym 3,1 s/str.) (wczytanie modeli 3,1 s), karta (Dml), 14 wątków.");
+  });
+
+  it("czekanie osobno od czasu strony; silnik i wątki procesora", () => {
+    const text = ocrRunSummary({ at: "", loadSeconds: 0, pageSeconds: [4], threads: 14, mkldnn: true, accel: null, openvino: true, workers: 1, pages: 1, wallSeconds: 4, waitedSeconds: 260 });
+    expect(text).toContain("4 s/str. dokumentu");
+    expect(text).toContain("poza tym 260 s czekania");
+    expect(text).toContain("procesor z OpenVINO");
+    expect(ocrProcessorSummary({ supported: true, state: "IDLE", choice: { engine: "openvino", threads: 14, seconds: 20, paddleSeconds: 60, openvinoSeconds: 24 } })).toContain("OpenVINO, 14 wątków");
+    expect(ocrProcessorSummary({ supported: true, state: "IDLE", choice: null })).toContain("gdy komputer będzie wolny");
   });
 });

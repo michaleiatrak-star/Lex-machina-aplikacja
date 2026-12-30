@@ -20,6 +20,7 @@ on:
       - "app/installer/convert-ocr-onnx.py"
       - "app/installer/ocr-accel-parity.py"
       - "app/lex-runtime/src/ocr/ocr-acceleration.ts"
+      - "app/lex-runtime/src/ocr/ocr-cpu-engine.ts"
       - ".github/workflows/ocr-onnx-models.yml"
 
 permissions:
@@ -54,6 +55,8 @@ jobs:
         include:
           - os: windows-latest
             accel: dml
+          - os: windows-latest
+            accel: openvino
           - os: macos-15
             accel: coreml
     runs-on: ${{ matrix.os }}
@@ -83,6 +86,16 @@ jobs:
           echo "$sha  ort.whl" | sha256sum -c -
           python -c "import zipfile; zipfile.ZipFile('ort.whl').extractall('ortdml')"
           echo "LEX_OCR_ORT_DIR=$GITHUB_WORKSPACE/ortdml" >> "$GITHUB_ENV"
+      - name: OpenVINO for the processor (as the app installs it)
+        if: matrix.accel == 'openvino'
+        run: |
+          file=app/lex-runtime/src/ocr/ocr-cpu-engine.ts
+          path=$(grep -A4 '"win32-x64": {' "$file" | grep -o '/[^`]*win_amd64\.whl' | tail -1)
+          sha=$(grep -A4 '"win32-x64": {' "$file" | grep -o '[0-9a-f]\{64\}' | tail -1)
+          curl -sSfL -o ov.whl "https://files.pythonhosted.org/packages$path"
+          echo "$sha  ov.whl" | sha256sum -c -
+          python -c "import zipfile; zipfile.ZipFile('ov.whl').extractall('ov')"
+          echo "LEX_OCR_OV_DIR=$GITHUB_WORKSPACE/ov" >> "$GITHUB_ENV"
       - name: Same text on the card as on the processor
         env:
           LEX_PADDLE_MODEL_DIR: ${{ runner.temp }}/paddle/official_models

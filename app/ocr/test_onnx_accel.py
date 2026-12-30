@@ -57,6 +57,45 @@ class BackendTests(unittest.TestCase):
             "CPUExecutionProvider",
         ])
 
+    def test_openvino_reads_on_the_processor_and_goes_back_to_paddle(self):
+        """The same calls as an ONNX session, full precision, no pinning; never reported as the card."""
+        import sys
+        import numpy as np
+        seen = {}
+
+        class Request:
+            broken = False
+
+            def infer(self, feed):
+                if self.broken:
+                    raise RuntimeError("inference failed")
+                self.feed = feed
+
+            def get_output_tensor(self, index):
+                return SimpleNamespace(data=self.feed["x"])
+
+        request = Request()
+        model = SimpleNamespace(create_infer_request=lambda: request, inputs=[SimpleNamespace(get_any_name=lambda: "x")], outputs=[0])
+
+        class Core:
+            def compile_model(self, path, device, config):
+                seen.update(config, device=device)
+                return model
+
+        with patch.dict(sys.modules, {"openvino": SimpleNamespace(Core=Core)}), patch.object(accel.OpenVinoSession, "core", None), \
+                patch.dict(accel.os.environ, {"LEX_OCR_THREADS": "3", "LEX_OCR_ACCEL": "openvino"}), patch.object(accel, "run_failed", False):
+            self.assertEqual(accel.wanted_provider(), "OpenVINO")
+            self.assertIn("OpenVINO", accel.ON_PROCESSOR)
+            runner = accel.OrtRunner(accel.session_for(Path("m.onnx"), "OpenVINO"), lambda x: ["paddle"], "m")
+            page = np.ones((1, 2))
+            first = runner([page])[0]
+            page[:] = 7
+            self.assertEqual(first.tolist(), [[1, 1]])
+            request.broken = True
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(runner([page]), ["paddle"])
+        self.assertEqual((seen["device"], seen["INFERENCE_NUM_THREADS"], seen["INFERENCE_PRECISION_HINT"], seen["ENABLE_CPU_PINNING"]), ("CPU", 3, "f32", False))
+
     def test_folded_page_reader_shares_the_card_session(self):
         session = Session()
         own = SimpleNamespace(model_name="PP-OCRv6_medium_rec", runner=accel.OrtRunner(session, lambda x: ["cpu"], "PP-OCRv6_medium_rec"))

@@ -3,8 +3,8 @@ graphics card provider, and checks the text is the same (whitespace ignored, at 
 the lines, like the app's own measurement). Times are printed, not judged: a CI runner has no
 real card.
 
-usage: ocr-accel-parity.py <python> <accel: dml|coreml|cpu> <onnx dir> <out dir>
-env: LEX_PADDLE_MODEL_DIR, optional LEX_OCR_ORT_DIR
+usage: ocr-accel-parity.py <python> <accel: dml|coreml|cpu|openvino> <onnx dir> <out dir>
+env: LEX_PADDLE_MODEL_DIR, optional LEX_OCR_ORT_DIR, LEX_OCR_OV_DIR
 """
 import json
 import os
@@ -31,7 +31,7 @@ def read(mode):
     accel_lines = [line for line in run.stderr.splitlines() if line.startswith("LEX_OCR_ACCEL")]
     # Where the time went and whether oneDNN runs (LEX_OCR_MKLDNN_FALLBACK: the 5x slower path).
     for line in run.stderr.splitlines():
-        if line.startswith(("LEX_OCR_STATS", "LEX_OCR_MKLDNN_FALLBACK")):
+        if line.startswith(("LEX_OCR_STATS", "LEX_OCR_MKLDNN_FALLBACK", "LEX_OCR_FULL_SPEED")):
             print(mode, line)
     if run.returncode != 0:
         print(run.stderr[-4000:], file=sys.stderr)

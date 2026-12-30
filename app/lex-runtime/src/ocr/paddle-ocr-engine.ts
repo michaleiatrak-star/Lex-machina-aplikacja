@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { roomForBackground, type RoomOptions } from "../background-load.js";
 import { documentWork } from "../document-work.js";
 import type { OcrAccelEnvironment } from "./ocr-acceleration.js";
+import { ocrCpuEngine } from "./ocr-cpu-engine.js";
+import { ocrMeasurement } from "./ocr-measurement.js";
 import type {
   OcrEngine,
   OcrPageResult
@@ -73,7 +75,7 @@ export async function removeOcrLeftovers(directory = os.tmpdir(), now = Date.now
   return removed;
 }
 
-type AccelUsage = { used: boolean; failed: boolean };
+type AccelUsage = { used: boolean; failed: boolean; threads?: number; stats?: OcrRunStats[] };
 
 /** Where the last OCR pass spent its time (worker's LEX_OCR_STATS line; no content). */
 export type OcrRunStats = {
@@ -84,12 +86,16 @@ export type OcrRunStats = {
   mkldnn: boolean;
   mkldnnError: string | null;
   accel: string | null;
+  // The processor with OpenVINO instead of Paddle (ocr-cpu-engine.ts).
+  openvino?: boolean;
   workers: number;
   // The whole document (all passes of all workers): pages and time from start to the last page.
   // pageSeconds is the time of one process per page: with several processes the pages are read
   // at once, so wallSeconds / pages is what the user waits per page.
   pages?: number;
   wallSeconds?: number;
+  // Of which the reading waited: for the user's own work, a free processor or memory.
+  waitedSeconds?: number;
   // A local text model was loaded when the document finished: it shares the card with OCR.
   textModelResident?: boolean;
 };
@@ -104,10 +110,16 @@ export function mergeOcrRunStats(parts: OcrRunStats[], pages: number, wallSecond
     mkldnn: parts.every((part) => part.mkldnn),
     mkldnnError: parts.find((part) => part.mkldnnError)?.mkldnnError ?? null,
     accel: parts.find((part) => part.accel)?.accel ?? null,
+    ...(parts.some((part) => part.openvino) ? { openvino: true } : {}),
     workers,
     pages,
     wallSeconds: Math.round(wallSeconds * 10) / 10
   };
+}
+
+/** One process: its loading and its pages; the rest of the time from start to end was waiting. */
+export function readingSeconds(parts: OcrRunStats[]): number {
+  return parts.reduce((sum, part) => sum + part.loadSeconds + part.pageSeconds.reduce((all, value) => all + value, 0), 0);
 }
 
 let lastOcrRun: OcrRunStats | null = null;
@@ -150,6 +162,7 @@ export function parseOcrStats(line: string, workers: number, now: Date = new Dat
       mkldnn: raw.mkldnn === true,
       mkldnnError: typeof raw.mkldnnError === "string" ? raw.mkldnnError.slice(0, 200) : null,
       accel: typeof raw.accel === "string" ? raw.accel.slice(0, 60) : null,
+      ...(raw.openvino === true ? { openvino: true } : {}),
       workers
     };
   } catch {
@@ -162,6 +175,8 @@ export function parseOcrStats(line: string, workers: number, now: Date = new Dat
 // so an extra process needs free memory. Background OCR (files read ahead) stays at one process.
 // Measured peak of one worker (PP-OCRv6 medium, the latin recognizer, folds and stamps): 3.2 GB.
 export const OCR_WORKER_MEMORY_BYTES = 3.5 * 1024 ** 3;
+// With OpenVINO: 4.0-4.3 GB with 2 or 4 threads.
+export const OCR_OPENVINO_WORKER_MEMORY_BYTES = 4.5 * 1024 ** 3;
 export const OCR_PARALLEL_MIN_PAGES = 4;
 
 export function ocrWorkerCount(args: {
@@ -171,10 +186,12 @@ export function ocrWorkerCount(args: {
   env?: string | undefined;
   requested?: number;
   background?: boolean;
+  workerMemory?: number;
 }): number {
   if (args.background || args.pages < OCR_PARALLEL_MIN_PAGES) return 1;
   const raw = args.requested ?? (args.env?.trim() && /^\d+$/u.test(args.env.trim()) ? Number(args.env.trim()) : undefined);
-  const byMemory = Math.max(1, 1 + Math.floor(Math.max(0, args.freeMemory - OCR_WORKER_MEMORY_BYTES) / OCR_WORKER_MEMORY_BYTES));
+  const each = args.workerMemory ?? OCR_WORKER_MEMORY_BYTES;
+  const byMemory = Math.max(1, 1 + Math.floor(Math.max(0, args.freeMemory - each) / each));
   // Measured on 4 cores, 8 scanned pages: 1 process 160 s, 2 -> 127 s, 4 -> 107 s; the text is the
   // same with 1 or 4 threads a process. So one process a core, memory permitting.
   const byCpu = Math.max(1, args.cpus);
@@ -188,7 +205,10 @@ export function ocrWorkerCount(args: {
 export const OCR_BATCH_PAGES = 30;
 // A quiet reading: a page can take minutes, and the computer's load is measured before each.
 const QUIET_BATCH_PAGES = 1;
-const QUIET_CARD_THREADS = "2";
+// Nobody uses the computer: the quiet reading takes three quarters of the cores instead of half.
+const QUIET_IDLE_SHARE = 0.75;
+/** On the card the processor only prepares the pages: half of the cores for a moment, always the same number (a change loads the models anew). */
+export const quietCardThreads = (cpus: number): string => String(Math.max(2, Math.floor(cpus / 2)));
 // A page being read stops when the user's programs have less than this left; it is read again later.
 const QUIET_LEAST_MEMORY = 0.6 * 1024 ** 3;
 const LOW_MEMORY = "OCR_STOPPED_LOW_MEMORY";
@@ -260,7 +280,7 @@ implements OcrEngine {
     pages: number[],
     onPage?: (done: number) => void
   ): Promise<OcrPageResult[]> {
-    const read = () => this.read(data, pages, onPage, this.acceleration(), { used: false, failed: false }, this.persistent);
+    const read = () => this.read(data, pages, onPage, this.acceleration() ?? ocrCpuEngine()?.environment() ?? null, { used: false, failed: false }, this.persistent);
     return this.quiet && !documentWork.inBackground() ? documentWork.background(read) : read();
   }
 
@@ -273,14 +293,16 @@ implements OcrEngine {
   async benchmarkRead(
     data: Uint8Array,
     pages: number[],
-    acceleration: OcrAccelEnvironment | null
+    acceleration: OcrAccelEnvironment | null,
+    threads?: number
   ): Promise<{ seconds: number; pages: string[]; used: boolean }> {
-    const usage: AccelUsage = { used: false, failed: false };
+    const usage: AccelUsage = { used: false, failed: false, ...(threads ? { threads } : {}) };
     const started = performance.now();
     // The measurement starts its own processes (the card's use is read from their start).
     const results = await this.read(data, pages, undefined, acceleration, usage, false);
     return {
-      seconds: (performance.now() - started) / 1000,
+      // The pages themselves: waiting for the user's work and loading the models once are not the speed of reading.
+      seconds: usage.stats?.some((part) => part.pageSeconds.length) ? usage.stats.flatMap((part) => part.pageSeconds).reduce((sum, value) => sum + value, 0) : (performance.now() - started) / 1000,
       pages: results.map((result) => result.text),
       used: usage.used && !usage.failed
     };
@@ -297,6 +319,8 @@ implements OcrEngine {
     if (pages.length === 0) return [];
     const started = performance.now();
     const collected: OcrRunStats[] = [];
+    usage.stats = collected;
+    let onProcessor = acceleration?.env.LEX_OCR_ACCEL === "openvino";
 
     const tempRoot = await mkdtemp(
       path.join(os.tmpdir(), TEMP_PREFIX)
@@ -311,7 +335,8 @@ implements OcrEngine {
       // leaves a gap.
       const budget = evidenceBudget();
       const background = documentWork.inBackground();
-      const counted = ocrWorkerCount({
+      const count = (workerMemory: number) => ocrWorkerCount({
+        workerMemory,
         pages: pages.length,
         cpus: os.availableParallelism?.() ?? os.cpus().length,
         freeMemory: os.freemem(),
@@ -319,6 +344,13 @@ implements OcrEngine {
         ...(this.workers !== undefined ? { requested: this.workers } : {}),
         background
       });
+      let counted = count(OCR_WORKER_MEMORY_BYTES);
+      // OpenVINO takes more memory: not at the price of fewer processes (a measurement reads as it was told).
+      if (onProcessor && !usage.threads && count(OCR_OPENVINO_WORKER_MEMORY_BYTES) < counted) {
+        acceleration = null;
+        onProcessor = false;
+      }
+      const best = acceleration && !onProcessor ? null : ocrCpuEngine()?.threads() ?? null;
       // Processes sharing one graphics card.
       const workers = acceleration ? Math.min(counted, acceleration.maxWorkers) : counted;
       const most = this.quiet ? QUIET_BATCH_PAGES : OCR_BATCH_PAGES;
@@ -330,14 +362,15 @@ implements OcrEngine {
         ? undefined
         : workers > 1
           ? String(Math.max(1, Math.floor(cpus / workers)))
-          : undefined;
+          : usage.threads ? String(usage.threads) : best && best < cpus ? String(best) : undefined;
       // The cores of each page of a quiet reading; its worker's memory counts only while it is not loaded.
       const passThreads = async (): Promise<string | undefined> => {
         if (!this.quiet) return threads;
-        const given = await this.room({ needs: () => (ocrServePool.holds(QUIET_GROUP) ? 0 : OCR_WORKER_MEMORY_BYTES), onWait: () => ocrServePool.closeIdle(QUIET_GROUP) });
+        const given = await this.room({ idleShare: QUIET_IDLE_SHARE, needs: () => (ocrServePool.holds(QUIET_GROUP) ? 0 : onProcessor ? OCR_OPENVINO_WORKER_MEMORY_BYTES : OCR_WORKER_MEMORY_BYTES), onWait: () => ocrServePool.closeIdle(QUIET_GROUP) });
         // On the card the cores hardly matter: one number, so that a change of the load does not load the models anew.
         // The card failed in the last pass: the page is read on the processor, with the cores that are free.
-        return threads ?? (acceleration?.env.LEX_OCR_ACCEL === "dml" && this.ranOnCard ? QUIET_CARD_THREADS : String(given));
+        if (process.env.LEX_OCR_THREADS?.trim()) return undefined;
+        return acceleration?.env.LEX_OCR_ACCEL === "dml" && this.ranOnCard ? quietCardThreads(cpus) : String(Math.min(given, best ?? given));
       };
       const done = batches.map(() => 0);
       const report = onPage ? () => onPage(done.reduce((sum, value) => sum + value, 0)) : undefined;
@@ -372,7 +405,7 @@ implements OcrEngine {
           // Background OCR: no new pass while the user's own document is being worked on.
           if (documentWork.inBackground()) await documentWork.idle();
           await userWork.idle();
-          const readPass = async (plain = false) => this.recognizeBatch(
+          const pass = async (plain: boolean, given: string | undefined) => this.recognizeBatch(
             input,
             dirOf(index),
             batches[index]!,
@@ -382,7 +415,7 @@ implements OcrEngine {
                   report();
                 }
               : undefined,
-            await passThreads(),
+            given,
             plain ? null : acceleration,
             usage,
             workers,
@@ -390,12 +423,19 @@ implements OcrEngine {
             persistent && !plain,
             plain
           );
+          const readPass = async (plain = false) => {
+            const given = await passThreads();
+            return this.quiet ? ocrMeasurement.alone(() => pass(plain, given)) : pass(plain, given);
+          };
           raw[index] = await readPass().catch((error: unknown) => {
             // Stopped for the user's programs: the page is read once more when there is room.
             if (this.quiet && error instanceof Error && error.message.startsWith(LOW_MEMORY)) return readPass();
             // The process itself broke (Windows 0xC0000005 in Paddle, CMR p. 8, 2026-12-26): the pages are read once more
             // by a new process without the card and oneDNN, instead of the same crash at every attempt.
-            if (nativeCrash(error)) return readPass(true);
+            if (nativeCrash(error)) {
+              if (onProcessor) ocrCpuEngine()?.engineCrashed();
+              return readPass(true);
+            }
             throw error;
           });
           draining = draining.then(drain);
@@ -406,7 +446,14 @@ implements OcrEngine {
       await draining;
       // The quiet reading of law scans (lowest priority, 2 threads) is not the user's last OCR: 640 s a page shown in Settings (2026-12-30).
       if (collected.length > 0 && !this.quiet) {
-        lastOcrRun = { ...mergeOcrRunStats(collected, pages.length, (performance.now() - started) / 1000, workers), textModelResident: this.textModelResident() };
+        const wall = (performance.now() - started) / 1000;
+        // One process: what is left after its own reading is waiting (it used to count as the time of a page).
+        const waited = workers === 1 ? Math.max(0, wall - readingSeconds(collected)) : 0;
+        lastOcrRun = {
+          ...mergeOcrRunStats(collected, pages.length, waited >= 5 ? wall - waited : wall, workers),
+          ...(waited >= 5 ? { waitedSeconds: Math.round(waited) } : {}),
+          textModelResident: this.textModelResident()
+        };
       }
 
       const requested = new Set(pages);
@@ -548,7 +595,7 @@ implements OcrEngine {
         // From the whole output: a line can arrive split across two chunks.
         const stats = parseOcrStats(stderr, workerCount ?? 1);
         if (stats) {
-          if (acceleration) this.ranOnCard = stats.accel !== null;
+          if (acceleration && acceleration.env.LEX_OCR_ACCEL !== "openvino") this.ranOnCard = stats.accel !== null;
           if (!this.quiet) lastOcrRun = stats;
           collect?.push(stats);
         }
@@ -638,7 +685,7 @@ implements OcrEngine {
     }
     const stats = parseOcrStats(stderr, args.workerCount ?? 1);
     if (stats) {
-      if (acceleration) this.ranOnCard = stats.accel !== null;
+      if (acceleration && acceleration.env.LEX_OCR_ACCEL !== "openvino") this.ranOnCard = stats.accel !== null;
       if (!this.quiet) lastOcrRun = stats;
       args.collect?.push(stats);
     }

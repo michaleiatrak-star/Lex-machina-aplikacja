@@ -15,6 +15,7 @@ import { CHECKED_SOURCES } from "../case-law-sync.js";
 import { probeWokandaSession, recheckWokandaCourts, wokandaCourtsView, wokandaRegister, wokandaSessionDomains, type FetchText } from "../courts/wokanda.js";
 import type { TranscriptionModelManager } from "../transcription.js";
 import type { OcrAccelerationManager } from "../ocr/ocr-acceleration.js";
+import type { OcrCpuEngineManager } from "../ocr/ocr-cpu-engine.js";
 import { ChatTurnJournal } from "../chat-turn-journal.js";
 import type { TranscriptionAccelerationManager } from "../transcription-acceleration.js";
 import type { Express, Request, Response } from "express";
@@ -106,6 +107,7 @@ export function registerMaintenanceRoutes(
     anomalyJournal?: AnomalyJournal;
     transcriptionModel?: TranscriptionModelManager;
     ocrAcceleration?: OcrAccelerationManager;
+    ocrCpu?: OcrCpuEngineManager;
     transcriptionAcceleration?: TranscriptionAccelerationManager;
     // Tests: the court sites of the wokanda re-check.
     wokandaFetch?: FetchText;
@@ -126,6 +128,7 @@ export function registerMaintenanceRoutes(
     anomalyJournal,
     transcriptionModel,
     ocrAcceleration,
+    ocrCpu,
     transcriptionAcceleration
   } = dependencies;
 
@@ -684,10 +687,11 @@ export function registerMaintenanceRoutes(
 
   // OCR on the graphics card (see ocr/ocr-acceleration.ts): downloaded and measured on request.
   if (ocrAcceleration) {
+    const ocrStatus = () => ({ ...ocrAcceleration.status(), cpu: ocrCpu?.status() ?? null });
     app.get("/api/local-models/ocr-acceleration", (req, res) => {
       try {
         authenticated(req, authService);
-        res.json(ocrAcceleration.status());
+        res.json(ocrStatus());
       } catch (error) {
         if (error instanceof AuthError) {
           res.status(error.httpStatus).json({ error: error.code });
@@ -700,7 +704,7 @@ export function registerMaintenanceRoutes(
       if (!requireAdmin(req, res, authService)) return;
       try {
         void ocrAcceleration.start();
-        res.status(202).json(ocrAcceleration.status());
+        res.status(202).json(ocrStatus());
       } catch (error) {
         sendMaintenanceError(res, error);
       }
@@ -709,7 +713,7 @@ export function registerMaintenanceRoutes(
       if (!requireAdmin(req, res, authService)) return;
       try {
         void ocrAcceleration.measure();
-        res.status(202).json(ocrAcceleration.status());
+        res.status(202).json(ocrStatus());
       } catch (error) {
         sendMaintenanceError(res, error);
       }
@@ -718,7 +722,7 @@ export function registerMaintenanceRoutes(
       if (!requireAdmin(req, res, authService)) return;
       try {
         ocrAcceleration.remove();
-        res.json(ocrAcceleration.status());
+        res.json(ocrStatus());
       } catch (error) {
         sendMaintenanceError(res, error);
       }

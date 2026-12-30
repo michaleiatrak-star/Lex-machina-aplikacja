@@ -8,7 +8,8 @@ enabling acceleration. On macOS the detector and small Latin recognizer use ONNX
 only the main recognizer uses CoreML.
 
 LEX_OCR_ACCEL: auto (default: the card when the models and a provider are there), off,
-dml, coreml, cpu (ONNX on the processor, for checks). LEX_OCR_ONNX_DIR: the converted models
+dml, coreml, cpu (ONNX on the processor, for checks), openvino (the processor with OpenVINO, when
+ocr-cpu-engine.ts measured it faster here; LEX_OCR_OV_DIR: its unpacked package). LEX_OCR_ONNX_DIR: the converted models
 (<model name>.onnx). LEX_OCR_ORT_DIR: a separate ONNX Runtime build (Windows: the DirectML one,
 kept apart from the CPU build the transcription uses). Any failure leaves the Paddle path as it
 was, also a failure in the middle of a document: that model goes back to Paddle for good.
@@ -21,7 +22,10 @@ PROVIDERS = {
     "dml": "DmlExecutionProvider",
     "coreml": "CoreMLExecutionProvider",
     "cpu": "CPUExecutionProvider",
+    "openvino": "OpenVINO",
 }
+# Engines that work on the processor: never reported as the graphics card.
+ON_PROCESSOR = ("OpenVINO",)
 
 # At the measured 4.7 MP detector input the complete worker peaked around 9 GiB.
 # Large photographs can exceed that substantially. Retain full-resolution
@@ -59,6 +63,47 @@ class OrtRunner:
         return self.fallback(x=x)
 
 
+class OpenVinoSession:
+    """OpenVINO on the processor with the calls of an ONNX Runtime session."""
+
+    core = None
+
+    def __init__(self, path):
+        extra = os.environ.get("LEX_OCR_OV_DIR", "").strip()
+        if extra and Path(extra).is_dir() and extra not in sys.path:
+            sys.path.insert(0, extra)
+        import openvino
+
+        if OpenVinoSession.core is None:
+            OpenVinoSession.core = openvino.Core()
+        raw = os.environ.get("LEX_OCR_THREADS", "").strip()
+        threads = int(raw) if raw.isdigit() and int(raw) > 0 else os.cpu_count() or 1
+        # f32: the default precision (bf16 on some processors) may change the text. No pinning: the
+        # processes reading one document would all be put on the same cores.
+        self.model = OpenVinoSession.core.compile_model(str(path), "CPU", {
+            "INFERENCE_PRECISION_HINT": "f32",
+            "PERFORMANCE_HINT": "LATENCY",
+            "INFERENCE_NUM_THREADS": threads,
+            "ENABLE_CPU_PINNING": False,
+        })
+        self.request = self.model.create_infer_request()
+
+    def get_inputs(self):
+        return [_Input(item.get_any_name()) for item in self.model.inputs]
+
+    def run(self, _outputs, feed):
+        import numpy as np
+
+        self.request.infer(feed)
+        # Copies: the tensors are written over by the next page.
+        return [np.array(self.request.get_output_tensor(index).data) for index in range(len(self.model.outputs))]
+
+
+class _Input:
+    def __init__(self, name):
+        self.name = name
+
+
 def wanted_provider():
     mode = os.environ.get("LEX_OCR_ACCEL", "auto").strip().lower()
     if mode == "off":
@@ -84,6 +129,8 @@ def onnxruntime():
 
 
 def session_for(path, provider):
+    if provider == PROVIDERS["openvino"]:
+        return OpenVinoSession(path)
     ort = onnxruntime()
 
     available = ort.get_available_providers()
