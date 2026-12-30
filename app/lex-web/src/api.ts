@@ -2077,6 +2077,9 @@ export type CaseMemory = {
       freshnessCheckedAt: string | null;
     }>;
     sources: Array<{ claim: string; status: string; url: string; fetchedAt: string }>;
+    // Sums and rates the answers wrote or marked, with their check, and the letter's empty fields.
+    figures?: Array<{ value: string; status: "GIVEN" | "CONFIRMED" | "UNCONFIRMED"; at: string; origin: string | null; about: string | null }>;
+    openFields?: string[];
     skills: string[];
   } | null;
 };
@@ -4460,7 +4463,7 @@ export function resolveCaseLaw(input: { cardUrl?: string; signature?: string; ca
 export type CaseLawCatalogEntry = Omit<CaseLawCopy, "text"> & { chars: number; snippet?: string };
 
 // Baza orzeczeń serwera (tryb serwerowy): synchronizacja całych źródeł, stan każdego źródła.
-export type CaseLawSyncRun = { at: string; requests: number; stored: number; duplicates: number; error?: string; waiting?: string; held?: boolean };
+export type CaseLawSyncRun = { at: string | null; requests: number; stored: number; duplicates: number; error?: string; waiting?: string; held?: boolean };
 export type CaseLawBody = {
   body: string;
   documents: number;

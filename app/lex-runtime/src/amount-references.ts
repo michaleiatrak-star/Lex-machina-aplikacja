@@ -15,7 +15,7 @@ const AMOUNT =
 
 // "0,00 zł" as what is left to pay (a settlement table, live sp2-s1) is a balance no source carries; a rate or a fee of 0 zł still is a norm.
 const ZERO_BALANCE = /^0(?:,0+)?\s*(?:zł|złotych|PLN)$/iu;
-const FREE_OF_CHARGE = /(?<![\p{L}])(?:opłat|stawk|wpis|podat|kar[ay]|grzywn)/iu;
+const FREE_OF_CHARGE = /(?<![\p{L}])(?:opłat|stawk|wpis|podat|grzywn)/iu;
 
 export type AmountMatch = { text: string; start: number; end: number; key: string };
 
@@ -201,8 +201,12 @@ export function ratioKeysOnLine(lineText: string): string[] {
       keys.add(`${String(yearly).replace(".", ",")}P`);
     }
   }
+  // The base a share of which the line's sum is ("próg 3%: 600 zł, gdy wskaźnik jest niższy niż 20 000 zł").
+  const shares = [...lineText.matchAll(/(?<![\d,.])(\d{1,2}(?:,\d+)?)\s*(?:%|proc)/giu)].map((match) => Number(match[1]!.replace(",", "."))).filter((value) => value > 0);
+  for (const part of sums) for (const share of shares) keys.add(moneyKey(Math.round((part * 10_000) / share)));
   for (const part of sums) for (const whole of sums) {
-    if (part >= whole) continue;
+    if (part === whole) continue;
+    // Also over 100% ("6 000 zł (250% czynszu 2 400 zł)").
     const share = (part / whole) * 100;
     for (const value of /dzie[nń]/iu.test(lineText) ? [share, share * 365] : [share]) {
       const exact = Math.round(value * 100) / 100;
@@ -249,6 +253,8 @@ function roundSums(sentence: string): number[] {
 
 export function amountKeysIn(text: string, today: Date = new Date()): string[] {
   const keys = new Set<string>();
+  // "48 m², czynsz 2 400 zł miesięcznie": the rent of a square metre a month and a year is the case's arithmetic.
+  const areas = [...new Set([...text.matchAll(/(?<![\d,.])(\d{1,4}(?:[,.]\d{1,2})?)\s*(?:m²|m2|mkw|m\s*kw)/giu)].map((match) => Number(match[1]!.replace(",", "."))))].filter((area) => area > 0).slice(0, 5);
   for (const sentence of text.split(/(?<=[.?!])\s+|\n+/u)) {
     if (/\?\s*$/u.test(sentence) && NORMATIVE_CONTEXT.test(sentence)) continue;
     for (const value of roundSums(sentence)) keys.add(`${value}Z`);
@@ -259,6 +265,13 @@ export function amountKeysIn(text: string, today: Date = new Date()): string[] {
     for (const match of sentence.matchAll(MULTIPLE)) {
       const value = MULTIPLES[match[1]!.toLocaleLowerCase("pl")];
       if (value) keys.add(`${value}X`);
+    }
+    // "6 000 zł brutto miesięcznie, … nie zapłacił za wrzesień i październik": two or three monthly sums of
+    // the case are its arithmetic, wherever the answer states them (live report 2026-12-30: "12 000 zł ⚠️").
+    for (const match of sentence.matchAll(/(?<![\d,.])(\d{1,3}(?:[   ]\d{3})+|\d+)(,\d{2})?\s*(?:zł|złotych|PLN)(?:\s+(?:brutto|netto))?\s*(?:miesięcznie|(?:na|za)\s+miesiąc|\/\s*m-?(?:c|ies))/giu)) {
+      const monthly = Math.round(Number(`${match[1]!.replace(/\s/gu, "")}${(match[2] ?? "").replace(",", ".")}`) * 100);
+      for (let months = 2; months <= 12; months += 1) if (monthly > 0) keys.add(moneyKey(monthly * months));
+      for (const area of areas) if (monthly > 0) for (const months of [1, 12]) keys.add(moneyKey(Math.round((monthly * months) / area)));
     }
     if (!NORMATIVE_CONTEXT.test(sentence)) {
       for (const match of sentence.replace(DATE, " ").matchAll(BARE_MONEY)) {
@@ -345,6 +358,20 @@ export function monthsProductKeys(lineText: string, facts: readonly string[]): s
   return [...out];
 }
 
+/**
+ * A daily sum of the case times the days the line names ("30 dni to 6 000 zł" at 200 zł a day, "w 8. dniu już
+ * 1 600 zł"), and those days with it (a lease, live 2026-12-30).
+ */
+export function daysProductKeys(lineText: string, facts: readonly string[]): string[] {
+  const money = new Set(caseSums(facts).map((sum) => Math.round(sum * 100)));
+  const stated = new Set(statedAmounts(lineText).map((amount) => amount.key));
+  return [...lineText.matchAll(/(?<![\d,.])(\d{1,3})(?:\.\s*(?:dniu|dzień|dnia)|\s+dni(?:ach)?)(?![\p{L}])/gu)].flatMap((match) => {
+    const count = Number(match[1]);
+    const products = count < 2 ? [] : [...money].map((sum) => centsKey(sum * count)).filter((key) => stated.has(key));
+    return products.length ? [...products, `${count}D`] : [];
+  });
+}
+
 /** Whole months between two dates the text itself gives: "minęło ponad 20 miesięcy" is their arithmetic, not a statutory term. */
 export function elapsedMonths(text: string): Set<string> {
   const written = numericDates(text);
@@ -355,6 +382,8 @@ export function elapsedMonths(text: string): Set<string> {
     const [y2, m2, d2] = to.split("-").map(Number) as [number, number, number];
     const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
     if (months > 0) keys.add(`${months}M`);
+    // "około 22 miesiące" for 21 months and 25 days: for "około", "prawie", "blisko" only.
+    if ((d2 - d1 + 31) % 31 >= 15) keys.add(`~${months + 1}M`);
   }));
   return keys;
 }
@@ -366,6 +395,8 @@ export function elapsedMonths(text: string): Set<string> {
 export function interestKeysOnLine(lineText: string, facts: readonly string[]): string[] {
   const numbers = (unit: string) => [...new Set(facts.filter((key) => key.endsWith(unit) && /^\d+(?:,\d+)?.$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))];
   const days = daysBetweenOnLine(lineText).map((key) => Number(key.slice(0, -1)));
+  // "dalej ok. 1,14 zł dziennie": one day's interest (live report 2026-12-29).
+  if (/(?<![\p{L}])(?:dziennie|za\s+(?:każdy\s+)?(?:kolejny\s+)?dzień)(?![\p{L}])/iu.test(lineText)) days.push(1);
   const out = new Set<string>();
   const add = (cents: number) => out.add(cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
   // "14 dni × 15,75% + 14 dni × 15,25%": the periods of a changed rate, each rounded on its own.

@@ -21,6 +21,7 @@ import {
   SafeSessionExecutor,
   SESSION_EXECUTION_INTERNAL
 } from "../src/session-executor.js";
+import { evaluateDeterministicWorkflowOutput } from "../src/deterministic-workflow.js";
 import { FIXTURE_JURISDICTION, writeJurisdictionManifest } from "./jurisdiction-fixture.js";
 
 const roots: string[] = [];
@@ -263,3 +264,14 @@ describe(
     );
   }
 );
+
+describe("the count of empty fields", () => {
+  it("is read in every Polish form of the number (live test 2026-12-29)", () => {
+    const plan = { id: "SIMPLE_LETTER_V1" } as Parameters<typeof evaluateDeterministicWorkflowOutput>[0];
+    const letter = (count: string) => `TREŚĆ PISMA\nX\nUWAGI PRAKTYCZNE\nX\nCO DALEJ\nX\nHYBRID-VALIDATION\nX\n${count}`;
+    for (const count of ["Pismo zawiera 1 pole do uzupełnienia.", "Pismo zawiera **3 pola** do uzupełnienia.", "Pismo zawiera 5 pól do uzupełnienia.", "Pismo nie zawiera pól do uzupełnienia."]) {
+      expect(evaluateDeterministicWorkflowOutput(plan, letter(count)).result, count).toBe("PASS");
+    }
+    expect(evaluateDeterministicWorkflowOutput(plan, letter("Koniec.")).result).toBe("BLOCKED");
+  });
+});

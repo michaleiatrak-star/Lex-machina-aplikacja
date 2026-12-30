@@ -192,7 +192,48 @@ function hitListEntry(key: string, source: string): string | null {
   return found;
 }
 
+/**
+ * What a tool's result holds for one judgment, without the application's own notes around it. A fetched page listed the
+ * signatures it names ("leads"): read as a hit list, the page itself was dropped and the judge got the portal's address
+ * and the check of the provisions' currency instead of the court's reasoning (live analysis 2026-12-29).
+ */
+function judgmentSources(key: string, raw: string[]): string[] {
+  const pages: string[] = [];
+  const others: string[] = [];
+  const checks: string[] = [];
+  for (const source of raw) {
+    const value = tryParse(source) as { status?: unknown; referenceDate?: unknown; leads?: { signatures?: Array<{ signature?: unknown }> }; retrieval?: { text?: unknown } } | undefined;
+    if (value?.status === "CHECKED" && value.referenceDate !== undefined) {
+      checks.push(source);
+      continue;
+    }
+    const text = value?.retrieval?.text;
+    if (!Array.isArray(value?.leads?.signatures) || typeof text !== "string") {
+      others.push(source);
+      continue;
+    }
+    const own = value.leads.signatures[0]?.signature;
+    if (typeof own === "string" && signatureKey(own) === key) pages.push(`${own}\n${text}`);
+    else if (signatureKey(text).includes(key)) others.push(text);
+  }
+  if (pages.length) return pages;
+  return others.length ? others : checks;
+}
+
+/**
+ * Cellar writes "C‐307/25" with a typographic hyphen, and a reading by paragraphs names the CELEX number only: the
+ * judgment read was not found under its signature, and the judge got its subject without the ruling (live analysis
+ * 2026-12-30: a false warning about C-307/25).
+ */
+function namedEuCase(key: string, source: string): string {
+  const eu = /^([CT])-?(\d{1,4})\/(\d{2})$/iu.exec(key);
+  if (!eu) return source;
+  const celex = new RegExp(`(?<!\\d)6(?:19|20)${eu[3]}${eu[1]}[A-Z]${eu[2]!.padStart(4, "0")}(?!\\d)`, "giu");
+  return source.replace(/(?<=[CT])[\u2010-\u2013](?=\d)/gu, "-").replace(celex, (id) => `${id} (${eu[1]}-${eu[2]}/${eu[3]})`);
+}
+
 function sourceTextFor(key: string, raw: string[]): string | null {
+  raw = judgmentSources(key, raw.map((source) => namedEuCase(key, source)));
   // The document itself, fetched in the turn, comes before its line on a hit list: the list
   // has only the title, the judge needs the reasoning.
   const whole = raw.filter((source) => !hitListEntry(key, source) && signatureKey(readableSource(source)).includes(key));
@@ -374,6 +415,15 @@ const DENIED_COURT = /(?<![\p{L}])nie(?:\s+jest)?(?:\s+(?:to|orzeczenie|wyrok|uc
 
 export type CourtFinding = { signature: string; named: CourtGroup; actual: CourtGroup };
 
+/** Other points of the same list say nothing of this one's ruling ("serwis TK nie odpowiedział" above "I CSK 198/08", live
+ * 2026-12-29); the line that introduces the list does ("Trybunał Konstytucyjny:"). */
+function withoutSiblingItems(before: string): string {
+  const lines = before.split("\n");
+  const item = /^\s*(?:[-*•]|\d+[.)])\s/u;
+  if (!item.test(lines.at(-1)!)) return before;
+  return lines.filter((line, index) => index === lines.length - 1 || (index > 0 && !item.test(line)) || (index === 0 && /:\s*\**\s*$/u.test(line))).join("\n");
+}
+
 export function courtAttributionFindings(answer: string): CourtFinding[] {
   const findings: CourtFinding[] = [];
   const paragraphs = answer.split(/\n\s*\n/u);
@@ -389,7 +439,7 @@ export function courtAttributionFindings(answer: string): CourtFinding[] {
       const before = [...window.slice(0, at).matchAll(SIGNATURE)].at(-1);
       const start = Math.max(before ? before.index! + before[0].length : 0, at - 200);
       const tail = window.slice(at + match[0].length, at + match[0].length + 60);
-      const sentence = window.slice(start, at + match[0].length) + tail.split(/[;.\n]/u)[0];
+      const sentence = withoutSiblingItems(window.slice(start, at + match[0].length)) + tail.split(/[;.\n]/u)[0];
       const named = COURT_NAMES.filter(([group, pattern]) => {
         const found = pattern.exec(sentence);
         return found && !DENIED_COURT.test(sentence.slice(0, found.index)) && group !== undefined;

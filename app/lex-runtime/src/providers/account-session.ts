@@ -965,6 +965,39 @@ export function claudeCacheTtl(env: NodeJS.ProcessEnv = process.env): "5m" | "1h
   return env.LEX_CLAUDE_CACHE_TTL?.trim() === "1h" ? "1h" : "5m";
 }
 
+/** After the last answer of a conversation its five-minute entry is gone (its time runs from the start of the last round). */
+const CACHE_PAUSE_MS = 4 * 60_000;
+const CACHE_HOUR_MS = 60 * 60_000;
+const MAX_CONVERSATION_TTLS = 200;
+const conversationTtls = new Map<string, { ttl: "5m" | "1h"; endedAt: number | null }>();
+
+/**
+ * How long this conversation's read text is kept. A write for an hour costs 2 of the input price, for five minutes
+ * 1.25, a read 0.05-0.1 (Anthropic's price list, 2026-12-10): a follow-up after a longer pause wrote the whole
+ * conversation anew (230-300 thousand tokens). An hour from the first message for long work, and for any other
+ * conversation from its first return after a pause, which writes everything anyway; one question alone keeps five
+ * minutes. Once an hour, always an hour: the marks of one conversation are alike. LEX_CLAUDE_CACHE_TTL decides for all.
+ */
+export function claudeConversationTtl(caseKey: string | undefined, longWork = false, now = Date.now(), env: NodeJS.ProcessEnv = process.env): "5m" | "1h" {
+  if (!caseKey || /^(?:5m|1h)$/u.test(env.LEX_CLAUDE_CACHE_TTL?.trim() ?? "")) return claudeCacheTtl(env);
+  const held = conversationTtls.get(caseKey);
+  const pause = held?.endedAt ? now - held.endedAt : 0;
+  const ttl = held?.ttl === "1h" || longWork || (pause > CACHE_PAUSE_MS && pause < CACHE_HOUR_MS) ? "1h" : "5m";
+  conversationTtls.delete(caseKey);
+  conversationTtls.set(caseKey, { ttl, endedAt: held?.endedAt ?? null });
+  if (conversationTtls.size > MAX_CONVERSATION_TTLS) conversationTtls.delete(conversationTtls.keys().next().value!);
+  return ttl;
+}
+
+export function conversationAnswered(caseKey: string | undefined, now = Date.now()): void {
+  const held = caseKey ? conversationTtls.get(caseKey) : undefined;
+  if (held) held.endedAt = now;
+}
+
+/** The client's own marks for a conversation kept for an hour; an application's hour may not stand after its five minutes. */
+export const claudeTtlEnvironment = (ttl: "5m" | "1h"): NodeJS.ProcessEnv =>
+  ttl === "1h" ? { CLAUDE_CODE_PROMPT_CACHE_TTL: "1h", FORCE_PROMPT_CACHING_5M: undefined } : {};
+
 export function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env
@@ -3997,11 +4030,13 @@ const caseSections = new Map<string, CaseSections>();
 /** Test seam: no case has sent anything yet. */
 export function resetCaseSections(): void {
   caseSections.clear();
+  heldSystems.clear();
 }
 /** What names the thread in its first message and in every later one: the user's first question. */
 function threadQuestion(turns: readonly string[], own: string): string {
   const text = turns.length ? turns[0]!.replace(HISTORY_OPEN.trimStart(), "").replace(/^Użytkownik: /u, "") : (/\n\nCONVERSATION:\nUSER:\n([\s\S]*)$/u.exec(own)?.[1] ?? "");
-  return text.split("\n\n[DATA DZISIEJSZA")[0]!.trim().slice(0, 400);
+  // A symbol's number can change from message to message (a new address numbered first): the question is the same.
+  return text.split("\n\n[DATA DZISIEJSZA")[0]!.trim().replace(/\[PII:([A-Z_]+):\d+[^\]]*\]/gu, "[PII:$1]").slice(0, 400);
 }
 const sectionHeading = (section: string): string => section.split("\n", 1)[0]!;
 /** The same turn of the conversation apart from a few lines (a name newly replaced by its symbol). */
@@ -4010,6 +4045,50 @@ function sameTurn(turn: string, other: string): boolean {
   const others = other.split("\n");
   if (lines.length !== others.length) return false;
   return lines.filter((line, index) => line !== others[index]).length <= Math.max(1, lines.length * 0.2);
+}
+/**
+ * The system prompt a conversation has already sent, kept when a later message needs a few more modules. One module
+ * chosen by the second question ("słownik pojęć" of a contract's analysis) stood among the others, and everything
+ * after it was written anew: 258 thousand tokens for a question about two sections (live 2026-12-30). What is new or
+ * changed goes with the message; a part no longer chosen is named as not in force. With more than HELD_SHARE of the
+ * text different (another skill) the new system prompt is sent whole.
+ */
+const HELD_SHARE = 0.3;
+const HELD_PER_THREAD = 3;
+const heldSystems = new Map<string, string[]>();
+const SYSTEM_PARTS = /\n\n(?=(?:## MODUŁ: |# ))/u;
+function heldSystem(caseKey: string, turns: readonly string[], own: string, system: string): { system: string; added: string } {
+  const question = threadQuestion(turns, own);
+  if (!question) return { system, added: "" };
+  const key = `${caseKey}\n${question}`;
+  const held = heldSystems.get(key) ?? [];
+  heldSystems.delete(key);
+  heldSystems.set(key, held);
+  if (heldSystems.size > CASES_REMEMBERED) heldSystems.delete(heldSystems.keys().next().value!);
+  if (held.includes(system)) return { system, added: "" };
+  const parts = system.split(SYSTEM_PARTS);
+  const length = (items: readonly string[]) => items.reduce((sum, item) => sum + item.length, 0);
+  const now = new Set(parts);
+  const best = held
+    .map((earlier) => {
+      const before = earlier.split(SYSTEM_PARTS);
+      const sent = new Set(before);
+      return { earlier, added: parts.filter((part) => !sent.has(part)), gone: before.filter((part) => !now.has(part)) };
+    })
+    .sort((a, b) => length(a.added) - length(b.added))[0];
+  if (!best || length(best.added) > system.length * HELD_SHARE || length(best.gone) > system.length * HELD_SHARE) {
+    held.push(system);
+    if (held.length > HELD_PER_THREAD) held.shift();
+    return { system, added: "" };
+  }
+  const headings = new Set(best.added.map(sectionHeading));
+  const withdrawn = [...new Set(best.gone.map(sectionHeading))].filter((heading) => !headings.has(heading)).map((heading) => heading.replace(/^#+ /u, "").slice(0, 120));
+  const note = [
+    "# INSTRUKCJE STAŁE: UZUPEŁNIENIE (aplikacja)",
+    "Instrukcje z promptu systemowego obowiązują nadal. Części poniżej doszły w tej rozmowie; część o tym samym nagłówku zastępuje tamtą.",
+    ...(withdrawn.length ? [`W tym kroku nie stosuj części: ${withdrawn.join("; ")}.`] : [])
+  ].join("\n");
+  return { system: best.earlier, added: [note, ...best.added].join("\n\n") };
 }
 function withoutRepeatedCaseSections(caseKey: string, turns: readonly string[], own: string): { own: string; placed: Map<number, string[]> } {
   const question = threadQuestion(turns, own);
@@ -4075,7 +4154,8 @@ export function claudeCachedInput(
   prompt: string,
   images: LlmImage[] = [],
   stable?: string,
-  caseKey?: string
+  caseKey?: string,
+  ttl: "5m" | "1h" = claudeCacheTtl()
 ): { system: string | undefined; stdin: string; args: string[] } {
   const historyAt = stable?.lastIndexOf(HISTORY_OPEN) ?? -1;
   const findingsAt = stable?.lastIndexOf(FINDINGS_OPEN) ?? -1;
@@ -4116,20 +4196,23 @@ export function claudeCachedInput(
   const repeated = head.replace(key, () => "").replace(legend, () => "");
   const turnPart = `${legend ? `\n\n${legend.trim()}` : ""}${prompt.slice(head.length)}`;
   // AUTO has no such opening part (its skills follow the router): the modules of its first message are kept all the same.
-  const later = caseKey ? withoutRepeatedCaseSections(caseKey, turns, turnPart) : { own: turnPart, placed: new Map<number, string[]>() };
+  const held = caseKey ? heldSystem(caseKey, turns, turnPart, stable.slice(0, cut).trimEnd()) : { system: stable.slice(0, cut).trimEnd(), added: "" };
+  const later = caseKey ? withoutRepeatedCaseSections(caseKey, turns, held.added ? `\n\n${held.added}${turnPart}` : turnPart) : { own: turnPart, placed: new Map<number, string[]>() };
   const opening = later.placed.has(-1) ? [block(["SYSTEM (stałe w sprawie):", ...later.placed.get(-1)!].join("\n\n"))] : [];
   const lead = [...(repeated ? [block(repeated)] : []), ...opening];
   const growing = turns.length
     ? turns.flatMap((turn, index) => [block(turn), ...(later.placed.has(index) ? [block(["SYSTEM (stałe w sprawie):", ...later.placed.get(index)!].join("\n\n"))] : [])])
     : reports.map(block);
-  if (!growing.length) caseParts.push(...stageParts.splice(0));
+  // In the first message they stand after what the case repeats, too: before it, the second message found
+  // everything moved and wrote it anew (a pleading, skill-bench 2026-12-29: 205 thousand characters).
+  if (!growing.length && !lead.length) caseParts.push(...stageParts.splice(0));
   const marked = growing.at(-1) ?? lead.at(-1) ?? caseParts.at(-1);
-  if (marked) marked.cache_control = { type: "ephemeral", ttl: claudeCacheTtl() };
+  if (marked) marked.cache_control = { type: "ephemeral", ttl };
   const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
   const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), later.own.trimStart()].join("\n") : later.own;
   const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
   return {
-    system: stable.slice(0, cut).trimEnd(),
+    system: held.system,
     stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...caseParts, ...lead, ...growing, ...stageParts, ...after, ...own] } })}\n`,
     args: ["--input-format", "stream-json"]
   };
@@ -4897,6 +4980,8 @@ export class AccountSessionManager {
     onToolCall?: (call: NormalizedToolCall) => void;
     abortSignal?: AbortSignal;
     caseKey?: string;
+    /** ProviderStreamParams.longWork: the read text is kept for an hour from the first message. */
+    longWork?: boolean;
     continuityKey?: string;
     clientModel?: string | null;
     // Fresh host session: no resume, no recorded thread.
@@ -4949,7 +5034,8 @@ export class AccountSessionManager {
           : "The skills and modules of this step are in the instructions and the conversation. ") +
         "Use the mcp__lex tools for legal verification, case law and legal sources. Do not access anything else. " +
         "A resumed host session is continuity context only: never reuse facts from earlier host turns unless they are also in the current Lex Machina request.";
-      const input = claudeCachedInput(args.prompt, args.images, args.stableSystem, args.caseKey);
+      const ttl = claudeConversationTtl(args.caseKey, args.longWork);
+      const input = claudeCachedInput(args.prompt, args.images, args.stableSystem, args.caseKey, ttl);
       const systemFile = input.system ? await writeClaudeSystemFile(workDir, systemPrompt, input.system) : undefined;
       const run = (tail: string[]) =>
         runCli(
@@ -4967,6 +5053,7 @@ export class AccountSessionManager {
           {
             settleOnStdout: claudeResultReady,
             firstOutputTimeoutMs: CLAUDE_FIRST_OUTPUT_TIMEOUT_MS,
+            env: claudeTtlEnvironment(ttl),
             ...(args.onText ? { onStdoutLine: claudeStdoutLines(args.onText)! } : {})
           }
         );
@@ -4997,6 +5084,7 @@ export class AccountSessionManager {
       }
       return parsed.text;
     } finally {
+      conversationAnswered(args.caseKey);
       await bridge.close().catch(() => undefined);
       await fsp.rm(workDir, { recursive: true, force: true }).catch(() => {});
     }
@@ -5974,6 +6062,7 @@ async function streamAccountSessionText(
       ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
       ...(params.continuityKey ? { continuityKey: params.continuityKey } : {}),
       ...(params.caseKey ?? params.accountCacheFrom?.caseKey ? { caseKey: params.caseKey ?? params.accountCacheFrom!.caseKey! } : {}),
+      ...(params.longWork ? { longWork: true } : {}),
       clientModel: accountSessionClientModel(provider, params.model),
       fresh: params.accountContinuity === "none"
     });

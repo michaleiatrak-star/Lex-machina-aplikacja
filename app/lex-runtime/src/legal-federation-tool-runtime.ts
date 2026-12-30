@@ -152,6 +152,17 @@ const RULING_SOURCES = new Set<string>(["sp", "sn", "tk", "etpcz"]);
 const MAX_RULING_PORTIONS = 15;
 const PORTION_CHARS = 20_000;
 
+// SAOS lists rulings of common courts under the portal's own document id; read from SAOS it was searched as a case
+// number and not found, three calls lost in one answer (live analysis 2026-12-30).
+const PORTAL_DOCUMENT = /^\d{15}_[IVXLC]+_[\p{L}\d_]+_Uz_\d{4}-\d{2}-\d{2}_\d+$/u;
+export function sourceOfDocument<T extends string | null | undefined>(source: T, documentId: unknown): T | "sp" {
+  return source === "saos" && typeof documentId === "string" && PORTAL_DOCUMENT.test(documentId.trim()) ? "sp" : source;
+}
+/** "szukaj" of eurlex_tekst takes a list; one phrase given as text was refused. */
+export function nativeArguments(tool: string, args: Record<string, unknown>): Record<string, unknown> {
+  return tool === "eurlex_tekst" && typeof args.szukaj === "string" ? { ...args, szukaj: [args.szukaj] } : args;
+}
+
 export const NATIVE_GET: Record<
   SourceId,
   (documentId: string) => NativeRequest
@@ -2279,8 +2290,11 @@ export class LegalFederationToolRuntime {
     }
 
     const source =
-      sourceFrom(
-        call.input
+      sourceOfDocument(
+        sourceFrom(
+          call.input
+        ),
+        call.name === GET_TOOL ? call.input.documentId : undefined
       );
     if (!source) {
       throw new Error(
@@ -2460,7 +2474,7 @@ export class LegalFederationToolRuntime {
       const content =
         await this.client.call(
           tool,
-          args
+          nativeArguments(tool, args)
         );
       return annotateFederatedLegalContent(
         source,

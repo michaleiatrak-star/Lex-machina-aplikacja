@@ -332,8 +332,17 @@ export class VerificationLedger {
   // matter ("pozew o 48 000 zł"), not a statutory rate or term to verify.
   private readonly factAmounts = new Set<string>();
 
-  addFactAmount(key: string): void {
-    if (key) this.factAmounts.add(key);
+  private readonly amountOrigins = new Map<string, string>();
+
+  /** `origin`: the announcement or calculation it comes from, kept in the case's memory (thread-figures.ts). */
+  addFactAmount(key: string, origin?: string): void {
+    if (!key) return;
+    this.factAmounts.add(key);
+    if (origin) this.amountOrigins.set(key, origin);
+  }
+
+  amountOrigin(key: string): string | undefined {
+    return this.amountOrigins.get(key);
   }
 
   factAmountKeys(): string[] {

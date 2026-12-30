@@ -487,7 +487,7 @@ export function copyProgress(db: CaseLawDatabase, source: CaseLawSource): string
   const check = db.state<CopyCheck>(`${source}:COPY_CHECK`);
   const read = state.done ? "wczytana" : `plik ${Math.min(state.file + 1, state.files.length)}/${state.files.length}`;
   const left = db.copies(source);
-  return `; kopia ${set.dataset}: ${read}, ${state.stored} dokumentów; do potwierdzenia w źródle ${left}`
+  return `; kopia ${set.dataset}: ${read}, ${state.stored} dokumentów; do potwierdzenia w źródle ${left}${left ? (source === "SP" ? " (są w bazie i w wyszukiwaniu; potwierdzane przy powołaniu, bo portal po kilkunastu tekstach żąda kodu)" : " (są w bazie i w wyszukiwaniu)") : ""}`
     + (check?.checked ? `; porównane ze źródłem ${check.checked}, ${check.minor === undefined ? `różnice ${check.differed} (także sam układ tekstu)` : `różnice tylko w zapisie ${check.minor}, w treści albo metryce ${check.differed}`} (zastąpione tekstem urzędowym)` : "");
 }
 

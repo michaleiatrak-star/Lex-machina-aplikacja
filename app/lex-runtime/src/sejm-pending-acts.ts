@@ -210,6 +210,8 @@ export function placeLegislativeNotes(text: string, notes: Array<{ anchors: stri
     // The paragraph's last line (a list item ends at its own line).
     let end = index;
     while (end + 1 < lines.length && lines[end + 1]!.trim() && !/^\s*(?:[-*]|\d+\.|\||#)/u.test(lines[end + 1]!)) end += 1;
+    // A point of a list: after the whole list, never between two of its points (live answer 2026-12-29).
+    if (/^\s*(?:[-*]|\d+\.)\s|^\s+\S/u.test(lines[index]!)) while (end + 1 < lines.length && /^\s*(?:[-*]|\d+\.)\s|^\s+\S/u.test(lines[end + 1]!)) end += 1;
     after.set(end, [...(after.get(end) ?? []), note.line]);
   }
   const out: string[] = [];

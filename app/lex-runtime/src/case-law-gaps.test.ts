@@ -135,6 +135,13 @@ describe("błędy, przez które powstawały braki", () => {
       for (let run = 0; run < 3 && !gapsFailed(context(db), "SN", message, broken); run += 1);
       expect(hours(db)).toBe(expected);
     }
+    // A pause of a day saved by an earlier version after a broken connection is not waited out (user 2026-12-29).
+    for (const [error, due] of [["fetch failed (Response does not match the HTTP/1.1 protocol (Invalid header value char))", true], ["The operation was aborted due to timeout (TIMEOUT)", true], ["SP_CAPTCHA: kod z obrazka", false]] as const) {
+      const db = database();
+      gapsFailed(context(db), "SN", error, false);
+      expect(hours(db)).toBe(24);
+      expect(gapsDue(db, fakeSource(new Map()).probe(db), now())).toBe(due);
+    }
     const db = database();
     const { probe } = fakeSource(new Map());
     gapsFailed(context(db), "SN", "fetch failed", true);

@@ -1,4 +1,6 @@
-import { genericEdit } from "./document-edit.js";
+import { amendsDocument, asksToEdit, completesDocument, deliveredEditSkill, genericEdit, skillOfKind } from "./document-edit.js";
+import { conversationDocument, editInstructions } from "./edit-target.js";
+import { omittedAnchors, omittedAnchorsNotice } from "./draft-regression.js";
 import type { StepFindings } from "./workflow-findings.js";
 import type { WorkflowLane } from "./workflow-lane.js";
 import { enterSourceScope } from "./domain-sources.js";
@@ -145,6 +147,7 @@ import {
   threadEvidencePrompt,
   type ThreadEvidence
 } from "./thread-evidence.js";
+import { figureUsable, openFields, turnFigures, type ThreadFigure } from "./thread-figures.js";
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
 import { CASE_TITLE_INPUT_CHARS, CASE_TITLE_PROMPT, cleanCaseTitle } from "./case-title.js";
 import { MAX_SUMMARY_CHARS } from "./thread-summary.js";
@@ -240,7 +243,9 @@ import {
 } from "./guide-session-state.js";
 import {
   evaluateGateIInvariants,
-  type GateIInvariantReport
+  type GateIInvariantReport,
+  citedClaim,
+  onlyAnchoredRulings
 } from "./gate-i-invariants.js";
 import {
   blockGateITurn,
@@ -316,7 +321,7 @@ import { domainHintPrompt, parseFlashRouting, PERJURY_CAUTION, rankDomains, sign
 import { arbitrateDomains, borderlineCandidates, domainFallbackChoice, domainFallbackTarget, fallbackDomains } from "./domain-fallback.js";
 import { isNonLegalMessage } from "./turn-gate.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
-import { letterHeadingDomains, orderTurnDomains } from "./cited-domains.js";
+import { letterHeadingDomains, orderTurnDomains, threadDomain } from "./cited-domains.js";
 import { issueKey } from "./case-work.js";
 import { longDocumentRule } from "./long-document.js";
 import { CourtToolRuntime } from "./courts/court-tool-runtime.js";
@@ -371,7 +376,7 @@ import { CONTRACT_TYPE_LABELS, SUBJECT_LABELS, SUBJECT_MODULES, articleUnit, con
 import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { sourceFigures, unusedSourceDocuments, unusedSourcesWarning } from "./document-source.js";
 import { registryConsistencyText, registryFactsText } from "./privacy/registry-enrichment.js";
-import { peselCheckText } from "./privacy/pesel-check.js";
+import { letterPeselNotice, peselCheckText } from "./privacy/pesel-check.js";
 import { documentQuoteFindings, quoteCorrectionPrompt, statuteQuoteFindings } from "./quote-source-check.js";
 import { SOURCES_BY_KIND } from "./legal-federation-tool-runtime.js";
 import { deadlineCorrectionPrompt, deadlineFindings as miscountedDeadlines, deadlineWarning, markWrongDeadlines } from "./deadline-check.js";
@@ -380,10 +385,12 @@ import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, c
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { judgeReplies } from "./judge-replies.js";
+import { isStatutoryRate } from "./statutory-interest.js";
+import { actNameOnly } from "./core-law-verification.js";
 import { answerContractLines, answerLetterLines, answerLetterMarkup, contractText, letterText as answerLetterText } from "./answer-document.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { keepReadFigures, readFiguresText } from "./read-figures.js";
-import { earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
+import { earlierCountedKeys, earlierNoticeRates, earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
 import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
@@ -544,6 +551,8 @@ export type SessionExecutionRequest = {
   caseSignatureSearch?: Pick<CaseFileAccess, "search">;
   // Runtime-only (never parsed from HTTP): the court of the case from its memory (case-court.ts).
   caseCourt?: CaseCourt;
+  // Runtime-only (never parsed from HTTP): kinds of the case's generated files put into the message to be changed.
+  editedDocuments?: ReadonlyArray<{ kind: string; label: string; category: string; evidence: boolean }>;
   // Runtime-only (never parsed from HTTP): the matter's evidence memory from
   // the encrypted case workspace.
   threadEvidence?: ThreadEvidence;
@@ -1191,6 +1200,9 @@ export type SessionExecutionInternalState = {
   factAmounts?: string[];
   // Courts and rates this turn's tools gave, for the matter's next step.
   lookups?: ThreadLookup[];
+  // Sums and rates of this answer with their check, and its empty fields (thread-figures.ts).
+  figures?: ThreadFigure[];
+  openFields?: string[];
   // The last reading's edits of the contract (contract-final-edits.ts), with the real data back.
   contractEdits?: ContractEdit[];
   auditEvents: AuditEvent[];
@@ -1312,7 +1324,15 @@ const MATERIAL_PASTED_CHARS = 1_500;
 const MATERIAL_IN_WORDS_SKILLS = new Set(["chronologia-sprawy-v1", "analiza-sadowa-v6", "analizator-dowodow-v3", "przesluchanie-swiadkow-v2-min90"]);
 const EVENT_DATE = /(?<![\d.])\d{1,2}\.\d{1,2}(?:\.\d{2,4})?(?![\d.])|(?<![\p{L}])\d{1,2}\s+(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)(?![\p{L}])/giu;
 const EVIDENCE_WORDS = /(?<![\p{L}])(?:zezna\p{L}*|świad\p{L}*|monitoring\p{L}*|nagrani\p{L}*|protok\p{L}*|opini\p{L}*\s+biegł\p{L}*|dowod\p{L}*|dowód|faktur\p{L}*|korespondencj\p{L}*|wiadomoś\p{L}*|SMS\p{L}*|e-?mail\p{L}*)(?![\p{L}])/giu;
+/** A short contract pasted into the message: its own sections (live 2026-12-30: six sections of a lease, asked for again). */
+function pastedContract(message: string): boolean {
+  const sections = new Set([...message.matchAll(/(?:^|\n)\s*§\s*(\d+[a-z]?)(?!\d)/gu)].map((match) => match[1])).size;
+  const points = new Set([...message.matchAll(/(?:^|\n)\s*(\d{1,2})[.)]\s+\p{Lu}/gu)].map((match) => match[1])).size;
+  return (sections >= 3 && message.length >= 300) || (points >= 4 && message.length >= 600);
+}
+
 export function materialInWords(skill: string, message: string): boolean {
+  if (skill === "analizator-umow-v1") return pastedContract(message);
   if (!MATERIAL_IN_WORDS_SKILLS.has(skill)) return false;
   const dates = message.match(EVENT_DATE)?.length ?? 0;
   const evidence = new Set((message.match(EVIDENCE_WORDS) ?? []).map((word) => word.toLocaleLowerCase("pl").slice(0, 5))).size;
@@ -2839,11 +2859,13 @@ export class SafeSessionExecutor implements SessionExecutor {
     const legalTurnWithModel = !offline && !request.model.startsWith("local/");
     // Signatures of the case's materials named in earlier turns: still from the case, here too.
     for (const signature of memory?.caseReferences ?? []) ledger.addMaterialCase(signature);
+    // Sums and rates given, counted or confirmed in earlier turns stay so (thread-figures.ts); marked ones do not count.
+    for (const figure of memory?.figures ?? []) if (figureUsable(figure)) ledger.addFactAmount(figure.key);
     if (
       memory &&
       // A conversational turn reads no provisions: no ELI round trip for them.
       !request.conversationalOnly &&
-      (memory.provisions.length || memory.sources.length || memory.skills.length || memory.lastPath || memory.lookups?.length)
+      (memory.provisions.length || memory.sources.length || memory.skills.length || memory.lastPath || memory.lookups?.length || memory.figures?.length || memory.openFields?.length)
     ) {
       // Offline: no ELI round trip — the provisions go back to the local copy.
       const reuse = this.actFreshness && !offline
@@ -3812,6 +3834,23 @@ export class SafeSessionExecutor implements SessionExecutor {
               return figures.length ? { ...document, figures } : document;
             })
         : [];
+    // A document of the user's to change or complete: the whole of it comes back, its gaps filled from the case.
+    // Meant is the document sent with the message, else the letter of this conversation; passages the case
+    // search found are neither ("uzupełnij dane" after a letter written in the chat went to a pozew of the files).
+    const editAsked = legalTurn && (asksToEdit(pathFacts.query) || completesDocument(pathFacts.query)) && !ANALYSIS_INTENT.test(pathFacts.query);
+    const sentDocuments = [
+      ...recognisedDocuments.filter((document) => attachments.some((attachment) => attachment.documentId === document.documentId && attachment.selectedByUser)),
+      ...(request.editedDocuments ?? [])
+    ];
+    const chatDocument = editAsked && !sentDocuments.length ? conversationDocument(protectedQuery) : null;
+    // The letter of this conversation is changed or completed: its domain is the one the thread is in.
+    const amendsThread = editAsked && !sentDocuments.length && laterTurn(request.query);
+    const chatDocumentKind = chatDocument ? classifyDocument({ text: chatDocument }) : null;
+    const editMaterials = sentDocuments.length ? sentDocuments : chatDocumentKind ? [chatDocumentKind] : [];
+    const ownEdit =
+      editAsked && !request.documentAstOutput && !request.processWorkflowContext && !request.courtWorkflowContext && !request.chronologyWorkflowContext && !request.orderedCaseWorkflowContext &&
+      (editMaterials.length ? deliveredEditSkill(pathFacts.query, editMaterials) !== null : completesDocument(pathFacts.query));
+    if (ownEdit) pathSections.push(editInstructions({ targets: chatDocument ? 0 : editMaterials.filter((material) => skillOfKind(material) !== null).length, completing: completesDocument(pathFacts.query) }));
     if (recognisedDocuments.length || pastedFiles.length) {
       if (recognisedDocuments.length) {
         audit.record("gate", "DOCUMENT_KINDS", "OK", {
@@ -4486,10 +4525,17 @@ export class SafeSessionExecutor implements SessionExecutor {
         const later = laterTurn(request.query);
         // The message itself, not the thread: a workflow's question text holds all its messages.
         const message = withoutOutputContract(latestUserTurn(request.query));
+        // The domain the earlier messages were answered in, decided message by message as it was then. Ranked as one
+        // text, "Uzupełnij dane: numer zamówienia" made a tax matter of a complaint about a laptop (2026-12-30).
+        const keptDomain = later ? threadDomain(earlierUserTurns(request.query).map((earlier) => withoutOutputContract(earlier)), {
+          cited: (text) => allowed(citedIn(text)),
+          matter: (text, strongOnly) => allowed(ofMatter(text, strongOnly))
+        }) : undefined;
+        if (amendsThread && keptDomain) return keptDomain;
         return (
           (later ? allowed(citedIn(message)) ?? allowed(ofMatter(message, true)) : undefined) ??
           allowed(cited) ??
-          (later ? allowed(citedIn(thread)) ?? allowed(ofMatter(thread)) : undefined) ??
+          (later ? keptDomain ?? allowed(citedIn(thread)) ?? allowed(ofMatter(thread)) : undefined) ??
           allowed(ofMatter(caseText)) ??
           allowed(ofMatter(thread)) ??
           allowed(headings ? ofMatter(headings) : undefined) ??
@@ -4583,10 +4629,13 @@ export class SafeSessionExecutor implements SessionExecutor {
       const threadDomains = laterTurn(request.query)
         ? earlierUserTurns(request.query)
             .map((earlier) => withoutOutputContract(earlier))
+            .filter((earlier, index, all) => index === all.length - 1 || !amendsDocument(earlier))
             .map((earlier) => orderTurnDomains(this.registry, earlier, [], rankDomains(this.registry, this.flashRoutes(), earlier)))
-            .find((ranked) => ranked[0]?.strong) ?? []
+            .filter((ranked) => ranked[0]?.strong || (amendsThread && ranked.length > 0))
+            .sort((a, b) => Number(Boolean(b[0]?.strong)) - Number(Boolean(a[0]?.strong)))[0] ?? []
         : [];
-      const followUp = !plainQuestion.length && !headingDomains.length && laterTurn(request.query) && (!request.auxiliaryText || threadDomains.length > 0);
+      const keepsDomain = amendsThread && threadDomains.length > 0;
+      const followUp = keepsDomain || (!plainQuestion.length && !headingDomains.length && laterTurn(request.query) && (!request.auxiliaryText || threadDomains.length > 0));
       // Asked also where a strong phrase settles it: the phrases and the vote agreeing are right in 97%, disagreeing in
       // 58% (2026-12-24, 547 strong questions of routing-dr-50): then the arbiter below decides.
       // In a language of the chosen country's acts (Rwanda: English, French, Kinyarwanda) the acts themselves vote.
@@ -4606,7 +4655,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       // nowhere; pointing elsewhere it goes the usual way.
       const votedDomain = meaning ? Object.entries(meaning.domains).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
       const threadFirst = threadDomains[0]?.skill;
-      const inThread =
+      const inThread = keepsDomain ||
         Boolean(threadFirst) &&
         !headingDomains.length &&
         !ownDomains.some((domain) => domain.strong) &&
@@ -4926,7 +4975,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       // The matter's own files (case search on) count as delivered case files for a
       // request to analyse the matter ("całościowa analiza sprawy").
       const materials = [
-        ...recognisedDocuments,
+        ...(editAsked && editMaterials.length ? editMaterials : recognisedDocuments),
         ...(request.caseFiles && !recognisedDocuments.length && ANALYSIS_INTENT.test(pathFacts.query)
           ? [{ category: "AKTA", evidence: false, label: "akta sprawy" }]
           : [])
@@ -5183,6 +5232,14 @@ export class SafeSessionExecutor implements SessionExecutor {
     // The head shared by every case on this path (identity, the mandatory path's modules): the
     // provider caches the system prompt up to its end; skill-specific resources and the tools
     // of this case follow it.
+    // Those gates' files as they stand in this turn's part: the engine leaves out the ones the skill's contract,
+    // the same in every turn, holds itself.
+    const turnGateFiles = new Map(
+      pathSections.flatMap((section): Array<[string, string]> => {
+        const resource = /^# MANDATORY PATH RESOURCE: (\S+)\n/u.exec(section)?.[1];
+        return resource && turnScoped.has(resource) ? [[resource, section]] : [];
+      })
+    );
     const sharedPath = (section: string): boolean => stablePath(section) && section.startsWith("# MANDATORY PATH RESOURCE:");
     // The tools' descriptions are fixed texts (the same for every question of a case): in the
     // cached head, not rewritten to the cache with every question and correcting round (~22k
@@ -5473,6 +5530,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           }
         : {}),
       resourcesInContext: [...contextResources],
+      turnGateFiles,
       criminalMatter: pathFacts.criminal,
       ...(request.contractWorkflowContext
         ? {
@@ -6410,7 +6468,10 @@ export class SafeSessionExecutor implements SessionExecutor {
         });
       }
     }
-    if ((missingGates.length || supervisedMissing.length) && skippedRounds.includes("ścieżka obowiązkowa")) {
+    // "Skróć raport": the analysis with its control blocks is in the answer above; a note on the shortened text that
+    // the blocks are missing told the reader nothing (live report 2026-12-29).
+    const shortenedAnswer = editAsked && /(?<![\p{L}])(?:skró[ćct]|streść|streszcz|upro[śs][ćc]|krócej|kr[óo]tsz)/iu.test(pathFacts.query) && earlierUserTurns(request.query).length > 0;
+    if (!shortenedAnswer && (missingGates.length || supervisedMissing.length) && skippedRounds.includes("ścieżka obowiązkowa")) {
       modelOutput += `\n\n[ŚCIEŻKA OBOWIĄZKOWA — w odpowiedzi brak: ${[...missingGates.map(missingGateLabel), ...supervisedMissing.map((check) => check.id)].join(", ")}]`;
     }
 
@@ -6752,6 +6813,28 @@ export class SafeSessionExecutor implements SessionExecutor {
         ? splitTrailingDisclaimer(modelOutput)
         : { body: modelOutput, disclaimer: null };
     if (modelDisclaimer.disclaimer) modelOutput = modelDisclaimer.body;
+    // What the corrected document left out of the one it changes is named under it; no round of the model.
+    if (ownEdit && !request.contractWorkflowContext) {
+      const targets = [
+        ...recognisedDocuments.filter((document) => sentDocuments.includes(document) && skillOfKind(document) !== null).map((document) => attachments.find((attachment) => attachment.documentId === document.documentId)!.chunks.map((chunk) => chunk.text).join("\n")),
+        ...(chatDocument ? [chatDocument] : []),
+        ...(request.editedDocuments?.length === 1 ? [protectedQuery.split("PISMO DO ZMIANY (plik przygotowany wcześniej w tej sprawie):").at(-1)!] : [])
+      ];
+      const corrected = answerLetterText(modelOutput) ?? contractText(modelOutput);
+      const omitted = targets.length === 1 && corrected ? omittedAnchors(targets[0]!, corrected) : [];
+      if (omitted.length) {
+        modelOutput = `${modelOutput.trimEnd()}\n\n${omittedAnchorsNotice(omitted)}`;
+        audit.record("gate", "EDIT_KEEPS_DOCUMENT", "DEGRADED", { omitted: omitted.length });
+      } else if (corrected && targets.length === 1) audit.record("gate", "EDIT_KEEPS_DOCUMENT", "OK", {});
+    }
+    if (legalTurn && !request.documentAstOutput) {
+      const letter = answerLetterText(modelOutput);
+      const notice = letter ? letterPeselNotice(letter, modelOutput, chatPrivacyVault) : "";
+      if (notice) {
+        modelOutput = `${modelOutput.trimEnd()}\n\n${notice}`;
+        audit.record("gate", "LETTER_PESEL_CHECK", "DEGRADED", {});
+      }
+    }
     // A document AST goes through the gates as lines, one per text node, and back to JSON at
     // the end (ast-text-lines.ts): the act, the quote and the markers of a provision are its own.
     const astLines = request.documentAstOutput ? astTextLines(modelOutput) : null;
@@ -6770,6 +6853,13 @@ export class SafeSessionExecutor implements SessionExecutor {
           ledger,
           requestedHistoricalAsOf
         );
+      if (coreLawIndex) {
+        for (const call of automaticVerificationPlan.calls) {
+          const { act, claim } = call.input as { act?: string; claim?: string };
+          const name = act && claim ? actNameOnly(coreLawIndex, act) : act;
+          if (name && name !== act) call.input = { ...call.input, act: name, claim: claim!.replace(act!, name) };
+        }
+      }
       if (
         automaticVerificationPlan.calls.length > 0 &&
         verificationTools
@@ -7106,6 +7196,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     const readNow = caseSourceTexts.filter((text) => !failedSourceResult(text));
     // An exchange rate read in this turn is sourced in every answer, a contract's analysis included.
     for (const key of sourcedRates(modelOutput, [threadUserText(request.query), earlierSourcedLines(request.query), readFiguresText(figuresCase()), ...readNow, ...readCaseTexts])) ledger.addFactAmount(key);
+    for (const key of earlierCountedKeys(earlierSourcedLines(request.query), isStatutoryRate)) ledger.addFactAmount(key);
     if (checksOn && !astLines && !request.documentAstOutput && leadingSkill !== "analizator-umow-v1") {
       const verified = ledger.all().filter((record) => record.status === "VERIFIED" && record.evidence);
       const read = readNow;
@@ -7119,6 +7210,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         readTexts: [earlier, readFiguresText(figuresCase()), ...verified.map((record) => record.evidence!), ...read],
         provisionsRead: (sentence) => statuteClaimsInLine(sentence).every((claim) => ledger.latest(claim)?.status === "VERIFIED")
       }, storedDraft?.text ?? null);
+      for (const key of earlierNoticeRates(earlier)) ledger.addFactAmount(key);
       // Counted from sourced figures ("4 000 × 15,75% × 27/365 = 46,60 zł"): the case's own sum, no mark.
       for (const key of fielded.derived) ledger.addFactAmount(key);
       if (fielded.figures.length) {
@@ -7396,6 +7488,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         execution.workflowPlan.executionSkill
           ? {
               checkpointTurn: true,
+              ...(amendsThread ? { correction: true } : {}),
               ...(request.processRenderOnly ? { processRenderStage: request.processRenderOnly.stage } : {}),
               ...(request.processWorkflowContext
                 ? {
@@ -7424,7 +7517,9 @@ export class SafeSessionExecutor implements SessionExecutor {
                   }
                 : {})
             }
-          : undefined
+          : amendsThread
+            ? { correction: true }
+            : undefined
       );
     const workflowOutputBlocked =
       workflowOutput.result ===
@@ -7998,9 +8093,20 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(() => {
         const names: Record<string, string> = { LEGAL_CITATIONS: "przepisów", CASE_SIGNATURES: "sygnatur orzeczeń", DOCUMENT_CITATIONS: "cytatów z dokumentów" };
         // A figure left with ⚠️ is not a failed check of the provisions: the line above already says so.
-        const provision = finalization.findings.some((finding) => finding.status !== "VERIFIED" && finding.reference.kind !== "amount");
+        const provision = finalization.findings.some((finding) => finding.status !== "VERIFIED" && finding.reference.kind !== "amount" && finding.reference.kind !== "case" && citedClaim(finding));
         const blocked = gateI.checks.filter((item) => item.id in names && item.result === "BLOCKED" && (item.id !== "LEGAL_CITATIONS" || provision)).map((item) => names[item.id]!);
-        return blocked.length ? [`kontrola ${blocked.join(", ")} nie przeszła — sprawdź oznaczone miejsca, zanim oprzesz się na odpowiedzi lub złożysz pismo`] : [];
+        if (!blocked.length) return [];
+        // Named, so the reader can find them: "sprawdź oznaczone miejsca" stood over an answer with no ⚠️ at all (live
+        // analysis 2026-12-29).
+        const open = finalization.findings.filter((finding) => finding.status !== "VERIFIED" && finding.reference.kind !== "amount");
+        // Rulings fetched from the court's own database and marked 🟨 are no failed check: what is left is their thesis (live
+        // analysis 2026-12-29: "kontrola … sygnatur orzeczeń nie przeszła" over two rulings read at the courts' portal).
+        const anchored = onlyAnchoredRulings(finalization) ? [...new Set(open.filter((finding) => finding.reference.kind === "case").map((finding) => finding.reference.claim))] : [];
+        const failing = blocked.filter((name) => !(anchored.length && name === names.CASE_SIGNATURES));
+        const read = anchored.length ? [`orzeczenia oznaczone 🟨 (${anchored.slice(0, 6).join(", ")}${anchored.length > 6 ? " i inne" : ""}) pobrano z bazy sądu, ale ich tezy nie potwierdzono dosłownym cytatem — przeczytaj je przed powołaniem`] : [];
+        if (!failing.length) return read;
+        const failed = [...new Set(open.filter((finding) => !finding.reference.lineText.includes("⚠️") && !anchored.includes(finding.reference.claim)).map((finding) => finding.reference.claim))];
+        return [...read, `kontrola ${failing.join(", ")} nie przeszła — sprawdź ${failed.length ? `${failed.slice(0, 6).join(", ")}${failed.length > 6 ? " i inne" : ""} oraz miejsca oznaczone ⚠️` : "oznaczone miejsca"}, zanim oprzesz się na odpowiedzi lub złożysz pismo`];
       })(),
       ...(statusConsistencyBlocked ? ["ten sam przepis ma w odpowiedzi różne oznaczenia weryfikacji — przyjmij ostrożniejsze (⚠️)"] : []),
       ...(workflowResourcesBlocked ? ["nie wszystkie materiały tego rodzaju pracy zostały wczytane"] : []),
@@ -8621,6 +8727,14 @@ export class SafeSessionExecutor implements SessionExecutor {
           caseDates: ledger.sourcedCaseDates(),
           factAmounts: ledger.factAmountKeys(),
           ...(turnLookups.length ? { lookups: turnLookups } : {}),
+          figures: turnFigures({
+            answer: presentedText,
+            given: [latestUserTurn(request.query), ...attachments.map((attachment) => attachment.chunks.map((chunk) => chunk.text).join("\n"))],
+            confirmed: new Set(ledger.factAmountKeys()),
+            originOf: (key) => ledger.amountOrigin(key),
+            at: new Date().toISOString()
+          }),
+          ...(answerLetterText(presentedText) ? { openFields: openFields(answerLetterText(presentedText)!) } : {}),
           ...(contractEdits
             ? { contractEdits: contractEdits.edits.map((edit) => ({ from: restoreWithReport(edit.from, chatPrivacyVault).text, to: restoreWithReport(edit.to, chatPrivacyVault).text })) }
             : {}),

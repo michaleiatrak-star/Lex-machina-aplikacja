@@ -78,6 +78,7 @@ const CONTROL_LINE =
 const WORKING_PART = /^[\s*_]*(?:część\s+robocza|(?:materiał|notatki?)\s+robocz\p{L}*|.{0,60}\(?(?:nie\s+wysyłać|nie\s+wysyłaj|tylko\s+dla\s+(?:prawnika|kancelarii)))(?![\p{L}])/iu;
 const LETTER_CLOSED = /^[\s*_]*(?:załączniki?\s*:?|z\s+(?:poważaniem|wyrazami)|(?:[….]\s?){4,}|_{4,}|\[?(?:własnoręczny\s+)?podpis)/iu;
 const ANNEX = /^[\s*_]*załącznik\s+(?:(?:nr|numer)\s*)?(?:\d|[A-Z](?![\p{L}])|[IVX]+(?![\p{L}]))/iu;
+const CHANGES_NOTE = /^[\s*_]*(?:co\s+(?:zmieni|uzupełni|popraw)|(?:lista\s+|wykaz\s+)?zmian[ay]?\s*:|zmienion[oe]|uzupełnion[oe]|do\s+(?:uzupełnienia|sprawdzenia)|przed\s+(?:złożeniem|wysłaniem))/iu;
 const RULE_LINE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u;
 /** Where the part after the letter begins among the answer's lines, the title at `titleAt`; -1 when none does. */
 function workingPartAt(lines: readonly string[], titleAt: number): number {
@@ -89,7 +90,9 @@ function workingPartAt(lines: readonly string[], titleAt: number): number {
     if (closed && RULE_LINE.test(lines[index]!)) {
       const next = lines.findIndex((line, at) => at > index && line.trim() !== "");
       // A numbered annex under a rule belongs to the document: a lease lost its annexes 2 to 8 there (2026-12-27).
-      if (next > 0 && plainLine(lines[next]!).heading && !ANNEX.test(plainLine(lines[next]!).text)) return index;
+      const after = next > 0 ? plainLine(lines[next]!) : null;
+      // "**Co zmieniono:** …" the same without a heading (live correction 2026-12-29).
+      if (after && (after.heading || CHANGES_NOTE.test(after.text)) && !ANNEX.test(after.text)) return index;
     }
   }
   return -1;
@@ -128,7 +131,12 @@ function plainLine(line: string): { text: string; heading: boolean } {
 // letter; they are no title of it ("WEZWANIE DO ZAPŁATY" is).
 const CONTRACT_LABEL = /^(?:TREŚĆ|PROJEKT|TEKST)\s+(?:PISMA|DOKUMENTU|UMOWY|WEZWANIA|WNIOSKU)\s*:?$/u;
 
+// A title of one word ("POZEW" over "o zapłatę"): not known, the pleading had no file and the notes for the lawyer
+// went into the middle of it (live test 2026-12-29).
+const ONE_WORD_TITLE = /^(?:POZEW|APELACJA|ZAŻALENIE|SPRZECIW|WNIOSEK|SKARGA|ZARZUTY|ODWOŁANIE|REPLIKA|DUPLIKA|WEZWANIE|ZAWIADOMIENIE|OŚWIADCZENIE|WYPOWIEDZENIE|REKLAMACJA|INTERWENCJA|PONAGLENIE|PETYCJA)$/u;
+
 function titleLike(text: string): boolean {
+  if (ONE_WORD_TITLE.test(text.replace(/[*_]/gu, "").trim())) return true;
   if (LIST_ITEM.test(text) || text.length > 200 || CONTRACT_LABEL.test(text.replace(/[*_]/gu, "").trim())) return false;
   const letters = [...text.replace(/\[[^\]]*\]/gu, "")].filter((char) => /\p{L}/u.test(char));
   if (letters.length < 8) return false;
@@ -209,7 +217,8 @@ function blocksOf(lines: Array<{ text: string; heading: boolean }>): Array<{ lin
   return blocks;
 }
 
-const PETITUM = /(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą|wzywam|wzywamy)(?![\p{L}])/iu;
+const PETITUM = /(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą|wzywam|wzywamy|żądam|żądamy|domagam\s+się|domagamy\s+się)(?![\p{L}])/iu;
+const LETTER_START = /^[#=*_\s-]*TREŚĆ\s+PISMA(?![\p{L}])/iu;
 const LETTER_END = /^[-=*_\s]*KONIEC\s+PISMA(?![\p{L}])/iu;
 
 /** The lines of the answer its letter takes: from the court or the place and date above the title to the report below it. */
@@ -218,11 +227,18 @@ export function answerLetterLines(answer: string): { from: number; to: number } 
   const lines = written.map((line) => plainLine(line).text);
   // The title with the motions under it, no other title between them: an answer may open with a report under its own
   // capitals and mention motions there, and a letter ends with "wnoszę jak na wstępie".
-  const titleAt = lines.findIndex((line, index) => {
+  let titleAt = lines.findIndex((line, index) => {
     if (!titleLike(line)) return false;
     const next = lines.slice(index + 1, index + 41).findIndex((below) => PETITUM.test(below) || titleLike(below));
     return next >= 0 && PETITUM.test(lines[index + 1 + next]!);
   });
+  // A letter that asks in no such words ("Proszę o …", "Oświadczam, że …") but is closed by its end line: the first title
+  // under "TREŚĆ PISMA", or of the answer.
+  const closedAt = titleAt < 0 ? lines.findIndex((line) => LETTER_END.test(line)) : -1;
+  if (closedAt > 0) {
+    const opened = lines.findLastIndex((line, index) => index < closedAt && LETTER_START.test(line));
+    titleAt = lines.findIndex((line, index) => index > opened && index < closedAt && titleLike(line));
+  }
   if (titleAt < 0) return null;
   // The court nearest above the title (a report above the letter names it too), the place and date over it.
   const nearest = (from: number, reach: number, pattern: RegExp) => lines.findLastIndex((line, index) => index < from && index >= from - reach && pattern.test(line));
@@ -270,7 +286,7 @@ export function answerLetterMarkup(answer: string): string | null {
     .map(plainLine)
     .map((line) => {
       const label = line.text.replace(/[*_]/gu, "").trim();
-      return LEGISLATIVE_NOTE.test(line.text) || CONTRACT_LABEL.test(label) || (line.heading && CONTRACT_LABEL.test(label.toLocaleUpperCase("pl"))) || /^-{3,}$/u.test(label) ? { ...line, text: "" } : line;
+      return LEGISLATIVE_NOTE.test(line.text) || CONTRACT_LABEL.test(label) || (line.heading && CONTRACT_LABEL.test(label.toLocaleUpperCase("pl"))) || /^(?:-{3,}|&nbsp;|<br\s*\/?>)$/iu.test(label) ? { ...line, text: "" } : line;
     });
   const titleAt = lines.findIndex((line) => titleLike(line.text));
   if (titleAt < 0) return null;

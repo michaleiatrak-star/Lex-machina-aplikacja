@@ -101,7 +101,7 @@ const RULES: Rule[] = [
     check: (doc, need) => {
       need(MONEY.test(doc.body), "kwota do zapłaty", "art. 455 KC");
       need(/w\s+(?:\p{L}+\s+){0,2}terminie|do\s+dnia|w\s+ciągu|niezwłocznie|(?<!\p{L})dni(?!\p{L})/iu.test(doc.body), "termin zapłaty", "art. 455 KC");
-      need(/umow|faktur|rachun\p{L}*\s+nr|pożyczk|najm|wyrok|tytuł|szkod|z\s+tytułu|z\s+dnia/iu.test(doc.body), "z czego wynika należność", "art. 455 KC");
+      need(/umow|stosunk\p{L}*\s+(?:pracy|prawn)|wynagrodzeni|należność\s+(?:wynika|powstała)|faktur|rachun\p{L}*\s+nr|pożyczk|najm|wyrok|tytuł|szkod|z\s+tytułu|z\s+dnia/iu.test(doc.body), "z czego wynika należność", "art. 455 KC");
       need(/rachun|kont\p{L}*\s+bankow|przelew|gotówk|⬛/iu.test(doc.body), "numer rachunku lub sposób zapłaty", "wskazanie miejsca świadczenia");
     }
   },

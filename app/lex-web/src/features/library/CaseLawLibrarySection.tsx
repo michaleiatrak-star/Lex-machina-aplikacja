@@ -108,6 +108,8 @@ export function needsUserWindow(run: CaseLawServerStatus["sources"][number]["las
 
 export function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
   if (!run) return "";
+  // No run yet: only what the build waits for.
+  if (!run.at) return run.waiting ?? "";
   const head = t("ostatni przebieg {date}: nowych {stored}, pominiętych duplikatów {duplicates}", {
     // The computer's own time: UTC stood an hour or two behind the clock.
     date: new Date(run.at).toLocaleString("sv-SE").slice(0, 16),

@@ -2385,13 +2385,13 @@
   },
   {
    "component": "CaseMemoryCard",
-   "translatable": 37,
+   "translatable": 43,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 35,
     "da": 35,
     "de": 35,
-    "en": 37,
+    "en": 43,
     "es": 35,
     "et": 35,
     "fi": 35,
@@ -3100,13 +3100,13 @@
   },
   {
    "component": "CheckWindowVerification",
-   "translatable": 8,
+   "translatable": 9,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 1,
     "da": 1,
     "de": 1,
-    "en": 1,
+    "en": 3,
     "es": 1,
     "et": 1,
     "fi": 1,

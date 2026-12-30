@@ -3,6 +3,7 @@ import type { TemporalFreshnessResult } from "./temporal-source-freshness.js";
 import type { VerificationRecord } from "./verification-ledger.js";
 import { mandatoryPathPrompt, type MandatoryPathReport } from "./mandatory-path.js";
 import type { QueryMode } from "./query-mode.js";
+import { figuresPrompt, mergeFigures, validFigures, type ThreadFigure } from "./thread-figures.js";
 
 /**
  * Evidence memory of a matter's thread: provisions verified in earlier
@@ -27,6 +28,9 @@ export type ThreadEvidence = {
   caseReferences?: string[];
   // Courts and rates the thread's tools already gave: every step of a pleading asked for them again.
   lookups?: ThreadLookup[];
+  // Sums and rates the answers wrote or marked, with the outcome of their check, and the letter's empty fields.
+  figures?: ThreadFigure[];
+  openFields?: string[];
 };
 
 export type ThreadLookup = { what: string; result: string; at: string; courts?: string[] };
@@ -96,7 +100,7 @@ export function mergeThreadEvidence(
   records: VerificationRecord[],
   skills: string[],
   now: string,
-  turn: { mode?: QueryMode; path?: MandatoryPathReport; realValueHashes?: string[]; caseReferences?: string[]; lookups?: ThreadLookup[] } = {}
+  turn: { mode?: QueryMode; path?: MandatoryPathReport; realValueHashes?: string[]; caseReferences?: string[]; lookups?: ThreadLookup[]; figures?: ThreadFigure[]; openFields?: string[] } = {}
 ): ThreadEvidence {
   const provisions = new Map<string, VerificationRecord>();
   for (const record of [...(previous?.provisions ?? []), ...records.filter(reusableProvision)]) {
@@ -119,6 +123,9 @@ export function mergeThreadEvidence(
     lookups.delete(lookup.what);
     lookups.set(lookup.what, lookup);
   }
+  const figures = mergeFigures(previous?.figures ?? [], turn.figures ?? []);
+  // An answer without a letter leaves the fields of the last one open.
+  const fields = turn.openFields ?? previous?.openFields ?? [];
   return {
     schemaVersion: 1,
     updatedAt: now,
@@ -131,7 +138,9 @@ export function mergeThreadEvidence(
     ...((previous?.caseReferences?.length || turn.caseReferences?.length)
       ? { caseReferences: [...new Set([...(previous?.caseReferences ?? []), ...(turn.caseReferences ?? [])])].slice(-MAX_CASE_REFERENCES) }
       : {}),
-    ...(lookups.size ? { lookups: [...lookups.values()].slice(-MAX_LOOKUPS) } : {})
+    ...(lookups.size ? { lookups: [...lookups.values()].slice(-MAX_LOOKUPS) } : {}),
+    ...(figures.length ? { figures } : {}),
+    ...(fields.length ? { openFields: [...fields] } : {})
   };
 }
 
@@ -168,7 +177,9 @@ export function validThreadEvidence(value: unknown): ThreadEvidence | null {
       : {}),
     ...(Array.isArray(raw.lookups)
       ? { lookups: raw.lookups.filter((item): item is ThreadLookup => Boolean(item) && typeof item.what === "string" && typeof item.result === "string" && typeof item.at === "string").slice(-MAX_LOOKUPS) }
-      : {})
+      : {}),
+    ...(validFigures(raw.figures).length ? { figures: validFigures(raw.figures) } : {}),
+    ...(Array.isArray(raw.openFields) && raw.openFields.length ? { openFields: raw.openFields.filter((field): field is string => typeof field === "string" && field.length <= 200).slice(0, 60) } : {})
   };
 }
 
@@ -302,6 +313,7 @@ export function threadEvidencePrompt(
       ...evidence.lookups.map((lookup) => `- ${lookup.what}, ${lookup.at.slice(0, 10)}: ${lookup.result}`)
     );
   }
+  lines.push(...figuresPrompt(evidence.figures ?? [], evidence.openFields ?? []));
   if (evidence.skills.length) {
     lines.push(`Skille przeczytane wcześniej w tej sprawie: ${evidence.skills.join(", ")}.`);
   }

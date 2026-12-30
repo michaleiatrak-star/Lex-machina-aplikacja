@@ -748,6 +748,8 @@ function linkUnmarkedQuotes(
     // "zmień żądanie albo dopisz: „Wnoszę o wstrzymanie wykonania wyroku”": words the answer tells the user to write;
     // asked to give their source, the model spent a whole round on them (live letter 2026-12-27).
     if (/(?<![\p{L}])(?:dopisz|wpisz|dodaj|wstaw|napisz)(?:\s+(?:zdanie|punkt|wiersz|słowa|w\s+piśmie|w\s+pkt\s+\S+))?\s*:\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
+    // "**Wezwanie listem poleconym.** Przykład: „Wzywam do zapłaty 4 500 zł…”": a sample of the letter (live guide 2026-12-29).
+    if (/(?<![\p{L}])(?:przykład(?:ow\p{L}+\s+(?:treść|brzmienie|zdanie))?|wzór|szablon|proponuję|treść\s+wezwania)\s*:\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
     // "**Żądanie w pozwie**\n> „o zasądzenie od pozwanego kwoty 12 000 zł…”": the relief the answer proposes (live
     // AUTO 2026-12-29). A bare label counts only without case documents: with them it may head the opponent's claim.
     const heading = text.slice(Math.max(0, match.index - 160), match.index);

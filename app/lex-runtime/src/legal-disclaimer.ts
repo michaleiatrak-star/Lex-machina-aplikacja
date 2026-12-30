@@ -67,6 +67,11 @@ export function withSectionBeforeDisclaimer(answer: string, section: string): st
  */
 function splitDisclaimer(answer: string): { body: string; disclaimer: string | null } {
   const text = answer.trimEnd();
+  // The same note in the model's own words, last under a rule ("*Materiał ma charakter pomocniczy … Nie zastępuje
+  // porady adwokata ani radcy prawnego w rozumieniu …*"): it stood next to the fixed one, and the acts of the two
+  // professions were checked as the letter's own (live demand 2026-12-29).
+  const own = /\n[^\S\n]*(?:-{3,}[^\S\n]*)?\n\s*(?=[*_>\s⚖️]*(?:To\s+(?:jest\s+)?(?:ogólna\s+)?informacja|Materiał|Dokument|Projekt|Pismo|Niniejsz|Analiza|Odpowiedź)[^\n]{0,600}Nie\s+(?:zastępuje|stanowi|jest)\s+(?:ona\s+)?porad[yą])[^\n]{0,900}$/iu.exec(text);
+  if (own && !CLOSING.test(text.slice(0, own.index).slice(-2500))) return { body: text.slice(0, own.index).trimEnd(), disclaimer: own[0].replace(/^\s*-{3,}\s*/u, "").trim() };
   const starts = [0, ...[...text.matchAll(/\n\s*\n/gu)].map((match) => match.index! + match[0].length)];
   // The earliest of the last few paragraphs that opens the disclaimer.
   for (const start of starts.slice(-4)) {
@@ -93,5 +98,6 @@ export function withDisclaimer(
   if (endsWithDisclaimer(answer)) return { text: answer, appended: false };
   const parts = [options.mode === "LAIK" ? texts.laik : texts.prawnik];
   if (options.pleading && options.mode === "PRAWNIK" && texts.pismo) parts.push(texts.pismo);
-  return { text: `${answer.trimEnd()}\n\n${parts.join("\n\n")}`, appended: true };
+  // The note opens with its own rule: one left at the answer's end stood above it as a second.
+  return { text: `${answer.trimEnd().replace(/(?:\n\s*-{3,}[^\S\n]*)+$/u, "").trimEnd()}\n\n${parts.join("\n\n")}`, appended: true };
 }

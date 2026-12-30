@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { peselFacts } from "../src/privacy/identifiers.js";
-import { peselCheckText } from "../src/privacy/pesel-check.js";
+import { letterPeselNotice, peselCheckText } from "../src/privacy/pesel-check.js";
 import { LocalPolishPseudonymizer, PseudonymizationVault, organizationEntity } from "../src/privacy/pseudonymizer.js";
 
 describe("PESEL check before the analysis (user question 2026-11-08)", () => {
@@ -20,6 +20,15 @@ describe("PESEL check before the analysis (user question 2026-11-08)", () => {
     expect(report).toContain("NIEPRAWIDŁOWY");
     expect(report).toContain("poprawny i zgodny z płcią osoby „Pani” (kobieta)");
     expect(report).not.toMatch(/\d{11}/u);
+  });
+
+  it("names a wrong number put into a letter, once", async () => {
+    const vault = new PseudonymizationVault();
+    const wrong = vault.getOrCreate("PESEL", "44051401459");
+    const right = vault.getOrCreate("PESEL", "44051401458");
+    expect(letterPeselNotice(`Powód: X, PESEL: ${wrong}`, `Powód: X, PESEL: ${wrong}`, vault)).toContain(wrong);
+    expect(letterPeselNotice(`Powód: X, PESEL: ${right}`, "", vault)).toBe("");
+    expect(letterPeselNotice(`PESEL: ${wrong}`, `PESEL: ${wrong} [UZUPEŁNIJ: numer z umowy jest nieprawidłowy]`, vault)).toBe("");
   });
 
   it("uses the key's gender of the person token before the number", () => {

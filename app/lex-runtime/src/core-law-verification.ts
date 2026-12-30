@@ -167,6 +167,29 @@ export function resolveActByTitle(
   return null;
 }
 
+/**
+ * The act's name without the words of the sentence after it ("ustawy o ochronie praw lokatorów kaucja podlega
+ * zwrotowi"): up to the first word the act's own title does not have. A record kept under the longer name stood next
+ * to the one of the short name as another provision, and a verified article was shown ⚠️ (live pleading 2026-12-29).
+ */
+export function actNameOnly(index: Pick<CoreLawIndex, "summaries"> & Partial<Pick<CoreLawIndex, "resolve">>, act: string): string {
+  const words = act.trim().split(/\s+/u);
+  if (words.length < 4) return act;
+  const eli = resolveActByTitle(index, act);
+  const title = eli ? index.summaries().find((summary) => summary.eli === eli)?.title : undefined;
+  if (!title) return act;
+  const known = [...titleStems(title)];
+  let end = words.length;
+  for (let at = 1; at < words.length; at += 1) {
+    const stems = [...titleStems(words[at]!)];
+    if (stems.length && !stems.every((stem) => known.some((other) => stemsMatch(stem, other)))) { end = at; break; }
+  }
+  // "i", "w", "z" left at the cut belong to the sentence.
+  while (end < words.length && end > 1 && words[end - 1]!.length <= 2) end -= 1;
+  const name = words.slice(0, end).join(" ");
+  return end < words.length && resolveActByTitle(index, name) === eli ? name : act;
+}
+
 /** The one act whose map label is exactly these words (inflection aside), at least two of them. */
 function exactLabelAct(index: Pick<CoreLawIndex, "summaries">, name: string): string | null {
   const wanted = [...titleStems(name)];

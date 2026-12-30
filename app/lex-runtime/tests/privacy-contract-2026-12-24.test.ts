@@ -54,6 +54,13 @@ describe("anonymization of a contract case (invented data, 2026-12-24)", () => {
     ]);
   });
 
+  it.skipIf(!morfeusz)("finds the nominative of a surname declined as an adjective", async () => {
+    const forms = ["Janem Przykładowym", "Janowi Testowemu", "Jana Testowego", "Anny Testowej", "Igorem Maksym"];
+    const read = await morphology.analyze(forms);
+    expect(read.map((entity) => entity?.canonical)).toEqual(["Jan Przykładowy", "Jan Testowy", "Jan Testowy", "Anna Testowa", "Igor Maksym"]);
+    expect(read[0]?.forms.GEN.text).toBe("Jana Przykładowego");
+  });
+
   it.skipIf(!morfeusz)("knows a person addressed by the given name alone, unless two persons have it", async () => {
     const named = (values: string[]) => ({
       recognize: async (text: string) => values.filter((value) => text.includes(value)).map((value) => ({

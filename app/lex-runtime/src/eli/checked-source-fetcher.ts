@@ -34,7 +34,8 @@ const REFUSED_STATUS = new Set([403, 502, 503]);
 
 export const CHECK_WAITING_STATUS = 403;
 const HEADLESS_MS = 60_000;
-const VISIBLE_MS = 5 * 60_000;
+/** Five minutes closed the window before the user came to it, and "Gotowe" then found no session (user 2026-12-29). */
+const VISIBLE_MS = 15 * 60_000;
 
 export type CheckedSourceFetcher = SyncFetch & { close(): Promise<void>; route: CheckedRoute };
 type Deps = CheckBrowserDeps & { open?: typeof openCheckBrowser; headlessMs?: number; visibleMs?: number; /** Nobody asked for this run: a check only a person passes is left alone, no window opens. */ quiet?: boolean };
@@ -120,8 +121,13 @@ async function startCheckWindow(source: CheckedSource, deps: Deps): Promise<Chec
     let keep = false;
     try {
       if (await waitForCheck(browser, (html) => !source.isCheck(html), deps.visibleMs ?? VISIBLE_MS, 3_000, () => confirmed)) {
-        const { cookie, userAgent } = await browser.session();
-        if (cookie) setLawSourceSession(source.host, cookie, userAgent);
+        // The page may still be loading after the check: a session not read at once is read again.
+        let session = await browser.session().catch(() => null);
+        if (!session?.cookie && browser.alive()) {
+          await new Promise((resolve) => setTimeout(resolve, 1_000));
+          session = await browser.session().catch(() => session);
+        }
+        if (session?.cookie) setLawSourceSession(source.host, session.cookie, session.userAgent);
         keep = refusingHosts.has(source.host) && browser.alive();
       }
     } finally {
@@ -138,6 +144,7 @@ async function startCheckWindow(source: CheckedSource, deps: Deps): Promise<Chec
 /** "Gotowe": the open window's session taken (the window closed, or kept to read); whether a session is now held. */
 export async function confirmCheckWindow(host: string): Promise<{ ready: boolean; open: boolean }> {
   const item = visibleWindows.get(host);
+  // open: false with no session: the window was closed before the check was passed.
   if (!item) return { ready: lawSourceSessionHeaders(host) !== null || keptReaders.has(host), open: false };
   item.confirm();
   await item.work;

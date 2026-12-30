@@ -35,9 +35,10 @@ export function CheckWindowVerification({ source, label, autoStart, onVerified }
   const confirm = async () => {
     setState("busy");
     try {
-      const { ready } = await confirmCheckWindow(source);
+      const { ready, open: stillOpen } = await confirmCheckWindow(source);
       setState("idle");
       if (ready) onVerified();
+      else if (stillOpen === false) setMessage(t("Okno weryfikacji {label} zostało zamknięte, zanim weryfikacja przeszła (zamyka się samo po 15 minutach): otwórz je ponownie.", { label }));
       else setMessage(t("Sesja {label} nie została przejęta: otwórz okno ponownie i przejdź weryfikację.", { label }));
     } catch {
       setState("open");

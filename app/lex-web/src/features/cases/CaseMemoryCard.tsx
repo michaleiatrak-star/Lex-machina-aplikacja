@@ -58,6 +58,8 @@ export function CaseMemoryCard({
   }, [caseId, refreshToken]);
 
   const provisions = memory?.evidence?.provisions ?? [];
+  const figures = memory?.evidence?.figures ?? [];
+  const openFields = memory?.evidence?.openFields ?? [];
   const summary = memory?.summary ?? null;
   const chronology = memory?.chronology ?? null;
   const overview = memory?.overview ?? null;
@@ -215,11 +217,34 @@ export function CaseMemoryCard({
         ) : (
           <p className="field-help">{t("Brak.")}</p>
         )}
+
+        <h3>
+          {t("Kwoty i stopy ustalone wcześniej")}
+          <InfoTip>{t("Dane z rozmowy i dokumentów oraz wartości policzone lub sprawdzone przez aplikację, z wynikiem sprawdzenia. Stopy i kwoty ogłaszane okresowo są po tygodniu odczytywane ponownie.")}</InfoTip>
+        </h3>
+        {figures.length ? (
+          <ul className="case-memory-list">
+            {[...figures].reverse().map((figure, index) => (
+              <li key={`${index}-${figure.value}`}>
+                {figure.value}
+                {figure.about ? ` (${figure.about})` : ""} — {figureStatus(figure.status)}
+                {figure.origin ? `, ${figure.origin}` : ""}, {date(figure.at)}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="field-help">{t("Brak.")}</p>
+        )}
+        {openFields.length ? (
+          <p className="field-help">
+            {t("Pola pisma do uzupełnienia:")} {openFields.join("; ")}
+          </p>
+        ) : null}
         {developer && memory?.evidence?.skills.length ? (
           <p className="field-help">{t("Skille użyte w sprawie:")} {memory.evidence.skills.join(", ")}</p>
         ) : null}
 
-        {canWrite && (summary || provisions.length || chronology || overview || work.length) ? (
+        {canWrite && (summary || provisions.length || figures.length || openFields.length || chronology || overview || work.length) ? (
           <Button
             type="button"
             disabled={busy}
@@ -238,6 +263,11 @@ export function CaseMemoryCard({
       </Disclosure>
     </Panel>
   );
+}
+
+function figureStatus(status: "GIVEN" | "CONFIRMED" | "UNCONFIRMED"): string {
+  if (status === "GIVEN") return t("podane w sprawie");
+  return status === "CONFIRMED" ? t("potwierdzone") : t("niezweryfikowane");
 }
 
 /** The summary split at its "## " headings (text before the first one goes under "Podsumowanie"). */

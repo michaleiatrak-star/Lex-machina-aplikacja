@@ -271,6 +271,8 @@ describe(
           }).checks.find((check) => check.id === "TEMPORAL_FRESHNESS")?.result;
         expect(freshness(journal("o zmianie ustawy - Kodeks postępowania cywilnego"))).toBe("PASS");
         expect(freshness(journal("Kodeks postępowania cywilnego"))).toBe("BLOCKED");
+        // The announced rate of interest (Monitor Polski) is never consolidated.
+        expect(freshness({ claim: "M.P. 2026 poz. 367", kind: "journal", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/MP/2026/367/text.pdf", sourceTier: "R1", fetchedAt: "2026-09-18T10:00:00.000Z", verificationMethod: "web_fetch_pdf" })).toBe("PASS");
 
         const stale =
           evaluateGateIInvariants({

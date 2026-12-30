@@ -20,6 +20,12 @@ describe("akt powołanego artykułu w automatycznej weryfikacji", () => {
     ]);
   });
 
+  it("litera po punkcie nie odcina aktu od przepisu", () => {
+    const calls = (text: string) => planAutomaticLegalVerification(text, new VerificationLedger()).calls.map((call) => [call.input.claim, call.input.act]);
+    expect(calls("Malowanie: art. 6b ust. 2 pkt 9 lit. a ustawy o ochronie praw lokatorów.")).toEqual([["art. 6b ust. 2 pkt 9 ustawy o ochronie praw lokatorów", "ustawy o ochronie praw lokatorów"]]);
+    expect(calls("Zob. art. 6b ust. 2 pkt 9 lit. a i b ustawy o ochronie praw lokatorów.")).toHaveLength(1);
+  });
+
   it("artykuł bez aktu w wierszu z jednym skrótem nadal dostaje ten skrót", () => {
     const calls = planAutomaticLegalVerification("Zgodnie z art. 415 i art. 361 KC sprawca odpowiada.", new VerificationLedger()).calls.map((call) => call.input.act);
     expect(calls).toEqual(["KC", "KC"]);

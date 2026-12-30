@@ -18,6 +18,12 @@ const REPORTED = /(?<![\p{L}])(?:stanowi|przewiduje|przewidywał\p{L}*|zgodnie\s
 // contract alone: a protocol's "Uwagi" in an attachment ended it, and "7 dni" of the next one blocked the file
 // (lease of 2026-12-27).
 const FRAME = /^[ \t]*=== TEKST UMOWY ===[ \t]*\n([\s\S]*?)\n[ \t]*=== KONIEC TEKSTU UMOWY ===/gmu;
+// "## Proponowane brzmienie" with "### § 4. Wypowiedzenie" under it: each clause up to its reasons, without quotation
+// marks. "14 dni" of such a clause got ⚠️ [NIEWERYFIKOWANE] inside the contract's text (live lease 2026-12-30).
+const PROPOSED_PART = /^[ \t]*(#{1,5})[ \t]+\**[^\n]{0,40}(?<!\p{L})(?:(?:proponowan|now|bezpieczn|poprawion|zmienion)\p{L}+[ \t]+(?:brzmieni|treś|tekst)\p{L}*|(?:brzmieni|treś|tekst)\p{L}*[ \t]+(?:proponowan|now|poprawion)\p{L}+)[^\n]*$/gimu;
+const CLAUSE_HEADING = /^[ \t]*(?:#{2,6}[ \t]+\**|\*\*)§[ \t]*\d+[^\n]*$/gmu;
+const CLAUSE_END = /^[ \t]*(?:#{1,6}[ \t]|-{3,}[ \t]*$|>|\*\*[^*\n]{2,80}\*\*[ \t]*$)/mu;
+
 const ANSWER_AROUND = /^[ \t]*#{1,6}[ \t]+(?!\**[ \t]*(?:§|załącznik|preambuła|rozdział|postanowieni|\d+[.)]))|⚖️/imu;
 
 export function draftedAgreementSpans(text: string): DraftedSpan[] {
@@ -30,6 +36,18 @@ export function draftedAgreementSpans(text: string): DraftedSpan[] {
     const alone = !text.slice(0, start).trim() && /^[ \t]*(?:#{1,6}[ \t]+)?\**§[ \t]*1(?!\d)/mu.test(text.slice(body));
     const end = (alone ? ANSWER_AROUND : ENDS).exec(text.slice(body));
     spans.push({ start, end: end ? body + end.index : text.length });
+  }
+  for (const part of text.matchAll(PROPOSED_PART)) {
+    const from = part.index! + part[0].length;
+    const next = new RegExp(`^[ \\t]*#{1,${part[1]!.length}}[ \\t]`, "mu").exec(text.slice(from));
+    const section = text.slice(from, next ? from + next.index : text.length);
+    for (const clause of section.matchAll(CLAUSE_HEADING)) {
+      const start = from + clause.index!;
+      if (spans.some((span) => start >= span.start && start < span.end)) continue;
+      const body = clause.index! + clause[0].length;
+      const end = CLAUSE_END.exec(section.slice(body));
+      spans.push({ start, end: from + (end ? body + end.index : section.length) });
+    }
   }
   for (const wording of text.matchAll(NEW_WORDING)) {
     const start = wording.index! + wording[0].length;

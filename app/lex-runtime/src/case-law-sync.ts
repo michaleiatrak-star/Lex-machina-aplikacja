@@ -24,7 +24,7 @@ import { SAME_DOCUMENT_CONTAIN, duplicateProgress, textAgreement, type Duplicate
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtRepositoryCount, supremeCourtSearch, type SupremeCourtSearchHit } from "./case-law-verifier.js";
-import { gapsDue, gapsFailed, gapsPass, gapsProgress, splitWindow, yearWindows, type GapItem, type GapProbe, type GapWindow } from "./case-law-gaps.js";
+import { gapsDue, gapsFailed, gapsPass, gapsProgress, gapState, splitWindow, yearWindows, type GapItem, type GapProbe, type GapWindow } from "./case-law-gaps.js";
 import { firstWordDate } from "./polish-dates.js";
 import { prawmiRuling, prawmiRulingUrl, prawmiSitemap, prawmiSitemapUrl, prawmiSourceOf } from "./case-law-prawmi.js";
 
@@ -84,6 +84,20 @@ export const STALL_MS = 5 * 60_000;
 export const RECONNECT_MS = 5 * 60_000;
 export const RUN_STALLED = "RUN_STALLED: brak odpowiedzi źródła przez 5 minut (zawieszone połączenie); odnowienie połączenia za 5 minut";
 
+/**
+ * How long one build may hold its place while others wait: a budget of 600 requests is ten minutes of
+ * a quick source, but hours of a slow one (a copy read a thousand rulings at a time, a portal that
+ * answers in 5 s), and the rest stood on their first page all evening (user 2026-12-29).
+ */
+const turnMs = () => Number(process.env.LEX_CASE_LAW_TURN_MS) || 10 * 60_000;
+
+/**
+ * How long one answer is waited for and how often asked again. eureka.mf.gov.pl answers within two seconds or not at
+ * all (2026-12-29: 14 of 30 requests got nothing, the rest 0.2-1.7 s): 90 s for each of them, and three in a row
+ * ended the run.
+ */
+const PATIENCE: Record<string, { answerMs: number; retries: number }> = { "eureka.mf.gov.pl": { answerMs: 15_000, retries: 7 } };
+
 export class SyncContext {
   requests = 0;
   stored = 0;
@@ -121,9 +135,18 @@ export class SyncContext {
   /** When the last request through get() started (the pause the source is owed). */
   private lastStart = 0;
 
-  /** False once the run's request budget is spent: the adapter saves its state and returns. */
+  /** Other builds wait for a place: a run longer than TURN_MS gives its own up (set by runAdapter's caller). */
+  othersWait: () => boolean = () => false;
+  /** Set once the run gave its place up: it has more to read, as one that spent its budget. */
+  turnOver = false;
+  /** The run reads a substitute until then (ms): its own work is due again. */
+  until: number | null = null;
+  private readonly started = Date.now();
+
+  /** False once the run's request budget or its turn is spent: the adapter saves its state and returns. */
   get open(): boolean {
-    return this.requests < this.budget && !this.waiting && !this.halted;
+    if (!this.turnOver && ((Date.now() - this.started >= turnMs() && this.othersWait()) || (this.until !== null && this.now().getTime() >= this.until))) this.turnOver = true;
+    return this.requests < this.budget && !this.waiting && !this.halted && !this.turnOver;
   }
 
   // Cookies per host: some portals (TK's IPO) answer only within a session they set by redirect.
@@ -201,9 +224,10 @@ export class SyncContext {
    * SAOS, CBOSA, TK and EUREKA with "brak połączenia ze źródłem").
    */
   private async fetchRetrying(target: string, init: RequestInit): Promise<Response> {
+    const patience = PATIENCE[new URL(target).hostname] ?? { answerMs: 90_000, retries: 2 };
     for (let attempt = 0; ; attempt += 1) {
       try {
-        const response = await this.fetcher(target, { ...init, signal: init.signal ?? AbortSignal.timeout(90_000) });
+        const response = await this.fetcher(target, { ...init, signal: init.signal ?? AbortSignal.timeout(patience.answerMs) });
         this.lastActivity = Date.now();
         if (attempt < 2 && [429, 502, 503, 504].includes(response.status)) {
           const after = Number(response.headers.get("retry-after"));
@@ -222,8 +246,8 @@ export class SyncContext {
           this.lastActivity = Date.now();
           return response;
         }
-        if (attempt >= 2 || !transientNetworkError(error)) throw error;
-        await new Promise((resolve) => setTimeout(resolve, retryPauseMs(attempt)));
+        if (attempt >= patience.retries || !transientNetworkError(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, retryPauseMs(Math.min(attempt, 1))));
       }
     }
   }
@@ -525,7 +549,7 @@ export function spResults(html: string): { total: number; items: SpItem[] } {
 type SpMissing = { count: number; last: string[] };
 
 async function spItem(ctx: SyncContext, item: SpItem): Promise<boolean> {
-  if (ctx.db.has("SP", item.id)) return false;
+  if (ctx.db.has("SP", item.id) || (copyState(ctx.db, "SP")?.done && ctx.db.holds("SP", item.id))) return false;
   let html: string | null;
   try {
     html = await ctx.html(`${SP}/content/$N/${item.id}`, spInit());
@@ -585,6 +609,13 @@ export const spAdapter: SyncAdapter = {
     const save = () => ctx.db.saveState("SP", state);
     if (!state.v) {
       state = { phase: "FULL", day: SP_FIRST, page: 1, since: null, v: 2 };
+      save();
+    }
+    // With the open copy read, its 436 thousand rulings are not asked for one by one: the portal wants its picture
+    // code after some 20 texts, so the walk stood at it for good (user 2026-12-29). The check of counts (withGaps)
+    // brings what the copy lacks, this run the new publications; a copied ruling is read at the portal when cited.
+    if (state.phase === "FULL" && copyState(ctx.db, "SP")?.done) {
+      state = { phase: "INCREMENTAL", day: ctx.today(), page: 1, since: ctx.now().toISOString(), v: 2 };
       save();
     }
     try {
@@ -886,6 +917,20 @@ async function eurekaDocument(ctx: SyncContext, id: string, hit: Record<string, 
   );
 }
 
+/**
+ * A document held from the open copy with its text, and with the state the official list gives today, is not asked
+ * for again: the walk read 534 thousand of them one by one (user 2026-12-29: "2007-12-24, strona 5" for weeks; 456
+ * compared, none different in content). Without text, or with another state, it is read.
+ */
+function eurekaCopyStands(db: CaseLawDatabase, id: string, hit: Record<string, unknown>): boolean {
+  const copy = db.heldCopy(`EUREKA:${id}`);
+  if (!copy?.text) return false;
+  const raw = Array.isArray(hit.STATUS_INFORMACJI) ? hit.STATUS_INFORMACJI.join(" ") : String(hit.STATUS_INFORMACJI ?? "");
+  const today = (EUREKA_STATUS[raw.trim()] ?? raw).toLocaleLowerCase("pl").replace(/[^\p{L}]+/gu, " ").trim();
+  const held = (copy.card.keywords.find((word) => word.startsWith("status: ")) ?? "").slice("status: ".length).toLocaleLowerCase("pl").replace(/[^\p{L}]+/gu, " ").trim();
+  return today !== "" && today === held;
+}
+
 export const eurekaAdapter: SyncAdapter = {
   source: "EUREKA",
   label: "EUREKA — interpretacje i informacje podatkowe",
@@ -915,7 +960,7 @@ export const eurekaAdapter: SyncAdapter = {
       for (const hit of results) {
         if (!ctx.open) return save();
         const id = String(hit.ID_INFORMACJI ?? "");
-        if (!id || ctx.db.has("EUREKA", id)) continue;
+        if (!id || ctx.db.has("EUREKA", id) || eurekaCopyStands(ctx.db, id, hit)) continue;
         await eurekaDocument(ctx, id, hit, state.day);
       }
       // The next period starts the full width again; a crowded day keeps its own pages.
@@ -1919,6 +1964,7 @@ export const disciplinaryAdapter: SyncAdapter = {
     const state = db.state<SeedState>("OSD");
     if (!state) return "nie rozpoczęto";
     const head = state.rounds ? `pełny przegląd izb zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
+    if (state.rounds && state.seed === 0) return `${head}następny przegląd zacznie się od początku`;
     return `${head}izba ${state.seed + 1} z ${DISCIPLINARY_SEEDS.length} (${DISCIPLINARY_SEEDS[state.seed]?.body ?? ""})`;
   },
   // The chambers in turn (user 2026-11-30: only Lublin was downloaded): a chamber that fails or
@@ -2387,6 +2433,8 @@ function seededAdapter(source: CaseLawSource, label: string, seeds: CrawlSeed[],
       const place = `${part.word} ${ids.indexOf(left[0]!) + 1} z ${ids.length} (${part.name(left[0]!)})${read ? `, przejrzanych stron ${read}` : ""}`;
       const later = left.slice(1).filter((id) => cursors[id]).map(part.name);
       const retry = later.length ? `; do ponowienia: ${later.join(", ")}` : "";
+      // Between two rounds: "część 1 z 12" looked like a round that does not move (user 2026-12-29).
+      if (state.rounds && left.length === ids.length && !Object.keys(cursors).length) return `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; następny przegląd zacznie się od początku`;
       return `${state.rounds ? `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; ponowny przegląd: ` : ""}${place}${retry}`;
     },
     async run(ctx) {
@@ -2488,24 +2536,34 @@ const KNF_QUERIES = ["Wykaz kar nałożonych przez KNF", "stanowisko UKNF", "sta
 // "stanowisko UKNF" gave 167 hits instead of 490, live check 2026-12-08): the full range is asked for.
 export const knfSearchUrl = (query: string, page: number) =>
   `https://www.knf.gov.pl/wyniki_wyszukiwania?searchText=${encodeURIComponent(query)}&searchRange=allRange&perPage=50&page=${page}`;
+type KnfState = { query: number; page: number; rounds: number; lastRoundAt: string | null; /** The place within the page, for the description only. */ pages?: number; files?: number; file?: number };
 export const knfAdapter: SyncAdapter = {
   source: "KNF",
   label: "KNF — wykazy kar i stanowiska KNF/UKNF",
   progress: (db) => {
-    const state = db.state<{ query: number; page: number; rounds: number; lastRoundAt: string | null }>("KNF");
+    const state = db.state<KnfState>("KNF");
     if (!state) return "nie rozpoczęto";
     const head = state.rounds ? `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
-    return `${head}zapytanie ${state.query + 1} z ${KNF_QUERIES.length}, strona ${state.page}`;
+    if (state.rounds && state.query === 0 && state.page === 1) return `${head}następny przegląd zacznie się od początku`;
+    return `${head}zapytanie ${state.query + 1} z ${KNF_QUERIES.length}, strona ${state.page}${state.pages ? ` z ${state.pages}` : ""}${state.files ? `, dokument ${state.file ?? 0} z ${state.files}` : ""}`;
   },
   async run(ctx) {
-    let state = ctx.db.state<{ query: number; page: number; rounds: number; lastRoundAt: string | null }>("KNF") ?? { query: 0, page: 1, rounds: 0, lastRoundAt: null };
+    let state = ctx.db.state<KnfState>("KNF") ?? { query: 0, page: 1, rounds: 0, lastRoundAt: null };
     while (ctx.open) {
       const html = (await ctx.html(knfSearchUrl(KNF_QUERIES[state.query]!, state.page))) ?? "";
       const flat = html.replace(/\\"/gu, '"').replace(/\\\\/gu, "\\");
       const files = new Map<string, string>();
       for (const match of flat.matchAll(/"title":"([^"]{3,400})","href":"(https?:\/\/(?:www\.)?knf\.gov\.pl\/knf\/pl\/komponenty\/img\/[^"]+\.pdf)"/gu)) files.set(match[2]!, match[1]!);
+      // The search's total is on every page of it: without it the page is no answer, and the round would end as complete.
+      const found = /"totalCount":(\d+)/u.exec(flat)?.[1];
+      if (found === undefined) throw new Error("KNF_PAGE_UNKNOWN: strona wyszukiwarki KNF bez liczby wyników — miejsce zachowane");
+      const total = Number(found);
+      // A page holds 50 documents of some seconds each: "strona 1" alone looked like a standstill (user 2026-12-29).
+      const at = { ...state, pages: Math.max(1, Math.ceil(total / 50)), files: files.size };
+      let file = 0;
       for (const [url, title] of files) {
         if (!ctx.open) break;
+        ctx.db.saveState("KNF", { ...at, file: ++file });
         // A yearly list of penalties keeps its title while the file name changes with each update.
         const year = /Wykaz kar nałożonych przez KNF w (\d{4})/u.exec(title)?.[1];
         const sourceId = year ? `kary-${year}` : url;
@@ -2523,7 +2581,6 @@ export const knfAdapter: SyncAdapter = {
         if (year) ctx.db.saveState(`KNF:kary:${year}`, url);
       }
       if (!ctx.open) break;
-      const total = Number(/"totalCount":(\d+)/u.exec(flat)?.[1] ?? 0);
       if (state.page * 50 < total) state = { ...state, page: state.page + 1 };
       else if (state.query + 1 < KNF_QUERIES.length) state = { ...state, query: state.query + 1, page: 1 };
       else {
@@ -3197,14 +3254,32 @@ export const dzuAdapter: SyncAdapter = {
 // A ruling handled once (stored, held, or skipped) is not asked again: each sitemap page's
 // handled rulings are kept under "PRAWMI:PAGE:<n>" (shared by the bases), the place of each base
 // under "PRAWMI:<base>". A full pass reads the sitemap again for new ones.
-type PrawmiState = { page: number; pages: number | null; completedAt: string | null; stored?: number };
+type PrawmiState = { page: number; pages: number | null; completedAt: string | null; stored?: number; /** The end of the last pass of the map. */ checkedAt?: string; /** Rulings skipped before, asked for again at the start of this pass. */ again?: string[] };
+/** The map is read again for new rulings once a day, not in every run (50 pages every 5 minutes while the portal waits for its code). */
+const PRAWMI_EVERY_MS = 24 * 3_600_000;
 const PRAWMI_MAX_PAGES = 200;
 export const PRAWMI_TARGETS: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["SN", "CBOSA", "SP"]);
 
-/** PrawMi's own skipped pages: one list for its three bases, so it is not this base's official source that failed. */
-function prawmiSkipped(db: CaseLawDatabase): string {
-  const skipped = db.state<SkippedItems>("PRAWMI:SKIP");
-  return skipped?.count ? `; w PrawMi pominięto ${skipped.count} (łącznie dla SN, CBOSA i SP; ostatnio ${skipped.last.at(-1)})` : "";
+/** PrawMi's own skipped pages, each under the base of its court; the older common list named one ruling at all three (user 2026-12-29). */
+function prawmiSkipped(db: CaseLawDatabase, target: CaseLawSource): string {
+  const skipped = db.state<SkippedItems>(`PRAWMI:${target}:SKIP`);
+  const waiting = legacySkipped(db, target).length;
+  return (skipped?.count ? `; w PrawMi pominięto ${skipped.count}${skipped.last.length ? ` (ostatnio ${skipped.last.at(-1)})` : ""}` : "") + (waiting ? `; w PrawMi do ponowienia ${waiting}` : "");
+}
+
+/** Of the common list's rulings those of one base; one whose address does not tell its court is SN's to ask. */
+const legacySkipped = (db: CaseLawDatabase, target: CaseLawSource): string[] =>
+  (db.state<SkippedItems>("PRAWMI:SKIP")?.last ?? []).map(String).filter((slug) => (prawmiSourceOf(slug) ?? "SN") === target);
+
+/** The skipped rulings of a base taken off the lists, to be asked for again; one that fails again is listed again. */
+function takePrawmiSkipped(db: CaseLawDatabase, target: CaseLawSource): string[] {
+  const legacy = legacySkipped(db, target);
+  const common = db.state<SkippedItems>("PRAWMI:SKIP");
+  if (common && legacy.length) db.saveState("PRAWMI:SKIP", { count: common.count - legacy.length, last: common.last.filter((slug) => !legacy.includes(String(slug))) });
+  const key = `PRAWMI:${target}:SKIP`;
+  const own = db.state<SkippedItems>(key);
+  if (own) db.saveState(key, own.count > own.last.length ? { count: own.count - own.last.length, last: [] } : null);
+  return [...new Set([...legacy, ...(own?.last ?? []).map(String)])];
 }
 
 function prawmiProgress(db: CaseLawDatabase, target: CaseLawSource): string {
@@ -3212,23 +3287,54 @@ function prawmiProgress(db: CaseLawDatabase, target: CaseLawSource): string {
   const held = db.secondaryCount(target);
   if (!state) return "; uzupełnienie z PrawMi (licencja, źródło wtórne): ruszy po pobraniu źródła oficjalnego albo po zerwaniu z nim połączenia";
   const where = `strona mapy ${state.page}${state.pages ? ` z ${state.pages}` : ""}`;
+  // Between two passes the place is page 1, which is no standstill (user 2026-12-29).
+  const news = state.page > 1 ? `sprawdzanie nowych: ${where}` : `nowe sprawdzane raz na dobę${state.checkedAt ? `, ostatnio ${new Date(state.checkedAt).toLocaleString("sv-SE").slice(0, 16)}` : ""}`;
   return `; uzupełnienie z PrawMi (licencja, źródło wtórne, ${held} orzeczeń bez kopii oficjalnej): ` +
-    (state.completedAt ? `przejrzane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `przeglądanie: ${where}`) + prawmiSkipped(db) + reconcileProgress(db, target);
+    (state.completedAt ? `przejrzane w całości (${state.completedAt.slice(0, 10)}); ${news}` : `przeglądanie: ${where}`) + prawmiSkipped(db, target) + reconcileProgress(db, target);
+}
+
+/** One ruling of PrawMi stored in the base of its court. */
+async function prawmiItem(ctx: SyncContext, slug: string, target: CaseLawSource): Promise<void> {
+  const court = prawmiSourceOf(slug);
+  await guardedItem(
+    ctx,
+    `PRAWMI:${court ?? target}`,
+    slug,
+    async () => {
+      const html = await ctx.html(prawmiRulingUrl(slug));
+      const ruling = html ? prawmiRuling(html, slug) : null;
+      if (ruling) {
+        const { text, ...card } = ruling;
+        ctx.store({ ...card, source: prawmiCourtSource(card.courtType, court ?? target), sourceId: `prawmi-${slug}`, origin: SECONDARY_ORIGIN }, text);
+      }
+    },
+    undefined
+  );
 }
 
 /** The pass of PrawMi's sitemap for one base: its rulings, and those whose court the address does not tell. */
 async function prawmiPass(ctx: SyncContext, target: CaseLawSource): Promise<void> {
   const cursor = `PRAWMI:${target}`;
   let state = ctx.db.state<PrawmiState>(cursor) ?? { page: 1, pages: null, completedAt: null };
+  if (state.page === 1 && state.checkedAt && ctx.now().getTime() - Date.parse(state.checkedAt) < PRAWMI_EVERY_MS) return;
+  const finish = (pages: number) => {
+    const at = ctx.now().toISOString();
+    ctx.db.saveState(cursor, { page: 1, pages, completedAt: state.completedAt ?? at, checkedAt: at });
+  };
+  if (state.page === 1 && !state.again) {
+    state = { ...state, again: takePrawmiSkipped(ctx.db, target) };
+    ctx.db.saveState(cursor, state);
+  }
+  while (ctx.open && state.again?.length) {
+    await prawmiItem(ctx, state.again[0]!, target);
+    state = { ...state, again: state.again.slice(1) };
+    ctx.db.saveState(cursor, state);
+  }
   while (ctx.open) {
     const xml = await ctx.html(prawmiSitemapUrl(state.page));
     const entries = xml ? prawmiSitemap(xml) : [];
-    if (!entries.length) {
-      // Past the last page: the pass is complete; the next run reads the sitemap again from page 1.
-      state = { page: 1, pages: Math.max(1, state.page - 1), completedAt: state.completedAt ?? ctx.now().toISOString() };
-      ctx.db.saveState(cursor, state);
-      return;
-    }
+    // Past the last page: the pass is complete; the next one reads the sitemap again from page 1.
+    if (!entries.length) return finish(Math.max(1, state.page - 1));
     const key = `PRAWMI:PAGE:${state.page}`;
     const done = new Set(ctx.db.state<string[]>(key) ?? []);
     let unsaved = 0;
@@ -3241,24 +3347,7 @@ async function prawmiPass(ctx: SyncContext, target: CaseLawSource): Promise<void
       if (done.has(entry.slug)) continue;
       const court = prawmiSourceOf(entry.slug);
       if (court && court !== target) continue;
-      if (ctx.db.holds(court ?? target, `prawmi-${entry.slug}`)) {
-        done.add(entry.slug);
-        continue;
-      }
-      await guardedItem(
-        ctx,
-        "PRAWMI",
-        entry.slug,
-        async (slug) => {
-          const html = await ctx.html(prawmiRulingUrl(slug));
-          const ruling = html ? prawmiRuling(html, slug) : null;
-          if (ruling) {
-            const { text, ...card } = ruling;
-            ctx.store({ ...card, source: prawmiCourtSource(card.courtType, court ?? target), sourceId: `prawmi-${slug}`, origin: SECONDARY_ORIGIN }, text);
-          }
-        },
-        undefined
-      );
+      if (!ctx.db.holds(court ?? target, `prawmi-${entry.slug}`)) await prawmiItem(ctx, entry.slug, target);
       done.add(entry.slug);
       if (++unsaved >= 20) save();
     }
@@ -3266,10 +3355,7 @@ async function prawmiPass(ctx: SyncContext, target: CaseLawSource): Promise<void
     if (!ctx.open) return;
     state = { ...state, page: state.page + 1, pages: state.pages !== null ? Math.max(state.pages, state.page + 1) : null };
     ctx.db.saveState(cursor, state);
-    if (state.page > PRAWMI_MAX_PAGES) {
-      ctx.db.saveState(cursor, { page: 1, pages: PRAWMI_MAX_PAGES, completedAt: state.completedAt ?? ctx.now().toISOString() });
-      return;
-    }
+    if (state.page > PRAWMI_MAX_PAGES) return finish(PRAWMI_MAX_PAGES);
   }
 }
 
@@ -3619,16 +3705,13 @@ export function withNsaFile(adapter: SyncAdapter, freeBytes?: () => number | nul
     progress: (db) => nsaProgress(db) ?? adapter.progress(db),
     async run(ctx) {
       if (!ctx.live) return adapter.run(ctx);
-      let failed: unknown;
-      try {
-        if (await runNsaFile(ctx, freeBytes)) return;
-      } catch (error) {
-        if (nsaState(ctx.db)?.through) throw error;
-        failed = error;
-      }
-      // Until the first whole file is in, a failing download does not hold up the new rulings.
+      // A broken download is taken up again within minutes (buildStep). Before, each break was followed by
+      // a whole run of the pages and of the open copy, hours long, and the file stood at 9% (user 2026-12-29).
+      if (await runNsaFile(ctx, freeBytes)) return;
+      // The file is not to be had, or its next try is due later: the pages are read, until that time only.
+      const retryAt = nsaState(ctx.db)?.retryAt;
+      if (retryAt) ctx.until = Date.parse(retryAt);
       await adapter.run(ctx);
-      if (failed) throw failed;
     }
   };
 }
@@ -3639,6 +3722,8 @@ setBaseCompleteness((database, base) => {
   const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === base);
   if (!adapter) return null;
   const progress = adapter.progress(database) + unreadScansProgress(database, adapter.source);
+  // A copy older than its source is complete only once the check of counts has brought the rest.
+  if (GAP_PROBES[adapter.source] && copyState(database, adapter.source)?.done && !gapState(database, adapter.source)?.finishedAt) return false;
   if (/nie rozpoczęto|w toku|pełne pobieranie:/u.test(progress) && !/pobrane w całości/u.test(progress)) return false;
   return /pobrane w całości|z eksportu CSV/u.test(progress) ? true : null;
 });
@@ -3654,7 +3739,7 @@ export const CASE_LAW_NOT_BULK: Array<{ source: string; reason: string }> = [
   { source: "Izby adwokackie i izby radców prawnych bez archiwum orzeczeń", reason: "wykaz izb i powód przy każdej — w pozycji sądów dyscyplinarnych I instancji (wybór izby)" }
 ];
 
-type AdapterRun = { at: string; requests: number; stored: number; duplicates: number; error?: string; waiting?: string; /** The application waits (disk, another copy, its turn), not the source for the user: no window opens. */ held?: boolean; secondary?: { stored: number; error?: string } };
+type AdapterRun = { /** Null: no run yet, the build waits. */ at: string | null; requests: number; stored: number; duplicates: number; /** It gave its place up with more to read. */ more?: boolean; error?: string; waiting?: string; /** The application waits (disk, another copy, its turn), not the source for the user: no window opens. */ held?: boolean; secondary?: { stored: number; error?: string } };
 const runs = new Map<string, AdapterRun>();
 const running = new Set<string>();
 // Sources an administrator asked to build on this installation (no server mode needed).
@@ -3726,7 +3811,7 @@ export const MORE_CHECKED_SOURCES: Partial<Record<string, CheckedSource[]>> = {
  * the source's host to explain an error (CI run 47167903963: two real lookups of the KIO host took
  * the test past its 5 s).
  */
-export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase, fetcher: SyncFetch, budget: number, gapMs: number, now: () => Date = () => new Date(), ocr: OcrEngine | null = null, diagnose: ((host: string) => Promise<string>) | null = null, stallMs = STALL_MS, quiet = false): Promise<AdapterRun> {
+export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase, fetcher: SyncFetch, budget: number, gapMs: number, now: () => Date = () => new Date(), ocr: OcrEngine | null = null, diagnose: ((host: string) => Promise<string>) | null = null, stallMs = STALL_MS, quiet = false, othersWait: () => boolean = () => false): Promise<AdapterRun> {
   const host = WINDOW_PAGE_HOSTS[adapter.source];
   // Only the runs on the real network (diagnose given) start a browser; tests and imports never do.
   const checkedSource = diagnose ? CHECKED_SOURCES[adapter.source] : undefined;
@@ -3737,6 +3822,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   const checked = checkedSource ? checkedSourceFetcher(checkedSource, chained, { quiet }) : null;
   const ctx = new SyncContext(database, checked ?? (more.length ? chained : host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
   ctx.live = Boolean(diagnose);
+  ctx.othersWait = othersWait;
   if (diagnose) ctx.wanted = () => syncActive || building.has(adapter.source);
   ctx.route = checked?.route ?? null;
   let error: string | undefined;
@@ -3771,6 +3857,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   if (diagnose && adapter.secondary && ((error && interruptedRun(error)) || ctx.waiting)) {
     const second = new SyncContext(database, fetcher, budget, gapMs, now, ocr);
     second.live = true;
+    second.othersWait = othersWait;
     let secondError: string | undefined;
     let secondTimer: NodeJS.Timeout | undefined;
     const secondStalled = new Promise<void>((resolve) => {
@@ -3793,7 +3880,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
     ctx.stored += second.stored;
     ctx.duplicates += second.duplicates;
   }
-  return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}), ...(secondary ? { secondary } : {}) };
+  return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(ctx.turnOver ? { more: true } : {}), ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}), ...(secondary ? { secondary } : {}) };
 }
 
 /** A run ended by a broken or stalled connection (not by the source's content or a bug). */
@@ -3870,6 +3957,14 @@ const TASK_WAITING = "wstrzymane na czas pracy kancelarii (czat, OCR, anonimizac
 const DISK_WAITING = "dysk z bazą orzeczeń nie odpowiada (uśpiony albo odłączony); pobieranie wznowi się, gdy odpowie";
 
 const SLOT_WAITING = `czeka na swoją kolej: naraz pobiera się najwyżej ${MAX_PARALLEL_BUILDS} źródeł`;
+/** A build waiting for a place says so, with its place in the queue: "budowanie trwa" on a page that did not move read as a standstill (user 2026-12-29). */
+function slotWaiting(source: string): AdapterRun | null {
+  if (!queued.has(source) || !building.has(source) || running.has(source)) return null;
+  const last = runs.get(source);
+  // What the source itself waits for (the user's check), or its failure, says more than the queue.
+  if (last?.error || (last?.waiting && !last.held)) return null;
+  return { ...(last ?? { at: null, requests: 0, stored: 0, duplicates: 0 }), waiting: `${SLOT_WAITING} (${[...queued].indexOf(source) + 1}. w kolejce)`, held: true };
+}
 
 /** Builds waiting for a place, the longest waiting first. */
 const queued = new Set<string>();
@@ -3928,7 +4023,7 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
   const fetcher = adapter.source === "SN" && options.snFetcher ? options.snFetcher : (options.fetcher ?? (globalThis.fetch.bind(globalThis) as SyncFetch));
   running.add(adapter.source);
   if (runs.get(adapter.source)?.held) runs.delete(adapter.source);
-  void runAdapter(adapter, options.database ? options.database() : held, fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host), undefined, refreshing.has(adapter.source))
+  void runAdapter(adapter, options.database ? options.database() : held, fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host), undefined, refreshing.has(adapter.source), () => queued.size > 0)
     .then((run) => {
       runs.set(adapter.source, run);
       return run;
@@ -3938,7 +4033,7 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
       running.delete(adapter.source);
       // The whole budget used: more is waiting at the source. Fewer requests, an error or a
       // source waiting for the user's session ends the build (the cursor keeps the place).
-      const more = run !== null && !run.error && !run.waiting && run.requests >= budget;
+      const more = run !== null && !run.error && !run.waiting && (run.requests >= budget || run.more === true);
       // A source waiting for the user's session (sn.pl captcha, a folder to open) keeps the build:
       // it is tried again until the session is there or the administrator stops it.
       // The daily look does not wait: nobody asked for it, and the next one comes tomorrow.
@@ -4256,7 +4351,7 @@ export function caseLawSyncStatus(): {
       // What is shown while the office's task runs: why the numbers stand still.
       lastRun: running.has(adapter.source) && userWork.paused()
         ? { ...(runs.get(adapter.source) ?? { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0 }), waiting: TASK_WAITING, held: true }
-        : runs.get(adapter.source) ?? null,
+        : slotWaiting(adapter.source) ?? runs.get(adapter.source) ?? null,
       ...(database && (adapter.source === "OSD" || adapter.source === "WSD") ? { bodies: sourceBodies(database, adapter.source) } : {})
       };
     }),

@@ -301,8 +301,13 @@ function sourceHierarchy(
 // "Dz.U. 2026 poz. 1608", an act changing another one: its place in the journal has no consolidated text that
 // could go stale, so the source sets no freshness; taken for a missing check it blocked the finished letter's file
 // (live pleading 2026-12-22).
-function amendingActEntry(record: VerificationRecord): boolean {
-  return record.temporalFreshnessStatus === undefined && /^o\s+zmianie(?!\p{L})/iu.test(record.actDescriptor?.title?.trim() ?? "");
+// An item of Monitor Polski (the announced rate of interest) has no consolidated text either: every report citing one was
+// closed "with a warning" (live contract report 2026-12-30).
+function entryWithoutConsolidation(record: VerificationRecord): boolean {
+  return record.temporalFreshnessStatus === undefined &&
+    (/\/eli\/acts\/MP\//u.test(record.sourceUrl ?? "") ||
+      // The yearly regulation on the lowest wage is new each year and never consolidated.
+      /minimalnego wynagrodzenia za pracę oraz wysokości minimalnej stawki godzinowej/iu.test((record.evidence ?? "").slice(0, 600)) || /^o\s+zmianie(?!\p{L})/iu.test(record.actDescriptor?.title?.trim() ?? ""));
 }
 
 function temporalFreshness(
@@ -320,7 +325,7 @@ function temporalFreshness(
             "statute" ||
           (record.kind ===
             "journal" &&
-            !amendingActEntry(record))
+            !entryWithoutConsolidation(record))
         )
     );
   const invalid =
@@ -374,8 +379,8 @@ function temporalFreshness(
 // A provision the answer names only to say it is repealed or not relied on ("art. 217 KPC jest
 // uchylony … nie powołano", V P 3/26): marked unverified, it is a disclosure, not a citation, and
 // does not block the answer (the finalization report still lists it).
-const DISCLOSED_NOT_CITED = /(?:uchylon\p{L}*|nie\s+(?:został\p{L}*\s+|jest\s+)?powołan\p{L}*|nie\s+powołuj\p{L}*|nie\s+ma\s+(?:tej\s+)?jednostki|brak\s+(?:tej\s+)?jednostki)/iu;
-function citedClaim(finding: FinalizationReport["findings"][number]): boolean {
+const DISCLOSED_NOT_CITED = /(?:uchylon\p{L}*|nie\s+(?:został\p{L}*\s+|jest\s+)?powołan\p{L}*|nie\s+powołuj\p{L}*|nie\s+ma\s+(?:tej\s+)?jednostki|brak\s+(?:tej\s+)?jednostki|nie\s+opieram|bez\s+wpływu\s+na\s+(?:wynik|wniosek|odpowiedź))/iu;
+export function citedClaim(finding: FinalizationReport["findings"][number]): boolean {
   return !(
     (finding.status === "UNVERIFIED_MARKED" && finding.reference.kind === "statute" && DISCLOSED_NOT_CITED.test(finding.reference.lineText)) ||
     isCaseMaterialFinding(finding)
@@ -461,6 +466,17 @@ function citations(
         ? `references=${finalization.references.length}`
         : `invalid=${invalid.length}`
   };
+}
+
+/** Every open point of the rulings is a signature from the court's own database marked 🟨; no quote or thesis was refuted. */
+export function onlyAnchoredRulings(finalization: Pick<FinalizationReport, "findings" | "caseQuoteFindings" | "caseSupportFindings">): boolean {
+  const open = finalization.findings.filter((finding) => finding.reference.kind === "case" && finding.status !== "VERIFIED" && !isCaseMaterialFinding(finding));
+  return (
+    open.length > 0 &&
+    open.every((finding) => finding.status === "UNVERIFIED_MARKED" && finding.reference.lineText.includes("🟨 [KOTWICA-URZĘDOWA")) &&
+    finalization.caseQuoteFindings.every((finding) => finding.status === "VERIFIED") &&
+    finalization.caseSupportFindings.every((finding) => finding.status === "SUPPORTED")
+  );
 }
 
 function caseSignatures(

@@ -622,6 +622,8 @@ export function evaluateDeterministicWorkflowOutput(
       CourtAnalysisCheckpoint;
     chronologyCheckpoint?: string;
     orderedCheckpoint?: string;
+    // The user asked for a change of the letter already written: the letter and its fields, no repeated advice.
+    correction?: boolean;
     // Any checkpoint workflow of this turn (contract and chronology included).
     checkpointTurn?: boolean;
     // The file of a pleading rendered from its pipeline's text (no checkpoint in this turn).
@@ -1343,7 +1345,10 @@ export function evaluateDeterministicWorkflowOutput(
     };
   }
 
-  const normalizedSimple = normalized;
+  // A letter without the heading "Treść pisma", closed with "=== KONIEC PISMA ===", is there all the same (live
+  // 2026-12-30: a complete complaint under "odpowiedź może nie mieć wszystkich części").
+  const letterEnd = normalized.indexOf("=== KONIEC PISMA");
+  const normalizedSimple = letterEnd >= 300 && !normalized.includes("TREŚĆ PISMA") ? `TREŚĆ PISMA\n${normalized}` : normalized;
   const intakeRequired =
     normalizedSimple.includes(
       "DANE DO UZUPEŁNIENIA"
@@ -1438,19 +1443,20 @@ export function evaluateDeterministicWorkflowOutput(
     };
   }
 
+  const readyMarkers: readonly string[] = context?.correction ? SIMPLE_LETTER_READY_MARKERS.filter((marker) => !["UWAGI PRAKTYCZNE", "CO DALEJ"].includes(marker)) : SIMPLE_LETTER_READY_MARKERS;
   const required = [
-    ...SIMPLE_LETTER_READY_MARKERS,
+    ...readyMarkers,
     "PISMO ZAWIERA … PÓL DO UZUPEŁNIENIA"
   ];
   const observed: string[] =
-    SIMPLE_LETTER_READY_MARKERS
+    readyMarkers
       .filter((marker) =>
         normalizedSimple.includes(
           marker
         )
       );
   const missing: string[] =
-    SIMPLE_LETTER_READY_MARKERS
+    readyMarkers
       .filter((marker) =>
         !normalizedSimple.includes(
           marker
@@ -1458,7 +1464,7 @@ export function evaluateDeterministicWorkflowOutput(
       );
 
   const positions =
-      sequentialPositions(normalizedSimple, SIMPLE_LETTER_READY_MARKERS);
+      sequentialPositions(normalizedSimple, readyMarkers);
   const orderValid =
     missing.length === 0 &&
     positions.every(
@@ -1468,12 +1474,10 @@ export function evaluateDeterministicWorkflowOutput(
           positions[index - 1]!
     );
 
+  // "1 pole", "3 pola", "5 pól", "nie zawiera pól".
   const hasCompletionCount =
-    normalizedSimple.includes(
-      "PISMO ZAWIERA"
-    ) &&
-    normalizedSimple.includes(
-      "PÓL DO UZUPEŁNIENIA"
+    /PISMO\s+(?:NIE\s+)?ZAWIERA[^\n]{0,40}?P(?:ÓL|OLA|OLE)[*_\s]+DO\s+UZUPEŁNIENIA/u.test(
+      normalizedSimple
     );
   if (hasCompletionCount) {
     observed.push(

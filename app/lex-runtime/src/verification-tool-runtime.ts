@@ -1,6 +1,9 @@
 import { SUPERSCRIPT_RULE, withSuperscripts } from "./superscripts.js";
-import { statedAmounts } from "./amount-references.js";
-import { MonitorPolski, interestKind, monitorEli } from "./monitor-polski.js";
+import { amountKeysIn, statedAmounts } from "./amount-references.js";
+import { answerMaintenanceCall, MAINTENANCE_TOOL_NAME, MAINTENANCE_TOOL_SCHEMA, maintenanceError } from "./maintenance-amounts.js";
+import { countPercentages, PERCENT_TOOL_NAME, PERCENT_TOOL_SCHEMA, PercentInputError, unsourcedPercentages, type PercentItem } from "./percent-amounts.js";
+import { answerInterestCall, INTEREST_TOOL_NAME, INTEREST_TOOL_SCHEMA, InterestOutOfScope, referenceRates } from "./statutory-interest.js";
+import { MonitorPolski, figureKind, interestKind, monitorEli } from "./monitor-polski.js";
 import { annotateCassation } from "./case-law-cassation.js";
 import { semanticIds } from "./case-law-semantic.js";
 import { CURRENCY_TOOL_DESCRIPTION, CURRENCY_TOOL_NAME, currencyDetail, gradeChange, overallCurrency, wordDiff, type CurrencyItem } from "./case-law-currency.js";
@@ -83,6 +86,21 @@ export function journalNamesEli(claim: string, eli: string | undefined): boolean
   return year === address[1] && position === address[2];
 }
 
+/**
+ * "art. 58" asked with act=KC is "art. 58 KC", "art. 6 ust. 1" with act="ustawa o ochronie praw lokatorów" is that
+ * act's: the record names its act, as the answer does. A record without one confirmed "art. 6 ust. 1 ustawy o radcach
+ * prawnych" with the wording of the act on tenants (live demand 2026-12-29). Another form of the act is left as given.
+ */
+export function claimOfAct(claim: string, act: string): string {
+  if (!/^(?:art\.|§)[^\p{Lu}]*$/u.test(claim) || /(?<![\p{L}])(?:ustaw|kodeks|praw|rozporz)/iu.test(claim)) return claim;
+  if (/^[\p{L}-]{2,14}$/u.test(act)) return `${claim} ${act}`;
+  const genitive = act
+    .replace(/^ustawa(?=\s)/iu, "ustawy")
+    .replace(/^prawo(?=\s)/iu, "Prawa")
+    .replace(/^rozporządzenie(?=\s)/iu, "rozporządzenia");
+  return /^(?:ustawy|prawa|rozporządzenia)\s/iu.test(genitive) ? `${claim} ${genitive}` : claim;
+}
+
 /** The single checks behind a call that names several provisions of one act; null for an ordinary call. */
 export function provisionCalls(call: NormalizedToolCall): NormalizedToolCall[] | null {
   if (call.name !== TOOL_NAME || !Array.isArray(call.input.claims)) return null;
@@ -91,9 +109,7 @@ export function provisionCalls(call: NormalizedToolCall): NormalizedToolCall[] |
   const named = [...(typeof claim === "string" ? [claim] : []), ...(claims as unknown[])]
     .filter((item): item is string => typeof item === "string" && item.trim() !== "")
     .map((item) => item.trim());
-  // "art. 58" with act=KC is "art. 58 KC": the record names its act, as the answer does.
-  const abbreviation = /^[\p{L}-]{2,14}$/u.test(act);
-  const full = [...new Set(named.map((item) => (abbreviation && /^(?:art\.|§)[^\p{Lu}]*$/u.test(item) ? `${item} ${act}` : item)))].slice(0, 30);
+  const full = [...new Set(named.map((item) => claimOfAct(item, act)))].slice(0, 30);
   if (!full.length) return null;
   return full.map((item, index) => ({
     id: `${call.id}-${index + 1}`,
@@ -271,7 +287,7 @@ const TOOL_SCHEMA: NormalizedToolSchema = {
         act: {
           type: "string",
           description:
-            "Legal act identity or alias, e.g. KC, KPC, KPK, KK, KW, a Dz.U. reference (Dz.U. 2025 poz. 734), an ELI (DU/2025/734), an item of Monitor Polski (M.P. 2025 poz. 602) or the full act title (also of an act outside the DR act maps). Rates of statutory interest: kind=journal, act = \"odsetki ustawowe za opóźnienie w transakcjach handlowych\", \"odsetki ustawowe za opóźnienie\" or \"odsetki ustawowe\", asOf = the first day of interest; one call returns every announced rate since that day."
+            "Legal act identity or alias, e.g. KC, KPC, KPK, KK, KW, a Dz.U. reference (Dz.U. 2025 poz. 734), an ELI (DU/2025/734), an item of Monitor Polski (M.P. 2025 poz. 602) or the full act title (also of an act outside the DR act maps). Rates of statutory interest: kind=journal, act = \"odsetki ustawowe za opóźnienie w transakcjach handlowych\", \"odsetki ustawowe za opóźnienie\" or \"odsetki ustawowe\", asOf = the first day of interest; one call returns every announced rate since that day. Sums announced quarterly or yearly (limits of a pensioner's income: \"kwoty graniczne przychodu\", for a whole year \"roczne kwoty graniczne przychodu\"; \"najniższa emerytura i maksymalne zmniejszenia\"; \"ograniczenie rocznej podstawy wymiaru składek\"; \"przeciętne wynagrodzenie w kwartale\"; \"minimalne wynagrodzenie\"; \"waloryzacja emerytur i rent\"): kind=journal, act = that name, asOf = the day that matters."
         },
         asOf: {
           type: "string",
@@ -1088,6 +1104,8 @@ const SN_VERIFICATION_INSTRUCTION =
   "Do not stop at SN: search the common courts in SAOS too (source=SAOS, courtType=COMMON; appellate and regional courts, current, full text), the same topic in its legal terms and the provision; a common court's ruling is cited as such (court, date, signature), never as SN. " +
   "Mark every such hit as an unverified candidate; the thesis and quotes come only from the verified sn.pl text.";
 
+const COUNTED_BY_APP = "obliczenie aplikacji";
+
 export class LegalVerificationToolRuntime {
   // Pobieranie źródła zastępczego (testy podstawiają własne).
   substituteFetcher: typeof fetch | null = null;
@@ -1819,7 +1837,7 @@ export class LegalVerificationToolRuntime {
   }
 
   schemas(): NormalizedToolSchema[] {
-    if (this.offline) return [TOOL_SCHEMA, CASE_LIBRARY_TOOL_SCHEMA, CASE_TEXT_TOOL_SCHEMA, CASE_PROVISION_TOOL_SCHEMA];
+    if (this.offline) return [TOOL_SCHEMA, CASE_LIBRARY_TOOL_SCHEMA, CASE_TEXT_TOOL_SCHEMA, CASE_PROVISION_TOOL_SCHEMA, INTEREST_TOOL_SCHEMA, PERCENT_TOOL_SCHEMA, MAINTENANCE_TOOL_SCHEMA];
     return [
       TOOL_SCHEMA,
       INTERPRETATION_TOOL_SCHEMA,
@@ -1830,7 +1848,10 @@ export class LegalVerificationToolRuntime {
       CASE_PROPOSITION_TOOL_SCHEMA,
       CASE_TEXT_TOOL_SCHEMA,
       CASE_PROVISION_TOOL_SCHEMA,
-      CURRENCY_TOOL_SCHEMA
+      CURRENCY_TOOL_SCHEMA,
+      INTEREST_TOOL_SCHEMA,
+      PERCENT_TOOL_SCHEMA,
+      MAINTENANCE_TOOL_SCHEMA
     ];
   }
 
@@ -1888,17 +1909,68 @@ export class LegalVerificationToolRuntime {
     }
   }
 
+  /** Interest counted by the application; every sum of the result is a sourced figure of this turn. */
+  private async countInterestCall(call: NormalizedToolCall): Promise<string> {
+    const audit = (decision: "ALLOW" | "DENY", reason: string) =>
+      this.resolverAudit.push({ sequence: this.resolverAudit.length + 1, tool: INTEREST_TOOL_NAME, capability: "read", decision, reason });
+    try {
+      const { content } = await answerInterestCall(call.input, this.offline ? null : (this.eliFetch as typeof fetch), todayWarsaw());
+      const text = JSON.stringify(content);
+      for (const key of amountKeysIn(text)) this.ledger.addFactAmount(key, COUNTED_BY_APP);
+      audit("ALLOW", "INTEREST_COUNTED");
+      return text;
+    } catch (error) {
+      const outOfScope = error instanceof InterestOutOfScope;
+      audit("DENY", outOfScope ? "INTEREST_OUT_OF_SCOPE" : "INTEREST_RATES_UNAVAILABLE");
+      return JSON.stringify({
+        status: outOfScope ? "OUT_OF_SCOPE" : "UNAVAILABLE",
+        error: outOfScope ? error.message : "INTEREST_RATES_UNAVAILABLE",
+        instruction: "Give no sum of interest of your own: write from which day and at which statutory rate it is due, and say why it is not counted."
+      });
+    }
+  }
+
+  /** Maintenance counted by the application: arrears with interest, or a split of the costs. */
+  private async countMaintenanceCall(call: NormalizedToolCall): Promise<string> {
+    try {
+      const text = JSON.stringify(await answerMaintenanceCall(call.input, () => referenceRates(this.offline ? null : (this.eliFetch as typeof fetch)), todayWarsaw()));
+      for (const key of amountKeysIn(text)) this.ledger.addFactAmount(key, COUNTED_BY_APP);
+      return text;
+    } catch (error) {
+      const reason = maintenanceError(error);
+      return JSON.stringify({ status: reason ? "INVALID_INPUT" : "UNAVAILABLE", error: reason ?? "MAINTENANCE_NOT_COUNTED", instruction: "Correct the input and call again, or ask for what is missing; give no sum of your own." });
+    }
+  }
+
+  /** Percentages counted by the application; sourced figures only when every percentage was read in this turn. */
+  private countPercentCall(call: NormalizedToolCall): string {
+    try {
+      const items = (Array.isArray(call.input.items) ? call.input.items : []) as PercentItem[];
+      const result = countPercentages(items, call.input.round === "ZLOTY" ? "ZLOTY" : "GROSZ");
+      const evidence = this.ledger.all().filter((record) => record.status === "VERIFIED").map((record) => record.evidence ?? "");
+      const unsourced = unsourcedPercentages(items, evidence, this.ledger.factAmountKeys());
+      if (!unsourced.length) for (const key of amountKeysIn(JSON.stringify(result))) this.ledger.addFactAmount(key, COUNTED_BY_APP);
+      return JSON.stringify({
+        status: unsourced.length ? "RATE_UNCONFIRMED" : "COUNTED", ...result,
+        ...(unsourced.length ? { unconfirmed: unsourced, instruction: "No provision or announcement read in this turn states these percentages or limits: verify the one that sets them (verify_legal_reference) and call this again, or leave the sums out." } : {})
+      });
+    } catch (error) {
+      return JSON.stringify({ status: "INVALID_INPUT", error: error instanceof PercentInputError ? error.message : "items" });
+    }
+  }
+
   /** An item of Monitor Polski, or the announced rates of statutory interest from the day asOf; null for another act. */
   private async verifyMonitor(call: NormalizedToolCall, act: string, asOf?: string): Promise<string | null> {
     const claim = typeof call.input.claim === "string" ? call.input.claim : "";
     const eli = monitorEli(act) ?? (act ? null : monitorEli(claim));
     const rates = eli ? null : interestKind(act);
-    if (!eli && !rates) return null;
+    const figure = eli || rates ? null : figureKind(act);
+    if (!eli && !rates && !figure) return null;
     const audit = (decision: "ALLOW" | "DENY", reason: string) =>
       this.resolverAudit.push({ sequence: this.resolverAudit.length + 1, tool: TOOL_NAME, capability: "network", decision, reason });
     try {
       const monitor = new MonitorPolski(this.eliFetch);
-      const { items, earlier } = eli ? { items: [await monitor.read(eli)], earlier: false } : await monitor.interest(rates!, asOf ?? todayWarsaw());
+      const { items, earlier } = eli ? { items: [await monitor.read(eli)], earlier: false } : figure ? { items: await monitor.figures(figure, asOf ?? todayWarsaw()), earlier: false } : await monitor.interest(rates!, asOf ?? todayWarsaw());
       const fetchedAt = new Date().toISOString();
       const entries = items.map((item) => {
         const record: VerificationRecord = {
@@ -1907,16 +1979,17 @@ export class LegalVerificationToolRuntime {
         };
         this.ledger.add(record);
         // A rate read here is a sourced figure wherever the answer uses it.
-        for (const amount of statedAmounts(item.text)) if (amount.key.endsWith("P")) this.ledger.addFactAmount(amount.key);
+        for (const amount of statedAmounts(item.text)) if (amount.key.endsWith("P") || (figure && amount.key.endsWith("Z"))) this.ledger.addFactAmount(amount.key, item.reference);
         return { claim: item.reference, title: item.title, evidence: item.text, marker: verificationMarker(record) };
       });
-      audit(entries.length ? "ALLOW" : "DENY", `MONITOR_POLSKI:${eli ?? rates}`);
+      audit(entries.length ? "ALLOW" : "DENY", `MONITOR_POLSKI:${eli ?? rates ?? figure!.query}`);
       return JSON.stringify({
         status: entries.length ? "VERIFIED" : "NOT_FOUND",
         entries,
         ...(earlier ? { incomplete: "Not every announcement since that day is here: say which period has no confirmed rate." } : {}),
         instruction:
-          "Each evidence is the announcement's own text: take the rate and its period only from it, and copy its marker onto the line that cites this M.P. item." +
+          "Each evidence is the announcement's own text: take the sum or rate and the day it applies from only from it, and copy its marker onto the line that cites this item." +
+          (figure ? " Use the one in force on the day that matters (an announcement may start to apply later); count with count_percentages." : "") +
           (rates ? " The announcements run from the one in force on asOf to the newest; a rate applies until the next one changes it." : "")
       });
     } catch (error) {
@@ -2318,7 +2391,7 @@ export class LegalVerificationToolRuntime {
       // OUT_OF_SCOPE from a source that did not answer (sn.pl 403 before the session is set,
       // CBOSA 503, a transport error) is an outage too, not an answer about the signature.
       const outage =
-        /"status"\s*:\s*"(?:ERROR|DENIED|BLOCKED|TIMEOUT|UNAVAILABLE|SOURCE_UNAVAILABLE)"/.test(content) ||
+        /"status"\s*:\s*"(?:ERROR|DENIED|BLOCKED|TIMEOUT|UNAVAILABLE|SOURCE_UNAVAILABLE|RATE_UNCONFIRMED)"/.test(content) ||
         /"reason"\s*:\s*"[^"]*(?:HTTP_(?:403|429|5\d\d)|TRANSPORT|BOT_PROTECTION|TIMEOUT|FETCH_FAILED)/.test(content);
       if (!outage) this.answered.set(key(call), content);
     }
@@ -2331,6 +2404,18 @@ export class LegalVerificationToolRuntime {
     const results: NormalizedToolResult[] = [];
 
     for (const call of calls) {
+      if (call.name === INTEREST_TOOL_NAME) {
+        results.push({ tool_use_id: call.id, content: await this.countInterestCall(call) });
+        continue;
+      }
+      if (call.name === MAINTENANCE_TOOL_NAME) {
+        results.push({ tool_use_id: call.id, content: await this.countMaintenanceCall(call) });
+        continue;
+      }
+      if (call.name === PERCENT_TOOL_NAME) {
+        results.push({ tool_use_id: call.id, content: this.countPercentCall(call) });
+        continue;
+      }
       if (this.offline && call.name !== CASE_LIBRARY_TOOL_NAME && call.name !== TOOL_NAME && call.name !== CASE_TEXT_TOOL_NAME && call.name !== CASE_PROVISION_TOOL_NAME) {
         this.resolverAudit.push({ sequence: this.resolverAudit.length + 1, tool: call.name, capability: "network", decision: "DENY", reason: "OFFLINE_MODE" });
         results.push({ tool_use_id: call.id, content: JSON.stringify({ status: "OUT_OF_SCOPE", error: "OFFLINE_MODE", note: OFFLINE_NOTE }) });
@@ -2665,6 +2750,7 @@ export class LegalVerificationToolRuntime {
         typeof call.input.act === "string"
           ? call.input.act.trim()
           : "";
+      if (typeof call.input.claim === "string" && actInput) call.input.claim = claimOfAct(call.input.claim.trim(), actInput);
       // asOf today or later (a letter's or regulation's effective date) is no past state: the
       // current wording, whose changes not yet in force the check reports (pendingWording).
       // Before, such a call was DENIED (AS_OF_MUST_BE_A_PAST_ISO_DATE) and the provision stayed

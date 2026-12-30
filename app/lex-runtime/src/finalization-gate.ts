@@ -3,7 +3,7 @@ import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -341,7 +341,9 @@ const ACT_REFERRED = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]
 function referredAct(text: string): (line: number, at: number, own: string) => string | null {
   const starts = [0];
   for (const match of text.matchAll(/\r?\n/gu)) starts.push(match.index + match[0].length);
-  const named = [...text.matchAll(ACT_IN_FULL)].map((match) => ({ at: match.index, date: match[1]?.replace(/\s+/gu, " ") ?? null, title: match[2]!.replace(/[*_]/gu, "").replace(/\s+/gu, " ").trim() }));
+  // A mark ends the name ("… niedotyczących pracowników ✅ [VER" was taken for the act's title); the same length keeps the positions.
+  const plain = text.replace(STATUS_MARKERS, (mark) => "|".padEnd(mark.length));
+  const named = [...plain.matchAll(ACT_IN_FULL)].map((match) => ({ at: match.index, date: match[1]?.replace(/\s+/gu, " ") ?? null, title: match[2]!.replace(/[*_]/gu, "").replace(/\s+/gu, " ").trim() }));
   // Any act named between ("Kodeks cywilny", "KPC") makes "tej ustawy" point elsewhere.
   return (line, at, own) => {
     const found = ACT_REFERRED.exec(own);
@@ -405,6 +407,12 @@ function definedAbbreviations(text: string): Map<string, string> {
 }
 
 /** The abbreviation written right after an article, unless a known code's or an ordinary one ("m.in."). */
+// The term a demand sets its addressee is its sender's choice: "wezwanie do zapłaty z terminem 7 dni" got ⚠️
+// [NIEWERYFIKOWANE] in a plan of action (live report 2026-12-29).
+const SET_BY_SENDER = /(?<![\p{L}])(?:wezwani(?:e|em|a|u)(?![\p{L}])[^.;|]{0,60}(?<![\p{L}])(?:z|w|wyznacz\p{L}*)\s+(?:\p{L}+\s+){0,2}termin\p{L}*,?\s+(?:np\.\s+|na\s+przykład\s+)?(?:\p{L}+\s+){0,2}|termin\p{L}*\s+(?:z|w)\s+wezwani\p{L}+[*_:\s–-]*(?:to\s+)?)$/iu;
+// An act map's label ("art. 6f OchrLok", "art. 48 PrBud"): written after it, the act's name came out twice, "art. 6f
+// ustawy o ochronie praw lokatorów OchrLok" (live report 2026-12-29).
+const MAP_LABEL_AFTER = /^\s*(?=[\p{L}]*[a-ząćęłńóśźż])[A-ZŁŚŻŹĆ][a-ząćęłńóśźż]{0,6}[A-ZŁŚŻŹĆ][\p{L}]{0,10}(?![\p{L}\d])/u;
 function ownAbbreviation(own: string): string | null {
   const found = ABBREVIATION_AFTER.exec(own.replace(STATUS_MARKERS, ""))?.[1];
   if (!found || actsIn(found).size > 0) return null;
@@ -439,6 +447,8 @@ const escapeRegExp = (value: string): string => value.replace(/[.*+?^$()|[\]\\{}
 
 export type CompletedArticleAct = { line: number; claim: string; act: string };
 
+const PARAGRAPH_CODE = /^(?:KC|KPC|KK|KPK|KKW|KP|KPA|KRO|KSH|KW|KPW|KKS|PPSA)$/iu;
+
 /** Bare articles left after completion whose number this turn verified in several acts. */
 export type AmbiguousBareArticle = { line: number; claim: string; acts: string[] };
 
@@ -453,9 +463,12 @@ export function ambiguousBareArticles(text: string, ledger: VerificationLedger):
     const guessed = Boolean(reference.span) && ACT_SUFFIX.test(reference.claim);
     if (ACT_SUFFIX.test(reference.claim) && !guessed) continue;
     const number = ARTICLE_NUMBER.exec(reference.claim)?.[1]?.toLocaleLowerCase("pl");
-    const acts = number ? actsByNumber.get(number) : undefined;
-    if (!acts || acts.size < 2) continue;
     const written = reference.span ?? reference.claim;
+    // The codes are divided into paragraphs: "art. 6 ust. 4" is no article of KC, and the reader was asked to choose
+    // between KC and the act on tenants (live guide 2026-12-29).
+    const found = number ? actsByNumber.get(number) : undefined;
+    const acts = found && /^art\.?\s*\S+\s+ust(?:\.|\s)/iu.test(written) ? new Set([...found].filter((act) => !PARAGRAPH_CODE.test(act))) : found;
+    if (!acts || acts.size < 2) continue;
     // The act written in the citation itself ("art. 17 § 1 pkt 2 k.p.k.") names it (live case: read as
     // bare because the claim's suffix was normalized and art. 17 RODO was verified in the same turn).
     if (actsIn(written).size > 0 || namesOtherAct(written) || euAct(written)) continue;
@@ -542,6 +555,9 @@ export function addVerifiedJournalAddresses(text: string, ledger: VerificationLe
     if (!act || end < 0 || done.has(act)) continue;
     const journal = journalByAct.get(act);
     if (!journal) continue;
+    // Words in quotation marks are their source's: a judgment of 2011 "quoted" a Dz.U. of 2026 (live 2026-12-29).
+    const upTo = lineText.slice(0, end);
+    if (upTo.lastIndexOf("„") > Math.max(upTo.lastIndexOf("”"), upTo.lastIndexOf('"'))) continue;
     done.add(act);
     // The act already has an address in the answer: the model's own stays (G8 checks it), also in the long form of a
     // letter ("Dz. U. z 2026 r. poz. 468 z późn. zm.; dalej: k.p.c."), where a second one was added (objection 2026-12-26).
@@ -690,7 +706,7 @@ export function completeBareArticleActs(
     }
     // An act already written after the article ("art. 36a ustawy o …", "art. 5 AI Act", "art. 23 i 24 KC").
     const own = lineText.slice(end).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 120);
-    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
+    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || MAP_LABEL_AFTER.test(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
       cursor.set(reference.line, end);
       continue;
     }
@@ -729,7 +745,53 @@ export function detectLegalReferences(text: string): DetectedLegalReference[] {
     }
   });
 
-  return resolveActs(references, text);
+  return withListedUnits(resolveActs(references, text));
+}
+
+// "art. 85 § 2 i 3 KP", "art. 6 ust. 1, 3 i 4 ustawy o …": the further units of the enumeration. A number followed by a
+// word of its own ("§ 1, 21 dni") is no unit; an act, a mark, punctuation or the end of the text follows a unit.
+const LISTED_UNITS =
+  /^((?:\s*(?:,|i|oraz|lub|albo)\s*\d+[a-z]?(?![\p{L}\d/]))+)(?=\s*(?:$|[.,](?!\d)|[);:|"”*_(\]]|✅|⚠️|🟨|[–—-]\s|\p{Lu}{2,}|(?:\p{L}{1,5}\.){2,}|(?:tej|tego|ww\.)\s|(?:[Uu]staw|[Kk]odeks|[Kk]onstytucj|[Oo]rdynacj|[Rr]ozporządz|[Pp]raw[aoe]?\s)))/u;
+
+/**
+ * Each unit of an enumeration is a provision of its own. Only the first one was read: § 3 of "art. 85 § 2 i 3 KP" stood
+ * under the ✅ of § 2 and nobody checked it (live letter 2026-12-29).
+ */
+function withListedUnits(references: DetectedLegalReference[]): DetectedLegalReference[] {
+  const seen = new Set(references.map((reference) => `${reference.line}|${comparableClaim(reference.claim)}`));
+  return references.flatMap((reference) => {
+    if (reference.kind !== "statute") return [reference];
+    const written = reference.span ?? reference.claim;
+    const unit = /^(.*(?:§|ust\.|pkt)\s*)(\d+[a-z]?)$/iu.exec(written.replace(ACT_SUFFIX, ""));
+    if (!unit) return [reference];
+    const claimed = new RegExp(`^(.*(?:§|ust\\.|pkt)\\s*)${unit[2]}(?![\\d\\p{L}])(.*)$`, "iu").exec(reference.claim);
+    if (!claimed) return [reference];
+    const further: DetectedLegalReference[] = [];
+    for (let at = reference.lineText.indexOf(written); at >= 0; at = reference.lineText.indexOf(written, at + written.length)) {
+      const listed = LISTED_UNITS.exec(reference.lineText.slice(at + written.length))?.[1];
+      for (const [number] of listed?.matchAll(/\d+[a-z]?/giu) ?? []) {
+        const claim = `${claimed[1]}${number}${claimed[2]}`;
+        const key = `${reference.line}|${comparableClaim(claim)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        further.push({ ...reference, claim, span: written });
+      }
+    }
+    return [reference, ...further];
+  });
+}
+
+/** A provision named only inside a court's words the gate has word for word ("art. 3581 § 3 k.c.", the copy's lost
+ * superscript): the court's citation, not the answer's. A mark written into it broke the quotation (live 2026-12-29). */
+function insideVerifiedCaseQuote(ledger: VerificationLedger, reference: DetectedLegalReference): boolean {
+  if (reference.kind !== "statute") return false;
+  const written = reference.span ?? reference.claim;
+  let rest = reference.lineText;
+  for (const [, hash] of reference.lineText.matchAll(/\[CASE-QUOTE:([0-9a-f]+)\]/gu)) {
+    const quote = ledger.all().find((record) => record.status === "VERIFIED" && record.caseScope === "EXACT_QUOTE" && record.evidenceHash === hash)?.claim;
+    if (quote) rest = rest.split(quote).join(" ");
+  }
+  return rest !== reference.lineText && !rest.includes(written);
 }
 
 function comparableClaim(value: string): string {
@@ -779,17 +841,75 @@ function articleRecord(ledger: VerificationLedger, reference: DetectedLegalRefer
   // A reading of the article on a past date (check_case_law_currency) or one that kept no text says nothing about its units today.
   const readings = ledger.find(`${match[1]} ${match[2]}`).filter((item) => !item.asOf);
   const latest = readings.at(-1) ?? ledger.latest(`${match[1]} ${match[2]}`);
-  if (latest?.status !== "VERIFIED") return undefined;
+  // Read under the name of some of its units ("art. 720 § 1 i 2 KC"), with the whole article as its text.
+  if (!latest) return wholeArticleRead(ledger, match[1]!, match[2]!, reference.claim.slice(match[1]!.length));
+  if (latest.status !== "VERIFIED") return undefined;
   const record = latest.evidence ? latest : readings.filter((item) => item.status === "VERIFIED" && item.evidence).at(-1);
   if (!record?.evidence) return undefined;
-  // Only a unit the fetched text of the article has ("§ 9" of a three-paragraph article is not).
-  const units = [...reference.claim.slice(match[1]!.length).matchAll(/(§|ust\.?|pkt|lit\.?)\s*(\d+[a-z]*|[a-z])\b/giu)];
+  return evidenceHasUnits(record.evidence, reference.claim.slice(match[1]!.length)) ? record : undefined;
+}
+
+function wholeArticleRead(ledger: VerificationLedger, article: string, act: string, units: string): VerificationRecord | undefined {
+  const [prefix, suffix] = [`${comparableClaim(article)} `, ` ${comparableClaim(act)}`];
+  const number = /\d+[a-z]*/iu.exec(article)![0];
+  return ledger.all().filter((record) => {
+    const claim = comparableClaim(record.claim);
+    return record.kind === "statute" && record.status === "VERIFIED" && !record.asOf && claim.startsWith(prefix) && claim.endsWith(suffix) &&
+      new RegExp(`^\\s*art\\.\\s*${number}(?![\\d\\p{L}])`, "iu").test(record.evidence ?? "") && evidenceHasUnits(record.evidence!, units);
+  }).at(-1);
+}
+
+/** Only a unit the fetched text of the article has ("§ 9" of a three-paragraph article is not). */
+function evidenceHasUnits(evidence: string, written: string): boolean {
+  const units = [...written.matchAll(/(§|ust\.?|pkt|lit\.?)\s*(\d+[a-z]*|[a-z])\b/giu)];
   const present = units.every(([, kind, value]) => {
     const unit = value!.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&");
     const pattern = kind === "§" ? `§\\s*${unit}(?![\\d\\p{L}])` : kind!.startsWith("ust") ? `(?:^|\\s)${unit}\\.\\s` : `(?:^|\\s)${unit}\\)`;
-    return new RegExp(pattern, "iu").test(record.evidence!);
+    return new RegExp(pattern, "iu").test(evidence);
   });
-  return units.length > 0 && present ? record : undefined;
+  return units.length > 0 && present;
+}
+
+/** "art. 6 OchrLok (Dz.U. 2023 poz. 725)": the journal beside the article names the act that was read. */
+function journalNamedRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
+  if (reference.kind !== "statute") return undefined;
+  const at = reference.lineText.indexOf(reference.claim);
+  const act = at < 0 ? null : /^\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]\s*)?(?:[\p{L}]{2,14}\s*)?\(\s*(?:t\.\s?j\.\s*)?Dz\.\s?U\.\s*(?:z\s+)?(\d{4})\s*(?:r\.\s*)?poz\.\s*(\d+)/u.exec(reference.lineText.slice(at + reference.claim.length));
+  const claim = /^art\.?\s*\d+[a-z]*(?:\^?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?/iu.exec(reference.claim.trim())?.[0];
+  if (!act || !claim) return undefined;
+  const prefix = `${comparableClaim(claim)} `;
+  const units = CLAIM_UNITS.exec(reference.claim.trim())?.[0].slice(claim.length) ?? "";
+  return ledger.all().filter((record) => record.kind === "statute" && record.status === "VERIFIED" && !record.asOf && record.evidence
+    && (record.sourceUrl ?? "").includes(`/eli/acts/DU/${act[1]}/${act[2]}/`) && `${comparableClaim(record.claim)} `.startsWith(prefix)
+    && (!/\d/u.test(units) || evidenceHasUnits(record.evidence, units))).at(-1);
+}
+
+/**
+ * "art. 675 KC; art. 11 w zakresie potrzebnym": the act of the list before the semicolon was lent to the next article,
+ * whose number was read in one other act only. The part after the semicolon names no act of its own.
+ */
+function afterSemicolonRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
+  const article = reference.kind === "statute" ? /^art\.?\s*\d+[a-z]*(?:\^?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?/iu.exec(reference.claim.trim())?.[0] : undefined;
+  const at = article ? reference.lineText.indexOf(`; ${article}`) : -1;
+  if (at < 0 || reference.lineText.includes(reference.claim)) return undefined;
+  const part = reference.lineText.slice(at + 2).split(/;\s|\.\s+(?=\p{Lu})/u)[0]!;
+  return /^\s*(?:§|ust|pkt|lit)/iu.test(part.slice(article!.length)) || namesOtherAct(part) ? undefined : bareUnitRecord(ledger, { ...reference, claim: article! });
+}
+
+/**
+ * "z pięciu przesłanek z art. 43e ust. 1" in the first sentence, "art. 43e ustawy o prawach konsumenta" verified: a
+ * unit written without its act is the article's own, when this number was read in one act only and its text has the
+ * unit (live analysis 2026-12-29: ⚠️ in the sentence above the verified article).
+ */
+function bareUnitRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
+  const article = reference.kind === "statute" ? /^art\.?\s*\d+[a-z]*(?:\^?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?(?=\s+(?:§|ust\.?|pkt|lit\.?)\s*[\da-z]+|$)/iu.exec(reference.claim.trim())?.[0] : undefined;
+  if (!article || reference.claim.trim().replace(CLAIM_UNITS, "") !== "") return undefined;
+  const prefix = `${comparableClaim(article)} `;
+  const readings = ledger.all().filter((record) => record.kind === "statute" && record.status === "VERIFIED" && !record.asOf && comparableClaim(record.claim).startsWith(prefix));
+  if (new Set(readings.map((record) => (record.sourceUrl ?? "").replace(/#.*$/u, ""))).size !== 1 || !readings[0]!.sourceUrl) return undefined;
+  const units = reference.claim.trim().slice(article.length);
+  // "art. 11" alone, after its paragraphs were read ("art. 11 ust. 1 ustawy o ochronie praw lokatorów").
+  return readings.filter((record) => record.evidence && (!units || evidenceHasUnits(record.evidence, units))).at(-1);
 }
 
 function verifiedMarkersOf(ledger: VerificationLedger, claim: string): string[] {
@@ -832,6 +952,16 @@ export function namedActRecordForClaim(ledger: VerificationLedger, claim: string
   return namedActRecord(ledger, { claim, kind: "statute", line: 0, lineText });
 }
 
+const MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"];
+/** The date of the statute named right after an article: "ustawy z 4.11.2022 r.", "ustawy z dnia 4 listopada 2022 r.". */
+function statuteDate(words: string): string | null {
+  const found = /^\s*ustaw\p{L}*\s+z\s+(?:dnia\s+)?(\d{1,2})(?:[.\s]+(\d{1,2})[.\s]+|\s+(\p{L}+)\s+)(\d{4})(?!\d)/iu.exec(words);
+  if (!found) return null;
+  const month = found[2] ? Number(found[2]) : MONTHS.indexOf(found[3]!.toLocaleLowerCase("pl")) + 1;
+  return month >= 1 && month <= 12 ? `${Number(found[1])}.${month}.${found[4]}` : null;
+}
+const EU_ACT = /^(dyrektyw|rozporządze)\p{L}*\s[^]*?(\d+\/\d+)/u;
+
 /**
  * "art. 11 ustawy o zwalczaniu nieuczciwej konkurencji": an act named in words. The
  * session's verified record of that very article, whose title words all stand on the
@@ -845,6 +975,11 @@ function namedActRecord(ledger: VerificationLedger, written: DetectedLegalRefere
   const acronyms = lineAcronyms(reference.lineText);
   if (!namesOtherAct(reference.lineText) && acronyms.size === 0) return undefined;
   const line = comparableClaim(withStatuteTitles(reference.lineText));
+  // An amending act by its date alone ("art. 4 ust. 1 ustawy z 4.11.2022 r."), and a directive by its number or as the only
+  // one read under this kind of name: both were read and shown ⚠️ (live analysis 2026-12-30).
+  const at = reference.lineText.indexOf(reference.claim);
+  const dated = at < 0 ? null : statuteDate(reference.lineText.slice(at + reference.claim.length));
+  const euActsRead = new Set(ledger.all().filter((record) => record.status === "VERIFIED").map((record) => /CELEX:([\dA-Z()]+)/u.exec(record.sourceUrl ?? "")?.[1]).filter(Boolean));
   const recordsFor = (prefix: string) => {
     const matching = ledger.all().filter((record) => {
       if (record.status !== "VERIFIED" || record.kind !== "statute") return false;
@@ -852,13 +987,19 @@ function namedActRecord(ledger: VerificationLedger, written: DetectedLegalRefere
       if (!claim.startsWith(prefix)) return false;
       const tail = claim.slice(prefix.length);
       // The same unit only: "art. 11 ust. 2 ustawy …" is not the article mentioned as a whole.
+      const eu = EU_ACT.exec(tail);
+      if (eu) return line.includes(eu[2]!) || (line.includes(eu[1]!) && !/\d+\/\d+/u.test(line) && euActsRead.size === 1);
+      if (dated && dated === statuteDate(tail)) return true;
       if (!/^(?:ustaw|kodeks|rozporządz|konstytucj|praw[aoe]?\s)/u.test(tail)) return false;
       const words = tail.split(" ").filter((word) => word.length >= 5 && !/\d/u.test(word) && !ACT_TITLE_NOISE.has(word));
       // "PPSA art. 52 § 3" with art. 52 § 3 Prawa o postępowaniu przed sądami administracyjnymi
       // verified (live B02-P04): the acronym of the verified act's title names it.
       return (words.length > 0 && words.every((word) => line.includes(word))) || acronyms.has(titleInitials(tail));
     });
-    return new Set(matching.map((record) => comparableClaim(record.claim))).size === 1 ? matching.at(-1) : undefined;
+    // Two names of one act ("ustawy o ochronie praw lokatorów", also with the sentence's next words) read at one address
+    // are one provision: taken for two, a verified article was shown ⚠️ (live pleading 2026-12-29).
+    const single = (values: Array<string | undefined>) => new Set(values).size === 1 && Boolean(values[0]);
+    return single(matching.map((record) => comparableClaim(record.claim))) || single(matching.map((record) => record.sourceUrl)) ? matching.at(-1) : undefined;
   };
   const exact = recordsFor(comparableClaim(reference.claim) + " ");
   if (exact) return exact;
@@ -1025,7 +1166,11 @@ function soleCoveringVerifiedRecord(
   const covering = ledger
     .all()
     .filter((record) => record.status === "VERIFIED" && comparableClaim(record.claim).startsWith(prefix));
-  return new Set(covering.map((record) => comparableClaim(record.claim))).size === 1 ? covering.at(-1) : undefined;
+  // Two names of one act read at one address are one provision (see namedActRecord).
+  const provisions = new Set(covering.map((record) => comparableClaim(record.claim)));
+  const addresses = new Set(covering.map((record) => record.sourceUrl ?? ""));
+  const sameUnit = [...provisions].every((claim) => !/^(?:§|(?:ust|pkt|lit|zd)\s)/u.test(claim.slice(prefix.length)));
+  return provisions.size === 1 || (sameUnit && addresses.size === 1 && !addresses.has("")) ? covering.at(-1) : undefined;
 }
 
 // "art. 88a Prawa o adwokaturze" with only "art. 88a ust. 4 Prawa o adwokaturze" verified: the act
@@ -1075,7 +1220,7 @@ export class FinalizationGate {
     // the answer's text names too is judged there, a claim only in the box stays judged in it.
     const boxed = checkpointBoxLines(text);
     const outside = new Set(detected.filter((reference) => !boxed.has(reference.line)).map((reference) => comparableClaim(reference.claim)));
-    const references = detected.filter((reference) => !(boxed.has(reference.line) && outside.has(comparableClaim(reference.claim))) && !correctedFrom(reference));
+    const references = detected.filter((reference) => !(boxed.has(reference.line) && outside.has(comparableClaim(reference.claim))) && !correctedFrom(reference) && !insideVerifiedCaseQuote(ledger, reference));
     const findings: FinalizationFinding[] = [];
     const caseQuoteFindings: CaseQuoteFinding[] = [];
     const caseSupportFindings: CaseSupportFinding[] = [];
@@ -1169,7 +1314,9 @@ export class FinalizationGate {
         namedActRecord(ledger, reference) ??
         articleRecord(ledger, reference) ??
         // "art. 118" bez nazwy aktu, gdy w sesji zweryfikowano ten artykuł tylko jednego aktu ("art. 118 KC").
-        (namesOtherAct(reference.lineText) && !coveringActNamedAfter(ledger, reference) ? undefined : soleCoveringVerifiedRecord(ledger, reference));
+        journalNamedRecord(ledger, reference) ??
+        afterSemicolonRecord(ledger, reference) ??
+        (namesOtherAct(reference.lineText) && !coveringActNamedAfter(ledger, reference) ? undefined : soleCoveringVerifiedRecord(ledger, reference) ?? bareUnitRecord(ledger, reference));
       // HARD GATE: no access to a source -> [NIEWERYFIKOWANE], never an
       // unmarked claim. A marked claim without any record is shown marked.
       const ownUnverified = UNVERIFIED_MARKER.test(withoutAttachedMarkers(reference));
@@ -1324,6 +1471,8 @@ export class FinalizationGate {
     const carriedTotals = new Set(totalsWithKeys(carried, caseAmounts));
     // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
     const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
+    // "w terminie 7 dni od dnia doręczenia wezwania" of the letter, named again in the notes ("Termin 7 dni biegnie od…").
+    const demanded = new Set(lines.flatMap((lineText) => [...lineText.matchAll(/w\s+terminie\s+(\d{1,3}\s+dni)\s+(?:od\s+(?:dnia\s+)?(?:doręczenia|otrzymania)\s+(?:niniejszego\s+|tego\s+)?(?:wezwania|pisma))/giu)].flatMap((match) => statedAmounts(match[1]!).map((amount) => amount.key))));
     // A term confirmed by the provision cited next to it, repeated later without a provision
     // ("Decyduje o terminie 60 dni", live 2026-12-24): the same term, not a new claim. Only
     // days and months; a penalty or a rate belongs to its own provision.
@@ -1356,13 +1505,23 @@ export class FinalizationGate {
       const lineRecords = recordsOf(claims);
       const marked = amountMarkerSpans(lineText);
       const monthSums = new Set(monthsProductKeys(lineText, caseAmounts));
-      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText), ...interestKeysOnLine(lineText, ledger.factAmountKeys()), ...quarterFeeKeysOnLine(lineText, readWordings)]);
+      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText), ...daysProductKeys(lineText, ledger.factAmountKeys()), ...interestKeysOnLine(lineText, ledger.factAmountKeys()), ...quarterFeeKeysOnLine(lineText, readWordings)]);
       for (const amount of amounts) {
         if (facts.has(amount.key)) continue;
         if (monthSums.has(amount.key) || carried.has(amount.key) || carriedTotals.has(amount.key)) continue;
         if (/zaokrągl/iu.test(lineText.slice(0, amount.start)) && amounts.some((other) => other !== amount && roundedUp(other.key) === amount.key && (facts.has(other.key) || carried.has(other.key) || carriedTotals.has(other.key)))) continue;
         if (elapsed.has(amount.key) && /(?:ponad|prawie|blisko|niemal|około)\s+$/iu.test(lineText.slice(0, amount.start))) continue;
+        if (elapsed.has(`~${amount.key}`) && /(?:prawie|blisko|niemal|około)\s+$/iu.test(lineText.slice(0, amount.start))) continue;
+        // "Istotne odstępy: 15 dni … i 3 miesiące od terminu do dziś": the time between the case's dates, not a term.
+        if (elapsed.has(amount.key) && /odstęp|interwał|upłynęł|minęł/iu.test(lineText.slice(0, amount.start)) && /^\**\s+(?:od|między)\s/iu.test(lineText.slice(amount.end))) continue;
         if (ownTerms && draftedTerms.has(amount.key)) continue;
+        // The sentence around the value: a statute named in the next one says nothing about it.
+        const before = lineText.slice(0, amount.start).split(/(?<=[.;?!])\s+(?=[\p{Lu}*])/u).at(-1)!;
+        const sentence = `${before}${lineText.slice(amount.start).split(/(?<=[^\d][.;?!])\s+(?=[\p{Lu}*])/u)[0]!}`;
+        const statutory = /ustawow/iu.test(sentence);
+        if (demanded.has(amount.key) && !statutory && /(?<![\p{L}])termin\p{L}*\s+(?:to\s+|wynosi\s+)?\**$/iu.test(before) && statuteClaimsInLine(before).length === 0) continue;
+        if (!statutory && statuteClaimsInLine(sentence).length === 0 && /(?<![\p{L}])to\s+(?:\p{L}+\s+){0,2}propozycj/iu.test(sentence)) continue;
+        if (!ownProvision && !/ustawow/iu.test(lineText.replace(/(?<![\p{L}])nie\s+(?:jest\s+)?(?:to\s+)?(?:termin\p{L}*\s+)?ustawow\p{L}*/giu, "")) && SET_BY_SENDER.test(lineText.slice(0, amount.start))) continue;
         const reference: DetectedLegalReference = { claim: amount.text, kind: "amount", line: index + 1, lineText };
         // A comparison table names the provision in the column's heading ("| Zagrożenie | … | do 2 lat |" under
         // "art. 238 KK"): the rows above it are about other provisions (live test 2026-12-22).
