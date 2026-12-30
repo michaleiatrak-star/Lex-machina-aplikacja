@@ -205,8 +205,8 @@ export function ratioKeysOnLine(lineText: string): string[] {
   const shares = [...lineText.matchAll(/(?<![\d,.])(\d{1,2}(?:,\d+)?)\s*(?:%|proc)/giu)].map((match) => Number(match[1]!.replace(",", "."))).filter((value) => value > 0);
   for (const part of sums) for (const share of shares) keys.add(moneyKey(Math.round((part * 10_000) / share)));
   for (const part of sums) for (const whole of sums) {
-    if (part === whole) continue;
-    // Also over 100% ("6 000 zł (250% czynszu 2 400 zł)").
+    // Also over 100% ("6 000 zł (250% czynszu 2 400 zł)"), but not a factor the line multiplies by ("142 000 zł × 124%").
+    if (part === whole || (part > whole && /[×x*]\s*\d+(?:,\d+)?\s*%/iu.test(lineText))) continue;
     const share = (part / whole) * 100;
     for (const value of /dzie[nń]/iu.test(lineText) ? [share, share * 365] : [share]) {
       const exact = Math.round(value * 100) / 100;

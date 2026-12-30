@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "../src/case-law-db.js";
-import { SyncContext, rulingDate } from "../src/case-law-sync.js";
+import { SyncContext, rulingDate, runAdapter } from "../src/case-law-sync.js";
 import { zusAdapter, zusArchiveLinks, zusListPage, zusListUrl } from "../src/case-law-zus.js";
 
 const P = "_interpretationsportlet_WAR_interpretationsportlet_";
@@ -65,6 +65,53 @@ describe("ZUS written interpretations (BIP)", () => {
     expect(third.stored).toBe(1);
     expect(asked.some((url) => url.includes(`${P}dateFrom=2026-10-20`))).toBe(true);
     expect(asked.filter((url) => url.includes("getFile"))).toHaveLength(1);
+  });
+});
+
+describe("a large archive on a slow line", () => {
+  const archive = async function* () {
+    yield { name: "inne/(inne-0001) FEP.pdf", bytes: new TextEncoder().encode("%PDF- archiwum") };
+  };
+  const text = "Decyzja nr DI/100000/1/1/2014 z dnia 2 stycznia 2014 r. w sprawie interpretacji przepisów o składkach";
+  const slow = (parts: number, everyMs: number, thenSilent = false) => async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/inne/interpretacje")) return new Response(archivePage);
+    const part = new Uint8Array(3 * 1024 * 1024);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        init?.signal?.addEventListener("abort", () => controller.error(init.signal!.reason));
+      },
+      async pull(controller) {
+        await new Promise((resolve) => setTimeout(resolve, everyMs));
+        if (sent >= parts) return thenSilent ? new Promise<void>(() => undefined) : controller.close();
+        sent += 1;
+        controller.enqueue(part);
+      }
+    });
+    return new Response(body, { headers: { "content-length": String(parts * part.byteLength) } });
+  };
+  const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-zus-slow-")));
+
+  it("is not taken for a stalled run while its parts arrive, and says how much of it is in", async () => {
+    const db = database();
+    const adapter = zusAdapter({ pdf: async () => text, archive }, rulingDate, 5_000);
+    const seen = new Set<string>();
+    const look = setInterval(() => seen.add(adapter.progress(db)), 40);
+    // 12 parts, 100 ms apart: longer than the 600 ms after which a silent run is stopped.
+    const run = await runAdapter(adapter, db, slow(12, 100) as never, 50, 0, undefined, null, null, 600);
+    clearInterval(look);
+    expect(run.error).toBeUndefined();
+    expect(run.stored).toBe(1);
+    expect([...seen].some((line) => /archiwum „Inne”: \d+ z 36 MB/u.test(line))).toBe(true);
+    expect(adapter.progress(db)).toContain("archiwa RAR 1");
+  });
+
+  it("is dropped when the connection falls silent, and stays to be read", async () => {
+    const db = database();
+    const adapter = zusAdapter({ pdf: async () => text, archive }, rulingDate, 200);
+    const ctx = new SyncContext(db, slow(2, 5, true) as never, 50, 0, () => new Date());
+    await expect(adapter.run(ctx)).rejects.toThrow();
+    expect(adapter.progress(db)).toContain("archiwa RAR 0");
   });
 });
 
