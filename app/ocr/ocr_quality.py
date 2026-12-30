@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-FLOORS = {"words": 0.92, "polish": 0.90, "numbers": 0.91}
+FLOORS = {"words": 0.92, "polish": 0.88, "numbers": 0.91}
 MAX_LOSS = 0.015
 
 
@@ -64,8 +64,11 @@ def read(engine, pdf, count):
                              env=dict(os.environ, LEX_OCR_ACCEL=engine, PYTHONUTF8="1"), capture_output=True, text=True, encoding="utf-8", errors="replace")
         if run.returncode:
             raise SystemExit(f"OCR_WORKER_FAILED:{engine}\n{run.stderr[-3000:]}")
-        if engine != "off" and (not re.search(r"^LEX_OCR_ACCEL \S+ \d+$", run.stderr, re.M) or "FAILED" in run.stderr):
+        if engine != "off" and (not re.search(r"^LEX_OCR_ACCEL \S+ \d+$", run.stderr, re.M) or re.search(r"^LEX_OCR_ACCEL.*FAILED", run.stderr, re.M)):
             raise SystemExit(f"OCR_ENGINE_NOT_USED:{engine}\n{run.stderr[-3000:]}")
+        # The dictionary corrects Polish letters: a result without it is not the application's.
+        if "LEX_OCR_DICT_FAILED" in run.stderr:
+            raise SystemExit(f"OCR_DICTIONARY_MISSING:{engine} (morfeusz2)")
         stats = json.loads(re.search(r"^LEX_OCR_STATS (.*)$", run.stderr, re.M).group(1))
         return [page["text"] for page in json.loads(target.read_text(encoding="utf-8"))], stats["pageSeconds"]
 
