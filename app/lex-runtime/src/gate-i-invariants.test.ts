@@ -236,10 +236,7 @@ describe(
               accepted: 0,
               rejected: 0,
               quotedWithoutExactHighlight: 0
-            },
-            now: Date.parse(
-              "2026-09-18T12:00:00.000Z"
-            )
+            }
           });
 
         expect(
@@ -266,8 +263,7 @@ describe(
         const freshness = (record: VerificationRecord) =>
           evaluateGateIInvariants({
             events: baseEvents(), workflowReads: reads(), verificationRecords: [record], finalization: finalization(),
-            outputValidation: { result: "PASS", detail: "workflow=PASS" }, documentCitations: { accepted: 0, rejected: 0, quotedWithoutExactHighlight: 0 },
-            now: Date.parse("2026-09-18T12:00:00.000Z")
+            outputValidation: { result: "PASS", detail: "workflow=PASS" }, documentCitations: { accepted: 0, rejected: 0, quotedWithoutExactHighlight: 0 }
           }).checks.find((check) => check.id === "TEMPORAL_FRESHNESS")?.result;
         expect(freshness(journal("o zmianie ustawy - Kodeks postępowania cywilnego"))).toBe("PASS");
         expect(freshness(journal("Kodeks postępowania cywilnego"))).toBe("BLOCKED");
@@ -311,7 +307,7 @@ describe(
           )?.result
         ).toBe("BLOCKED");
 
-        // Sprawdzenie aktualności starsze niż 7 dni nie potwierdza brzmienia obowiązującego.
+        // The age of the check does not take the verification back; only a known change of the act does.
         const aged =
           evaluateGateIInvariants({
             events: baseEvents(),
@@ -331,10 +327,7 @@ describe(
               accepted: 0,
               rejected: 0,
               quotedWithoutExactHighlight: 0
-            },
-            now: Date.parse(
-              "2026-09-25T10:00:00.000Z"
-            )
+            }
           });
         expect(
           aged.checks.find(
@@ -342,7 +335,7 @@ describe(
               check.id ===
                 "TEMPORAL_FRESHNESS"
           )?.result
-        ).toBe("BLOCKED");
+        ).toBe("PASS");
       }
     );
 

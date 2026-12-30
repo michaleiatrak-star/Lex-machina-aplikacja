@@ -90,7 +90,7 @@ const NUMERALS: Array<[string, number]> = [
 ];
 const PERIOD = "(?=\\s+(?:dni|dnia|tygodni\\p{L}*|tydzień|miesięcy|miesiąca|miesiące|lat|lata|roku)(?![\\p{L}]))";
 
-function digitsForWords(text: string): string {
+export function digitsForWords(text: string): string {
   let result = text.replace(
     /(w\s+terminie|w\s+ciągu|po\s+upływie|przed\s+upływem|okres\p{L}*)\s+(tygodnia|miesiąca|roku)(?![\p{L}])/giu,
     "$1 1 $2"

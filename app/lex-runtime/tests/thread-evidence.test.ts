@@ -111,9 +111,11 @@ describe("thread evidence memory", () => {
     const down = await revalidateThreadEvidence(memory, async () => {
       throw new Error("ELI down");
     });
-    expect(down.recheck[0]!.reason).toBe("ELI_UNAVAILABLE");
+    // ELI down: the earlier verification stands, dated as it was.
+    expect(down.recheck).toEqual([]);
+    expect(down.reused).toEqual(memory.provisions);
     expect(threadEvidencePrompt(memory, same)).toContain("Nie weryfikuj ich ponownie");
-    expect(threadEvidencePrompt(memory, down)).toContain("art. 233 § 1 KK: ELI_UNAVAILABLE");
+    expect(threadEvidencePrompt(memory, down)).toContain("aktualność potwierdzona " + memory.provisions[0]!.fetchedAt.slice(0, 10));
   });
 
   it("gives the wording the application read again, and asks for no tool call for it", async () => {

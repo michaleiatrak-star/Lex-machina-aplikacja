@@ -11,7 +11,6 @@ import { amendmentMentionsArticle, amendmentPartFor, transitionalProvisions } fr
 import { claimedUnitState, superscriptsAsCaret } from "./legal-source-verifier.js";
 import { provisionExcerpt } from "./provision-excerpt.js";
 import {
-  FRESHNESS_MAX_AGE_MS,
   QUOTE_CONTRADICTS_UNIT,
   QUOTE_NOT_IN_UNIT,
   inflectedPhrase,
@@ -537,9 +536,9 @@ export function verifyFromCoreLaw(args: {
       ? summary.relationsCheckedAt
       : record.fetchedAt;
 
-  // Kopia niesprawdzana w ELI dłużej niż limit (ELI zablokowane, odświeżanie wyłączone)
-  // nie jest podstawą VERIFIED/CURRENT.
-  if (evidence && !(now - Date.parse(checkedAt) <= FRESHNESS_MAX_AGE_MS)) {
+  // Raz odczytany z ELI przepis pozostaje zweryfikowany z datą ostatniego sprawdzenia, także gdy ELI od dawna nie
+  // odpowiada (użytkownik, 2026-12-30). Odbiera to dopiero znana zmiana aktu (nowy t.j., nowelizacja: wyżej), nie upływ czasu.
+  if (evidence && Number.isNaN(Date.parse(checkedAt))) {
     return { decision: "DENY", reason: "TEMPORAL_COPY_STALE" };
   }
 

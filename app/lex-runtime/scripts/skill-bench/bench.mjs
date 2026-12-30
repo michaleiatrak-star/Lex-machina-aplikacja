@@ -9,6 +9,7 @@
 // answers are also compared with the key in scenariusze.json (its provisions were read from ELI: "src").
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -49,12 +50,18 @@ process.on("exit", stop);
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
 
 const post = async (url, body, token, headers = {}) => {
-  const response = await fetch(base + url, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: JSON.stringify(body) });
-  const text = await response.text();
+  // node:http, not fetch: fetch gives up after 300 s without a header, and a case-law question may take longer.
+  const { status, text } = await new Promise((resolve, reject) => {
+    const request = http.request(base + url, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers } }, (answer) => {
+      const parts = [];
+      answer.on("data", (part) => parts.push(part)).on("end", () => resolve({ status: answer.statusCode, text: Buffer.concat(parts).toString("utf8") })).on("error", reject);
+    });
+    request.on("error", reject).end(JSON.stringify(body));
+  });
   try {
-    return { status: response.status, body: JSON.parse(text) };
+    return { status, body: JSON.parse(text) };
   } catch {
-    return { status: response.status, body: { raw: text } };
+    return { status, body: { raw: text } };
   }
 };
 for (let attempt = 0; ; attempt += 1) {
@@ -105,7 +112,12 @@ async function converse(name) {
     thread.push(`Użytkownik: ${question}`, `Asystent: ${answer}`);
   }
 }
-for (const name of names) await converse(name);
+// The account's usage limit is no fault of the application: the rest would only repeat it.
+const skipped = [];
+for (const name of names) {
+  if (turns.some((turn) => /ACCOUNT_SESSION_CAPACITY/u.test(turn.error ?? ""))) skipped.push(name);
+  else await converse(name);
+}
 await new Promise((done) => setTimeout(done, live ? 3000 : 200));
 stop();
 
@@ -114,7 +126,7 @@ for (const call of calls) {
   const owner = turns.find((turn) => turn.at - 50 <= call.at && call.at <= turn.end);
   if (owner) (owner.calls ??= []).push(call);
 }
-const problems = [];
+const problems = skipped.length ? [`limit konta wyczerpany, nie wykonano: ${skipped.join(", ")}`] : [];
 const rows = [];
 const previous = new Map();
 for (const turn of turns.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name) || a.index - b.index)) {

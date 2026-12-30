@@ -78,7 +78,16 @@ const NON_TOPIC = [
 const COURT_ACRONYMS = new Set(["SN", "NSA", "WSA", "TK", "SA", "SR", "SO", "TSUE", "ETPC", "ETPCZ", "KIO", "UODO", "KC", "KPC", "KK", "KPK", "KPA", "PPSA", "RP", "UE", "OK"]);
 const NEGATION = /(?<![\p{L}])(?:nie|brak\p{L}*|żadn\p{L}*|zadn\p{L}*|bez)(?![\p{L}])/iu;
 
-type Term = { stem: string; word: string; acronym: boolean };
+type Term = { stem: string; word: string; acronym: boolean; base?: string };
+
+// "zwrocie" is "zwrot": the consonant changes before the ending, so the first six letters were in no text of the
+// ruling (live tenancy case 2026-12-30: a false "nie ma pojęć … zwrocie").
+const SOFTENED: Array<[RegExp, string]> = [[/szcze$/u, "szcz"], [/scie$/u, "st"], [/cie$/u, "t"], [/dzie$/u, "d"], [/dze$/u, "g"], [/rze$/u, "r"], [/le$/u, "l"], [/ce$/u, "k"]];
+function baseStem(folded: string): string | undefined {
+  const rule = SOFTENED.find(([ending]) => ending.test(folded));
+  const base = rule && folded.replace(rule[0], rule[1]);
+  return base && base.length >= 4 ? base.slice(0, 6) : undefined;
+}
 
 function topicTerms(topicText: string): Term[] {
   const terms = new Map<string, Term>();
@@ -93,7 +102,10 @@ function topicTerms(topicText: string): Term[] {
     if (folded.length < 6) continue;
     const stem = folded.slice(0, 6);
     if (NON_TOPIC.some((prefix) => stem.startsWith(prefix))) continue;
-    if (!terms.has(stem)) terms.set(stem, { stem, word: word.toLocaleLowerCase("pl"), acronym: false });
+    if (!terms.has(stem)) {
+      const base = baseStem(folded);
+      terms.set(stem, { stem, word: word.toLocaleLowerCase("pl"), acronym: false, ...(base ? { base } : {}) });
+    }
   }
   return [...terms.values()];
 }
@@ -101,7 +113,7 @@ function topicTerms(topicText: string): Term[] {
 function contains(foldedText: string, term: Term): boolean {
   return term.acronym
     ? new RegExp(`(?<![a-z0-9])${term.stem}(?![a-z0-9])`, "u").test(foldedText)
-    : new RegExp(`(?<![a-z0-9])${term.stem}`, "u").test(foldedText);
+    : new RegExp(`(?<![a-z0-9])(?:${term.stem}${term.base ? `|${term.base}` : ""})`, "u").test(foldedText);
 }
 
 // The paragraph with the signature and the paragraphs after it, up to the next signature.
@@ -463,6 +475,18 @@ export function courtCorrectionPrompt(findings: CourtFinding[]): string {
 
 export function courtWarning(findings: CourtFinding[]): string {
   return findings.map((item) => `⚠️ Kontrola aplikacji: sygn. ${item.signature} to orzeczenie — ${COURT_LABEL[item.actual]}, nie ${COURT_LABEL[item.named]}.`).join("\n");
+}
+
+/**
+ * Every quotation of the line stands word for word in the text of a ruling the line names, read in this turn. The mark
+ * the model copied for it may be wrong or cut by the application's own marks; the text decides (live 2026-12-30: four
+ * true quotations of the Supreme Court shown as "brak potwierdzenia w tekście orzeczenia").
+ */
+export function verbatimRulingLine(line: string, sources: string[]): boolean {
+  const plain = line.replace(/\s*(?:✅|⚠️|🟨|🔗)\s*\[[^\]\n]*\]/gu, "");
+  const quotes = quotesIn(plain);
+  const texts = [...plain.matchAll(SIGNATURE)].map((match) => sourceTextFor(signatureKey(match[0]), sources)).filter((text): text is string => Boolean(text)).map((text) => squeeze(fold(text)));
+  return quotes.length > 0 && texts.length > 0 && quotes.every((quote) => texts.some((text) => text.includes(squeeze(fold(quote)))));
 }
 
 export function caseContentFindings(answer: string, sources: string[], topicText: string, caseFiles: string[] = []): CaseGroundingFinding[] {

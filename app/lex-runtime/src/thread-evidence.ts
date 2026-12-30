@@ -186,7 +186,7 @@ export function validThreadEvidence(value: unknown): ThreadEvidence | null {
 export type ThreadEvidenceReuse = {
   // Records unchanged in ELI: added to this turn's ledger.
   reused: VerificationRecord[];
-  // Consolidated text replaced, amendments after it, or ELI did not answer.
+  // Consolidated text replaced or amendments after it.
   recheck: Array<{ claim: string; reason: string }>;
 };
 
@@ -207,21 +207,21 @@ export async function revalidateThreadEvidence(
   const reused: VerificationRecord[] = [];
   const recheck: ThreadEvidenceReuse["recheck"] = [];
   const acts = [...byAct.entries()];
+  // Side by side: one after another, twelve acts held the answer for twelve ELI round trips.
+  const checks = acts.slice(0, MAX_ACT_CHECKS).map(async ([, records]) => check(records[0]!.actDescriptor!).catch(() => null));
   for (const [index, [, records]] of acts.entries()) {
     if (index >= MAX_ACT_CHECKS) {
       recheck.push(...records.map((record) => ({ claim: record.claim, reason: "ACT_CHECK_LIMIT" })));
       continue;
     }
-    let result: TemporalFreshnessResult | null = null;
-    try {
-      result = await check(records[0]!.actDescriptor!);
-    } catch {
-      result = null;
-    }
+    const result = await checks[index]!;
     for (const record of records) {
-      const reason = !result
-        ? "ELI_UNAVAILABLE"
-        : result.status !== "CURRENT"
+      // ELI does not answer: the earlier verification stands, with its own date. Only a known change takes it back.
+      if (!result) {
+        reused.push({ ...record });
+        continue;
+      }
+      const reason = result.status !== "CURRENT"
           ? result.status
           : result.currentEli !== record.currentEli
             ? "CONSOLIDATED_TEXT_CHANGED"
@@ -229,7 +229,7 @@ export async function revalidateThreadEvidence(
               ? "POST_TJ_AMENDMENTS"
               : null;
       if (reason) recheck.push({ claim: record.claim, reason });
-      else reused.push({ ...record, freshnessCheckedAt: result!.checkedAt });
+      else reused.push({ ...record, freshnessCheckedAt: result.checkedAt });
     }
   }
   return { reused, recheck };
@@ -288,16 +288,16 @@ export function threadEvidencePrompt(
   const unread = reuse.reused.filter((record) => !wordings.has(record.claim));
   if (unread.length) {
     lines.push(
-      "Przepisy zweryfikowane wcześniej; aktualność potwierdzona teraz w Sejm ELI (ten sam tekst jednolity, bez nowelizacji po nim). Nie weryfikuj ich ponownie; znacznik wstawi aplikacja z rejestru. Brzmienie cytuj wyłącznie z narzędzia (read_core_law_article), nigdy z pamięci:",
+      "Przepisy zweryfikowane wcześniej; ten sam tekst jednolity w Sejm ELI, bez znanej nowelizacji po nim (data ostatniego sprawdzenia przy każdym; dawniejsza oznacza, że ELI teraz nie odpowiada). Nie weryfikuj ich ponownie; znacznik wstawi aplikacja z rejestru. Brzmienie cytuj wyłącznie z narzędzia (read_core_law_article), nigdy z pamięci:",
       ...unread.map(
         (record) =>
-          `- ${record.claim}: VERIFIED, ${record.currentEli ? `t.j. ELI ${record.currentEli}, ` : ""}pobrano ${record.fetchedAt.slice(0, 10)}, aktualność potwierdzona ${record.freshnessCheckedAt?.slice(0, 10) ?? "teraz"} (${record.sourceAnchorUrl ?? record.sourceUrl})`
+          `- ${record.claim}: VERIFIED, ${record.currentEli ? `t.j. ELI ${record.currentEli}, ` : ""}pobrano ${record.fetchedAt.slice(0, 10)}, aktualność potwierdzona ${(record.freshnessCheckedAt ?? record.fetchedAt).slice(0, 10)} (${record.sourceAnchorUrl ?? record.sourceUrl})`
       )
     );
   }
   if (reuse.recheck.length) {
     lines.push(
-      "Przepisy zweryfikowane wcześniej, ale do ponownej weryfikacji (zmiana w ELI albo brak odpowiedzi ELI); bez nowej weryfikacji są niezweryfikowane:",
+      "Przepisy zweryfikowane wcześniej, ale do ponownej weryfikacji (zmiana w ELI albo limit sprawdzeń); bez nowej weryfikacji są niezweryfikowane:",
       ...reuse.recheck.map((item) => `- ${item.claim}: ${item.reason}`)
     );
   }
