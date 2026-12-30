@@ -394,7 +394,7 @@ import { earlierCountedKeys, earlierNoticeRates, earlierSourcedLines, fieldUnsou
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
 import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
-import { questionLanguage, statuteRouting, statuteWords } from "./national-rag/own-language.js";
+import { chooseProvisions, questionLanguage, statuteRouting, statuteWords } from "./national-rag/own-language.js";
 import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
 import { everydayEnglish, polishGlossary, withGlossary } from "./national-rag/polish-terms.js";
 import { polishTopics } from "./national-rag/polish-topics.js";
@@ -5276,7 +5276,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       : protectedQuery;
     if (modelQuery !== protectedQuery) audit.record("gate", "QUESTION_GLOSSED", "OK", { words: glossary.length });
     const countryProvisions = countryTools && legalTurn && !request.conversationalOnly
-      ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 6, chars: 8_000, article: 2_000, small: true } : { articles: 6, chars: 14_000, article: 5_000 }, searchWords)
+      ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 6, chars: 8_000, article: 2_000, small: true } : { articles: 6, chars: 14_000, article: 5_000 }, searchWords,
+        // Not on a small local model: it takes minutes over forty articles and gets the search's order.
+        localModel ? undefined : (candidates) => chooseProvisions(this.providers, { provider: request.provider, model: request.model }, asked, translatedWords, candidates))
       : null;
     // A small local model gets the provisions only: it reads no judgment by itself and would cite one unread.
     const countryJudgments = countryTools && legalTurn && !request.conversationalOnly && !localModel

@@ -154,8 +154,10 @@ export class SyncContext {
 
   /** One request to the source, with the pause the source is owed; null for 404. */
   private async pace(): Promise<void> {
-    const owed = this.gapMs - (Date.now() - this.lastStart);
-    if (this.lastStart > 0 && owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
+    // The place is taken before the wait: requests made side by side (inOrder) start one gap apart too.
+    const owed = this.lastStart > 0 ? this.lastStart + this.gapMs - Date.now() : 0;
+    this.lastStart = Date.now() + Math.max(0, owed);
+    if (owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
     // The office's task goes first; the time it takes is no stall.
     if (userWork.paused()) {
       this.held = true;
@@ -165,7 +167,7 @@ export class SyncContext {
     }
     // Before each document: what is downloaded is stored on the runtime's thread, and a silent disk stops it.
     if (!(await caseLawDisk.check(15_000)) || this.halted) throw new Error(RUN_STALLED);
-    this.lastStart = Date.now();
+    this.lastStart = Math.max(this.lastStart, Date.now());
   }
 
   /**
@@ -385,6 +387,20 @@ async function guardedItem<T, I extends number | string = number>(ctx: SyncConte
   }
 }
 
+/**
+ * Several documents asked for side by side, recorded one after another in their order: `done` moves the saved place
+ * only past documents already answered, so a failure ends the run at the first one that failed.
+ */
+async function inOrder<T>(ctx: SyncContext, source: string, ids: readonly number[], one: (id: number) => Promise<T>, skippedValue: T, done: (id: number, result: T) => void): Promise<void> {
+  const answers = await Promise.allSettled(ids.map((id) => one(id)));
+  for (const [index, answer] of answers.entries()) {
+    done(ids[index]!, await guardedItem(ctx, source, ids[index]!, async () => {
+      if (answer.status === "rejected") throw answer.reason;
+      return answer.value;
+    }, skippedValue));
+  }
+}
+
 async function numberSequence(
   ctx: SyncContext,
   source: string,
@@ -441,7 +457,9 @@ async function newestFirstSequence(
   newest: (known: number) => Promise<number | null>,
   /** True when the number held a document. */
   one: (id: number) => Promise<boolean>,
-  margin = 0
+  margin = 0,
+  /** Numbers asked for side by side. */
+  width = 1
 ): Promise<void> {
   const saved = newestFirstState(ctx.db.state<NumberState | NewestFirstState>(source));
   // `hit`, not `max`: max carries the margin, and searching from it would add the margin on every run.
@@ -455,20 +473,23 @@ async function newestFirstSequence(
     state = { ...state, hit, max: Math.max(hit + margin, state.max ?? 0) };
   }
   ctx.db.saveState(source, state);
-  const step = async (id: number, next: Partial<NewestFirstState>) => {
-    const held = await guardedItem(ctx, source, id, one, false);
+  const steps = (from: number, to: number, next: (id: number) => Partial<NewestFirstState>) => {
+    const direction = to < from ? -1 : 1;
+    const ids = Array.from({ length: Math.min(width, Math.abs(to - from) + 1) }, (_, index) => from + index * direction);
+    return inOrder(ctx, source, ids, one, false, (id, held) => record(id, next(id), held));
+  };
+  const record = (id: number, next: Partial<NewestFirstState>, held: boolean) => {
     state = { ...state!, ...next, ...(held && id > (state!.hit ?? 0) ? { hit: id, max: Math.max(id + margin, state!.max ?? 0) } : {}) };
     ctx.db.saveState(source, state);
   };
   // 1. New numbers up to the highest one known to hold a document.
-  while (ctx.open && state.top < (state.hit ?? 0)) await step(state.top + 1, { top: state.top + 1 });
+  while (ctx.open && state.top < (state.hit ?? 0)) await steps(state.top + 1, state.hit ?? 0, (id) => ({ top: id }));
   // 2. The walk down, newest first.
   while (ctx.open && state.down > state.floor) {
-    const down = state.down - 1;
-    await step(state.down, { down, ...(down <= state.floor && !state.completedAt ? { completedAt: ctx.now().toISOString() } : {}) });
+    await steps(state.down, state.floor + 1, (id) => ({ down: id - 1, ...(id - 1 <= state!.floor && !state!.completedAt ? { completedAt: ctx.now().toISOString() } : {}) }));
   }
   // 3. The margin above the last hit: numbers there may still hold documents.
-  while (ctx.open && state.completedAt && state.max !== null && state.top < state.max) await step(state.top + 1, { top: state.top + 1 });
+  while (ctx.open && state.completedAt && state.max !== null && state.top < state.max) await steps(state.top + 1, state.max, (id) => ({ top: id }));
 }
 
 // ── Portal Orzeczeń Sądów Powszechnych (orzeczenia.ms.gov.pl) ──
@@ -1168,12 +1189,19 @@ export function tkDocuments(html: string): { signature: string | null; documents
   return { signature, documents };
 }
 
-/** One case page with its rulings. */
-async function tkCase(ctx: SyncContext, id: number): Promise<void> {
+/**
+ * For a number without a case the portal often waits half a minute before it says so (2026-12-30: 6 of 11 such numbers,
+ * 10-31 s; four asked for at once: about 1 s each), and most of the 29 557 numbers have none: one by one the walk took
+ * days, from the oldest. The pause between requests stays.
+ */
+const TK_WIDTH = 6;
+
+/** One case page with its rulings; false for a number without a case. */
+async function tkCase(ctx: SyncContext, id: number): Promise<boolean> {
   const page = await ctx.html(`${TK}/view/sprawa.xhtml?pokaz=dokumenty&sprawa=${id}`);
-  if (!page) return;
+  if (!page) return false;
   const { signature, documents } = tkDocuments(page);
-  if (!signature) return;
+  if (!signature) return false;
   const rulings = documents.filter((document) => TK_RULING.test(document.title));
   for (const [index, document] of rulings.entries()) {
     ctx.store(
@@ -1187,6 +1215,7 @@ async function tkCase(ctx: SyncContext, id: number): Promise<void> {
       document.text
     );
   }
+  return true;
 }
 
 /**
@@ -1213,11 +1242,13 @@ async function tkRecheck(ctx: SyncContext): Promise<void> {
     ctx.db.saveState("TK:RECHECK", state);
   }
   while (ctx.open && (state.skipped.length || state.next <= state.last)) {
-    const id: number = state.skipped[0] ?? state.next;
-    await guardedItem(ctx, "TK:RECHECK", id, (number) => tkCase(ctx, number), undefined);
-    state = state.skipped.length ? { ...state, skipped: state.skipped.slice(1) } : { ...state, next: state.next + 1 };
-    if (!state.skipped.length && state.next > state.last) state = { ...state, finishedAt: ctx.now().toISOString() };
-    ctx.db.saveState("TK:RECHECK", state);
+    const { next, last: end } = state;
+    const ids = state.skipped.length ? state.skipped.slice(0, TK_WIDTH) : Array.from({ length: Math.min(TK_WIDTH, end - next + 1) }, (_, index) => next + index);
+    await inOrder(ctx, "TK:RECHECK", ids, (id) => tkCase(ctx, id), false, () => {
+      state = state!.skipped.length ? { ...state!, skipped: state!.skipped.slice(1) } : { ...state!, next: state!.next + 1 };
+      if (!state.skipped.length && state.next > state.last) state = { ...state, finishedAt: ctx.now().toISOString() };
+      ctx.db.saveState("TK:RECHECK", state);
+    });
   }
 }
 
@@ -1226,10 +1257,10 @@ export const tkAdapter: SyncAdapter = {
   label: "Trybunał Konstytucyjny (IPO)",
   progress: (db) => {
     const recheck = db.state<TkRecheck>("TK:RECHECK");
-    return numberProgress(db.state<NumberState>("TK"), skippedProgress(db, "TK")) + (!recheck ? "" : recheck.finishedAt ? `; ponowne sprawdzenie nowszych spraw ${recheck.finishedAt.slice(0, 10)}` : `; ponowne sprawdzanie nowszych spraw: nr ${recheck.next} z ${recheck.last}`);
+    return newestFirstProgress(db.state<NumberState | NewestFirstState>("TK")) + skippedProgress(db, "TK") + (!recheck ? "" : recheck.finishedAt ? `; ponowne sprawdzenie nowszych spraw ${recheck.finishedAt.slice(0, 10)}` : `; ponowne sprawdzanie nowszych spraw: nr ${recheck.next} z ${recheck.last}`);
   },
   async run(ctx) {
-    await numberSequence(
+    await newestFirstSequence(
       ctx,
       "TK",
       async () => {
@@ -1238,8 +1269,10 @@ export const tkAdapter: SyncAdapter = {
         return ids.length ? Math.max(...ids) : null;
       },
       async (id) => {
-        if (!ctx.db.has("TK", `${id}-0`)) await tkCase(ctx, id);
-      }
+        return ctx.db.has("TK", `${id}-0`) || tkCase(ctx, id);
+      },
+      0,
+      TK_WIDTH
     );
     if (ctx.open) await tkRecheck(ctx);
   }
@@ -3725,7 +3758,7 @@ setBaseCompleteness((database, base) => {
   // A copy older than its source is complete only once the check of counts has brought the rest.
   if (GAP_PROBES[adapter.source] && copyState(database, adapter.source)?.done && !gapState(database, adapter.source)?.finishedAt) return false;
   if (/niepełne \(serwer/u.test(progress)) return false;
-  if (/nie rozpoczęto|w toku|pełne pobieranie:/u.test(progress) && !/pobrane w całości/u.test(progress)) return false;
+  if (/nie rozpoczęto|w toku|pełne pobieranie:|pobieranie od najnowszych/u.test(progress) && !/pobrane w całości/u.test(progress)) return false;
   return /pobrane w całości|z eksportu CSV/u.test(progress) ? true : null;
 });
 

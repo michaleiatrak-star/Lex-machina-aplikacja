@@ -1,6 +1,6 @@
 import { intermediateCourt, rwandaCourts, RWANDA_COURTS_SOURCE } from "./rwanda-courts.js";
 import { rwandaDeadline } from "./rwanda-deadlines.js";
-import { findProfessionals, professionalRegister } from "./rwanda-professionals.js";
+import { advocates, BAR_SEARCH, findProfessionals, professionalRegister } from "./rwanda-professionals.js";
 import type { NationalTool } from "./store.js";
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -61,7 +61,7 @@ export const RWANDA_TOOLS: NationalTool[] = [
   },
   {
     name: "country_professional",
-    description: "Rwanda: find or check a private notary (registry of the Ministry of Justice) or a professional bailiff (list of their chamber) by district or name, with contact, restrictions and sanctions. For an advocate: the address of the Bar Association's search.",
+    description: "Rwanda: find or check a private notary (registry of the Ministry of Justice) or a professional bailiff (list of their chamber) by district or name, with contact, restrictions and sanctions. An advocate: by name only, from the Bar Association's public search (entry number, status, firm).",
     required: ["profession"],
     properties: {
       profession: { type: "string", enum: ["notary", "bailiff", "advocate"] },
@@ -70,10 +70,18 @@ export const RWANDA_TOOLS: NationalTool[] = [
     async run(input, http) {
       const asked = { name: text(input.name), district: text(input.district) };
       if (input.profession === "advocate") {
-        const words = asked.name || asked.district;
+        const words = asked.name || asked.district, url = `${BAR_SEARCH}${words ? `?q=${encodeURIComponent(words)}` : ""}`;
+        const found = asked.name ? await advocates(asked.name, http).catch(() => null) : null;
+        if (found) {
+          return {
+            status: found.length ? "OK" : "NOT_FOUND", listAsOf: new Date().toISOString().slice(0, 10), source: url, total: found.length,
+            people: found.slice(0, PEOPLE).map(({ name, regNumber, status, lawFirm, place, restrictions }) => ({ name, regNumber, status, lawFirm, place, restrictions })),
+            instruction: `${found.length ? "" : "Brak wyniku to nie dowód braku uprawnień: sprawdź pisownię i kolejność imion, potem potwierdź w izbie. "}Podaj datę odczytu, adres i status; osoby o tym samym nazwisku rozróżnij numerem wpisu, nie zgaduj. Nie polecaj konkretnej osoby.`
+          };
+        }
         return {
-          status: "USER_OPENS", url: `https://rbamis.rwandabar.rw/external-search${words ? `?q=${encodeURIComponent(words)}` : ""}`,
-          instruction: "Wyszukiwarka adwokatów Rwanda Bar Association nie odpowiada programom. Podaj użytkownikowi ten adres i poproś o status oraz numer wpisu z wyniku; sam niczego o wpisie nie pisz. Listę adwokatów wywiesza też każdy sąd (Law n° 83/2013, art. 9)."
+          status: "USER_OPENS", url,
+          instruction: `${asked.name ? "Wyszukiwarka adwokatów Rwanda Bar Association nie odpowiedziała." : "Wyszukiwarka izby szuka po nazwisku."} Podaj użytkownikowi ten adres i poproś o status oraz numer wpisu z wyniku; sam niczego o wpisie nie pisz. Listę adwokatów wywiesza też każdy sąd (Law n° 83/2013, art. 9).`
         };
       }
       if (input.profession !== "notary" && input.profession !== "bailiff") return { status: "ERROR", error: "COUNTRY_PROFESSIONAL_INPUT" };

@@ -103,3 +103,29 @@ export function findProfessionals(people: Professional[], asked: { name?: string
     .filter((person) => !place || ` ${plain(person.place)} `.includes(` ${place} `))
     .sort((a, b) => a.restrictions.length - b.restrictions.length);
 }
+
+export const BAR_SEARCH = "https://rbamis.rwandabar.rw/external-search";
+const BAR_API = "https://api-rbamis.rwandabar.rw/api/advocates/external-search";
+type AdvocateRow = { firstName?: string | null; lastName?: string | null; regNumber?: string | null; status?: string | null; practicingStatus?: string | null; advocateType?: string | null; lawFirmName?: string | null; districtName?: string | null; publishInformation?: boolean | null };
+export type Advocate = Professional & { regNumber: string; status: string; lawFirm: string };
+
+/**
+ * The Bar Association's own public search, by name. Its answer carries far more than the page shows (identity number,
+ * date of birth, next of kin, 2026-12-30): only the fields named here are read, the rest never leaves this function.
+ */
+export async function advocates(name: string, http: NationalHttp): Promise<Advocate[]> {
+  // The portal looks for one string in one field; the other words are checked here.
+  const word = plain(name).split(" ").sort((a, b) => b.length - a.length)[0] ?? "";
+  if (word.length < 3) return [];
+  const rows = await http.json<AdvocateRow[]>(`${BAR_API}?q=${encodeURIComponent(word)}`);
+  if (!Array.isArray(rows)) throw new Error("COUNTRY_REGISTER_UNREADABLE");
+  const people = rows.map((row): Advocate => {
+    const status = clean(row.status ?? ""), shown = row.publishInformation !== false;
+    return {
+      name: clean(`${row.firstName ?? ""} ${row.lastName ?? ""}`), phone: "", email: "", place: shown ? clean(row.districtName ?? "") : "", oath: "",
+      regNumber: clean(row.regNumber ?? ""), status: [status, clean(row.practicingStatus ?? "")].filter(Boolean).join(" / "), lawFirm: shown ? clean(row.lawFirmName ?? "") : "",
+      restrictions: [...(status === "ACTIVE" ? [] : [`status ${status || "nieustalony"}: nie zakładaj prawa do zastępstwa, potwierdź w izbie`]), ...(row.advocateType === "INTERN" ? ["aplikant (Intern)"] : [])]
+    };
+  });
+  return findProfessionals(people, { name }) as Advocate[];
+}

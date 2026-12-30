@@ -9,7 +9,7 @@ import { rankDomains } from "../src/domain-module-map.js";
 import { configureJurisdiction, registerJurisdictionCorpus } from "../src/jurisdiction.js";
 import { closeNationalLaw, followJurisdiction, nationalLawStore, setNationalLawStore } from "../src/national-rag/index.js";
 import { actKeys, changedByTitle, repealedByProvision, RWANDA_SOURCE, rwandaCaseKey } from "../src/national-rag/rwanda.js";
-import { questionLanguage, statuteWords, statuteRouting } from "../src/national-rag/own-language.js";
+import { chooseProvisions, questionLanguage, statuteWords, statuteRouting } from "../src/national-rag/own-language.js";
 import { countryAbbreviations } from "../src/national-rag/references.js";
 import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
 import { NationalRagToolRuntime, sourceRank, wantedUnits } from "../src/national-rag/tool-runtime.js";
@@ -155,6 +155,33 @@ describe("a country's own database", () => {
     expect(await statuteWords(gateway(() => "How long?"), target, "Ile?", RWANDA_SOURCE)).toEqual({ question: "How long?", terms: "" });
     expect(await statuteWords(gateway(() => { throw new Error("down"); }), target, "Ile trwa urlop?", RWANDA_SOURCE)).toBeNull();
     expect(asked).toHaveLength(3);
+  });
+
+  it("lets the model choose among the found articles, by numbers only, and keeps the search's order without it", async () => {
+    const gateway = (reply: string) => ({ stream: async () => ({ fullText: reply }) }) as unknown as ProviderGateway;
+    const target = { provider: "openai" as const, model: "x" };
+    const list = [{ act: "labour", text: "Article 25" }, { act: "labour", text: "Article 56" }, { act: "tax", text: "Article 3" }];
+    const pick = (reply: string) => chooseProvisions(gateway(reply), target, "Ile trwa urlop?", null, list);
+    expect(await pick("2, 1, 2, 9")).toEqual([1, 0]);
+    expect(await pick("0")).toEqual([]);
+    expect(await pick("Article 2 of Law 66/2018")).toEqual([]);
+    expect(await chooseProvisions({ stream: async () => { throw new Error("down"); } } as unknown as ProviderGateway, target, "Ile?", null, list)).toEqual([]);
+
+    const { law } = store();
+    await law.refreshCatalogue();
+    await law.ensureText(law.find("66/2018")[0]!.id);
+    const named = () => ["25", "56"].map((unit) => ({ ref: "4554", unit, about: "", module: "m.md" }));
+    const limits = { articles: 1, chars: 5_000, article: 2_000 };
+    const seen: Array<{ act: string; text: string }> = [];
+    const runtime = new NationalRagToolRuntime(law, true, undefined, named);
+    const prompt = (await runtime.provisionsPrompt("Ile trwa urlop macierzyński?", limits, null, async (candidates) => { seen.push(...candidates); return [1]; }))!;
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toEqual({ act: "regulating labour in rwanda", text: "Article 56: Maternity leave Twelve weeks." });
+    expect(prompt).toContain("— art. 56");
+    expect(prompt).not.toContain("— art. 25");
+    const failed = (await new NationalRagToolRuntime(law, true, undefined, named).provisionsPrompt("Ile trwa urlop macierzyński?", limits, null, async () => { throw new Error("down"); }))!;
+    expect(failed).toContain("— art. 25");
+    law.close();
   });
 
   it("gives the judgments on the question's provision and checks the citations of the client's files", async () => {

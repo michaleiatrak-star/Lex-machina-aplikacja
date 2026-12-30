@@ -34,9 +34,27 @@ describe("Rwanda's registers of notaries and bailiffs", () => {
     expect(findProfessionals(people, { name: "Adam" })[0]!.restrictions[0]).toContain("UKARANY, nie zlecaj: Suspension, od 2026-10-01, miesięcy: 6");
   });
 
+  it("reads an advocate's entry from the Bar's search and lets nothing else of the answer through", async () => {
+    const tool = RWANDA_TOOLS.find((item) => item.name === "country_professional")!;
+    const asked: string[] = [];
+    const rows = [
+      { firstName: "Jan", lastName: "PRZYKLADOWY", regNumber: "001/T/2020", status: "ACTIVE", advocateType: "ADVOCATE", lawFirmName: "Firma Testowa", districtName: "Gasabo", nid: "TAJNE-1", dateOfBirth: "TAJNE-2", nextOfKinName: "TAJNE-3", phoneNumber: "TAJNE-4" },
+      { firstName: "Jan", lastName: "PRZYKLADOWY", regNumber: "002/T/2021", status: "INACTIVE", advocateType: "INTERN", lawFirmName: "Ukryta", districtName: "Huye", publishInformation: false },
+      { firstName: "Ewa", lastName: "PRZYKLADOWY", regNumber: "003/T/2022", status: "ACTIVE", advocateType: "ADVOCATE" }
+    ];
+    const http = { bytes: async () => new Uint8Array(), json: async (url: string) => { asked.push(url); return rows; } } as unknown as NationalHttp;
+    const answer = await tool.run({ profession: "advocate", name: "Jan Przykladowy" }, http) as { status: string; people: Array<Record<string, unknown>> };
+    expect(asked).toEqual(["https://api-rbamis.rwandabar.rw/api/advocates/external-search?q=przykladowy"]);
+    expect(answer.people).toEqual([
+      { name: "Jan PRZYKLADOWY", regNumber: "001/T/2020", status: "ACTIVE", lawFirm: "Firma Testowa", place: "Gasabo", restrictions: [] },
+      { name: "Jan PRZYKLADOWY", regNumber: "002/T/2021", status: "INACTIVE", lawFirm: "", place: "", restrictions: [expect.stringContaining("INACTIVE"), "aplikant (Intern)"] }
+    ]);
+    expect(JSON.stringify(answer)).not.toMatch(/TAJNE|Ukryta/u);
+  });
+
   it("asks the user to open the Bar's search and follows the chamber's page only to its own file", async () => {
     const tool = RWANDA_TOOLS.find((item) => item.name === "country_professional")!;
-    const http = { bytes: async () => new TextEncoder().encode('<a href="https://example.com/Urutonde.pdf">x</a>'), json: async () => [] } as unknown as NationalHttp;
+    const http = { bytes: async () => new TextEncoder().encode('<a href="https://example.com/Urutonde.pdf">x</a>'), json: async (url: string) => { if (url.includes("rwandabar")) throw new Error("NATIONAL_SOURCE_503"); return []; } } as unknown as NationalHttp;
     expect(await tool.run({ profession: "advocate", name: "Jan Testowy" }, http)).toMatchObject({ status: "USER_OPENS", url: "https://rbamis.rwandabar.rw/external-search?q=Jan%20Testowy" });
     await expect(tool.run({ profession: "bailiff" }, http)).rejects.toThrow("COUNTRY_REGISTER_NOT_FOUND");
     await expect(tool.run({ profession: "notary" }, http)).rejects.toThrow("COUNTRY_REGISTER_UNREADABLE");
