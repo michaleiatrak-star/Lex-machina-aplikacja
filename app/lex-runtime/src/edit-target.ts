@@ -113,7 +113,7 @@ export function editInstructions(options: { targets: number; completing: boolean
     options.completing
       ? "- Ustal, czego brakuje: puste pola, znaczniki do uzupełnienia, dane i elementy wymagane dla tego rodzaju pisma. Każdego braku szukaj w wiadomości i w aktach sprawy (narzędzia akt), zanim uznasz, że danych nie ma."
       : "- Dane potrzebne do zmiany bierz z wiadomości i z akt sprawy.",
-    "- Danych, których nigdzie nie ma, nie wymyślaj: zostaw w ich miejscu pole [UZUPEŁNIJ: co]. Nie usuwaj pola przez zmianę zdania tak, żeby danej już nie wymagało (np. „mój rachunek, z którego wpłacono” zamiast numeru).",
+    "- Danych, których nigdzie nie ma, nie wymyślaj: zostaw w ich miejscu pole ⬛ [UZUPEŁNIJ: co]. Nie usuwaj pola przez zmianę zdania tak, żeby danej już nie wymagało (np. „mój rachunek, z którego wpłacono” zamiast numeru).",
     "- Pod dokumentem podaj krótko: co zmieniono (z jakiego dokumentu dane) i czego jeszcze brakuje."
   ].join("\n");
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cache, tokens, time and quality of the skills, on a running application with an empty data directory.
 //
-//   node scripts/skill-bench/bench.mjs [--zywy] [--grupa proste|duze|dr|korekty] [--tylko pozew,dr04] [--etykieta nazwa]
+//   node scripts/skill-bench/bench.mjs [--zywy] [--grupa proste|proste2|duze|dr|korekty] [--tylko pozew,dr04] [--etykieta nazwa]
 //                                      [--porownaj nazwa] [--port 8820] [--dane <empty folder>]
 // Conversations run one after another; to go faster, start several with their own --port, --dane and --grupa.
 //
