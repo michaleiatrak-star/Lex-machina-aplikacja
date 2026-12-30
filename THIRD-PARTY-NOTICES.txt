@@ -13,7 +13,7 @@ Teksty licencji: katalog LICENSES, sekcja 6 oraz pliki licencji w samych pakieta
   Copyright pillow-heif contributors. Źródło: https://github.com/bigcat88/pillow_heif, https://github.com/strukturag/libheif, https://github.com/strukturag/libde265
 - av (PyAV) 19.0.2: kod BSD-3-Clause; gotowe pakiety zawierają FFmpeg z x264 i x265 (GPL-2.0)
   Źródło: https://github.com/PyAV-Org/PyAV, https://ffmpeg.org, https://code.videolan.org/videolan/x264
-- paddleocr 3.7.0, paddlepaddle 3.2.2: Apache-2.0
+- paddleocr 3.8.0, paddlex 3.8.0, paddlepaddle 3.2.2: Apache-2.0
   Copyright PaddlePaddle Authors
 - stanza 1.14.0: Apache-2.0
   Copyright The Board of Trustees of The Leland Stanford Junior University

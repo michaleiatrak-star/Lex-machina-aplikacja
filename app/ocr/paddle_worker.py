@@ -825,6 +825,13 @@ class OcrEngine:
 
     def card_in_use(self) -> str | None:
         """The card's provider; None also when a network went back to the processor meanwhile."""
+        engine = self.engine_in_use()
+        import onnx_accel
+
+        return None if engine in onnx_accel.ON_PROCESSOR else engine
+
+    def engine_in_use(self) -> str | None:
+        """What replaced Paddle's own runner (a card's provider or OpenVINO), while it still works."""
         if not self.accel:
             return None
         import onnx_accel
@@ -1249,6 +1256,7 @@ def run_job(engine: dict, input_path: str, output_path: str, pages: list[int], m
         # Why the plain (about 5x slower) path runs: oneDNN failed to start or to run.
         "mkldnnError": getattr(ocr, "mkldnn_error", None),
         "accel": ocr.card_in_use() if hasattr(ocr, "card_in_use") else getattr(ocr, "accel", None),
+        "openvino": hasattr(ocr, "engine_in_use") and ocr.engine_in_use() == "OpenVINO",
         "marks": getattr(ocr, "latin_dir", None) is not None,
     }
     print("LEX_OCR_STATS " + json.dumps(stats), file=sys.stderr, flush=True)
@@ -1256,6 +1264,29 @@ def run_job(engine: dict, input_path: str, output_path: str, pages: list[int], m
 
 def unwarp_for(choice: str, mode: str) -> bool:
     return choice == "on" or (choice == "auto" and mode == "image")
+
+
+def full_speed() -> None:
+    """Windows may hold a process without a window at a low clock or on the economical cores: the reading
+    asks to be left out of that (its priority stays as the application set it)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Throttling(ctypes.Structure):
+            _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        # ProcessPowerThrottling = 4, version 1, PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 1 set to off.
+        state = Throttling(1, 1, 0)
+        done = kernel.SetProcessInformation(kernel.GetCurrentProcess(), 4, ctypes.byref(state), ctypes.sizeof(state))
+        print("LEX_OCR_FULL_SPEED %s" % ("on" if done else "refused:%d" % ctypes.get_last_error()), file=sys.stderr, flush=True)
+    except Exception as error:  # noqa: BLE001
+        print("LEX_OCR_FULL_SPEED failed:%s" % type(error).__name__, file=sys.stderr, flush=True)
 
 
 def opencv_threads() -> None:
@@ -1273,6 +1304,7 @@ def serve() -> None:
     longer waits 3-12 s for the models. On stdout "LEX_OCR_JOB_DONE <id>" or
     "LEX_OCR_JOB_FAILED <id> <reason>" ends each job; stderr carries pages and stats as before
     and ends each job with "LEX_OCR_JOB_END <id>" (written before the stdout line)."""
+    full_speed()
     opencv_threads()
     engines: dict = {}
     print("LEX_OCR_SERVE_READY", flush=True)
@@ -1351,6 +1383,7 @@ def main() -> None:
         default=os.environ.get("LEX_OCR_UNWARP", "auto"),
     )
     args = parser.parse_args()
+    full_speed()
     opencv_threads()
     pages = parse_pages(args.pages)
     engine = load_engine(args.lang, unwarp_for(args.unwarp, args.mode), args.device)

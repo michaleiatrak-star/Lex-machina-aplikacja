@@ -47,7 +47,7 @@ claiming that oneDNN is active.
 Backend regression tests (no model downloads), from the application root:
 
 ```bash
-python3 -m unittest discover -s app/ocr -p 'test_onnx_accel.py'
+python3 -m unittest discover -s app/ocr -p 'test_o*.py'
 ```
 
 ## Supported inputs

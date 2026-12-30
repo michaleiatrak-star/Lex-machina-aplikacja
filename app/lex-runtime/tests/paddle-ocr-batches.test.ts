@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:f
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LocalPaddleOcrEngine, nativeCrash, OCR_BATCH_PAGES, OCR_WORKER_MEMORY_BYTES, ocrWorkerCount, removeOcrLeftovers } from "../src/ocr/paddle-ocr-engine.js";
+import { LocalPaddleOcrEngine, quietCardThreads, nativeCrash, OCR_BATCH_PAGES, OCR_WORKER_MEMORY_BYTES, ocrWorkerCount, removeOcrLeftovers } from "../src/ocr/paddle-ocr-engine.js";
 import { readOcrPages } from "../src/ocr/ocr-result.js";
 import { documentWork } from "../src/document-work.js";
 
@@ -34,6 +34,8 @@ afterEach(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
   delete process.env.FAKE_OCR_LOG;
 });
+
+const card = quietCardThreads(os.availableParallelism());
 
 describe("LocalPaddleOcrEngine: long scans", () => {
   it("runs the worker in batches of 30 pages and keeps an image for every page", async () => {
@@ -109,7 +111,7 @@ describe("LocalPaddleOcrEngine: long scans", () => {
       await engine.recognizePages(new Uint8Array([37, 80, 68, 70]), [3]);
       expect(asked).toBe(3);
       const calls = (await readFile(process.env.FAKE_OCR_LOG, "utf8")).trim().split("\n");
-      if (!process.env.LEX_OCR_THREADS) expect(calls).toEqual(["1 pause t2", "2 pause t2", "3 pause t2"]);
+      if (!process.env.LEX_OCR_THREADS) expect(calls).toEqual([`1 pause t${card}`, `2 pause t${card}`, "3 pause t2"]);
       expect((await readFile(`${process.env.FAKE_OCR_LOG}.accel`, "utf8")).trim().split("\n")).toEqual(["dml", "dml", "off"]);
     } finally {
       delete process.env.FAKE_OCR_THREADS_LOG;
@@ -129,7 +131,7 @@ describe("LocalPaddleOcrEngine: long scans", () => {
       });
       await engine.recognizePages(new Uint8Array([37, 80, 68, 70]), [1, 2]);
       const calls = (await readFile(process.env.FAKE_OCR_LOG, "utf8")).trim().split("\n");
-      if (!process.env.LEX_OCR_THREADS) expect(calls).toEqual(["1 pause t2", "2 pause t4"]);
+      if (!process.env.LEX_OCR_THREADS) expect(calls).toEqual([`1 pause t${card}`, "2 pause t4"]);
     } finally {
       delete process.env.FAKE_OCR_THREADS_LOG;
     }

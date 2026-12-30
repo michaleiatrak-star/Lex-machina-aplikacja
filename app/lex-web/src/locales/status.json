@@ -6025,13 +6025,13 @@
   },
   {
    "component": "LocalAiSetupPanel",
-   "translatable": 171,
+   "translatable": 176,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 165,
     "da": 165,
     "de": 165,
-    "en": 166,
+    "en": 171,
     "es": 165,
     "et": 165,
     "fi": 165,

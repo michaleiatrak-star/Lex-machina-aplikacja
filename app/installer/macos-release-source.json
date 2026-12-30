@@ -1,7 +1,7 @@
 {
   "schemaVersion": 4,
   "target": "macos-arm64",
-  "applicationVersion": "0.2.135",
+  "applicationVersion": "0.2.136",
   "installerMode": "APP_MANAGED_COMPONENT_PREPARATION",
   "applicationUpdate": {
     "verification": "SHA256_REQUIRED_PKG_FROM_OFFICIAL_RELEASE",
@@ -43,7 +43,8 @@
     }
   },
   "pythonPackages": {
-    "paddleocr": "3.7.0",
+    "paddleocr": "3.8.0",
+    "paddlex": "3.8.0",
     "paddlepaddle": "3.2.2",
     "PyMuPDF": "1.28.2",
     "numpy": "2.3.5",

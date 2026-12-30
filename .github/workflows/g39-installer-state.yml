@@ -99,6 +99,10 @@ jobs:
         shell: powershell
         run: ./app/installer/extract-offline-zip-long-path-selftest.ps1
 
+      - name: Offline update leaves no package of the previous release (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./app/installer/offline-python-upgrade-selftest.ps1
+
       - name: G39J Authenticode fail-closed policy
         shell: pwsh
         run: ./app/installer/sign-windows-artifact-selftest.ps1

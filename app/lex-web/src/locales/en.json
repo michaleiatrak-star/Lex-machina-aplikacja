@@ -4196,5 +4196,10 @@
   "Pola pisma do uzupełnienia:": "Fields of the letter to fill in:",
   "podane w sprawie": "given in the case",
   "potwierdzone": "confirmed",
-  "niezweryfikowane": "unverified"
+  "niezweryfikowane": "unverified",
+  "Procesor: trwa jednorazowy pomiar silnika i liczby wątków (w tle).": "Processor: a one-time measurement of the engine and the number of threads is running (in the background).",
+  "Procesor: silnik i liczba wątków będą zmierzone w tle, gdy komputer będzie wolny.": "Processor: the engine and the number of threads will be measured in the background when the computer is free.",
+  "Procesor: {engine}, {threads} wątków (najszybsze na tym komputerze: 2 strony w {seconds} s, ustawienie domyślne {base} s).": "Processor: {engine}, {threads} threads (fastest on this computer: 2 pages in {seconds} s, default setting {base} s).",
+  "procesor z OpenVINO": "processor with OpenVINO",
+  ", poza tym {seconds} s czekania na wolny komputer": ", plus {seconds} s waiting for the computer to be free"
 }

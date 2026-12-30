@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { documentWork } from "../document-work.js";
+import { ocrMeasurement } from "./ocr-measurement.js";
 import { CURRENT_APPLICATION_VERSION } from "../update-discovery.js";
 import { lastOcrRunStats, type OcrRunStats } from "./paddle-ocr-engine.js";
 import { downloadVerified, sizeOf, type FetchLike, type VerifiedFile } from "../verified-download.js";
@@ -131,12 +132,12 @@ export type OcrAccelStatus = {
   error?: string;
 };
 
-function benchmarkFixture(): string {
+export function benchmarkFixture(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../ocr/fixtures/ocr-benchmark.pdf");
 }
 
 /** Unpacks a wheel (a ZIP) with the runtime's Python into `target`. */
-function unpackWheel(python: string, wheel: string, target: string): Promise<void> {
+export function unpackWheel(python: string, wheel: string, target: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(python, ["-I", "-c", "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", wheel, target], {
       stdio: ["ignore", "ignore", "pipe"]
@@ -164,7 +165,7 @@ export class OcrAccelerationManager {
     this.fixture = options.fixture ?? benchmarkFixture();
   }
 
-  private get modelDir(): string {
+  get modelDir(): string {
     return path.join(this.dir, "models");
   }
 
@@ -313,13 +314,13 @@ export class OcrAccelerationManager {
     const data = new Uint8Array(fs.readFileSync(this.fixture));
     // Background work: it waits while the user's own document work runs; work of the user
     // started during the measurement skews the times, so that measurement does not count.
-    const benchmark = await documentWork.background(async () => {
+    const benchmark = await documentWork.background(() => ocrMeasurement.alone(async () => {
       const before = documentWork.foregroundStarts;
       const cpu = await reader(data, BENCHMARK_PAGES, null);
       const accel = await reader(data, BENCHMARK_PAGES, this.environmentFor());
       if (documentWork.foregroundStarts !== before) throw new Error("OCR_ACCEL_MEASURE_INTERRUPTED");
       return judgeBenchmark({ provider: this.provider!, cpu, accel });
-    });
+    }));
     this.writeRecord({ ...(this.record() ?? {}), benchmark: {
       ...benchmark,
       appVersion: CURRENT_APPLICATION_VERSION,

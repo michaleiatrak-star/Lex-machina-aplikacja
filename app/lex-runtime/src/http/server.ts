@@ -18,6 +18,7 @@ import { UserGroupStore } from "../user-groups.js";
 import { LocalDocumentDecryptor } from "../document-decryption.js";
 import { LocalWhisperTranscriber, TranscriptionModelManager } from "../transcription.js";
 import { OcrAccelerationManager } from "../ocr/ocr-acceleration.js";
+import { OcrCpuEngineManager, setOcrCpuEngine } from "../ocr/ocr-cpu-engine.js";
 import { TranscriptionAccelerationManager } from "../transcription-acceleration.js";
 import { registerSnProxyRoutes, SN_PROXY_PREFIX, SnVerificationProxy } from "./sn-proxy.js";
 import { registryEnrichmentFor } from "../privacy/registry-enrichment.js";
@@ -669,6 +670,9 @@ export async function startLocalServer(options?: {
   configureSkillRouting(path.join(caseFileStore.rootDir, "settings"));
   const transcriptionModel = new TranscriptionModelManager(path.join(localModels.rootDir, "transcription"));
   const ocrAcceleration = new OcrAccelerationManager(path.join(localModels.rootDir, "ocr-acceleration"));
+  // The engine and the threads of OCR on the processor, chosen by a measurement on this computer.
+  const ocrCpu = new OcrCpuEngineManager(path.join(localModels.rootDir, "ocr-cpu"), ocrAcceleration.modelDir);
+  setOcrCpuEngine(ocrCpu);
   const transcriptionAcceleration = new TranscriptionAccelerationManager(path.join(localModels.rootDir, "transcription-acceleration"));
   transcriptionAcceleration.modelInstalled = () => transcriptionModel.installed();
 
@@ -975,6 +979,13 @@ export async function startLocalServer(options?: {
       process.stderr.write(`OCR_ACCEL_AUTO_FAILED:${error instanceof Error ? error.message : String(error)}\n`);
     });
   };
+  ocrCpu.reader = (data, pages, engine, threads) => benchmarkOcr.benchmarkRead(data, pages, engine, threads);
+  // After the card (its models are the same files); hourly, because the user's work interrupts it.
+  const autoOcrCpu = () => {
+    if (!process.env.VITEST && !["DOWNLOADING", "MEASURING"].includes(ocrAcceleration.status().state)) void ocrCpu.autoSetup();
+  };
+  setTimeout(autoOcrCpu, 15 * 60_000).unref();
+  setInterval(autoOcrCpu, 60 * 60_000).unref();
   setTimeout(autoOcrAcceleration, 3 * 60_000).unref();
   setInterval(autoOcrAcceleration, 6 * 60 * 60_000).unref();
   // Transcription on an NVIDIA card: the same once-only setup, a little later than the OCR one
@@ -1205,6 +1216,7 @@ export async function startLocalServer(options?: {
       anomalyJournal,
       transcriptionModel,
       ocrAcceleration,
+      ocrCpu,
       transcriptionAcceleration,
       routingGateway: providerGateway,
       // The programmatic route as the session applies it: the routing table's task decision for the files.

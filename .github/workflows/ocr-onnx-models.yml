@@ -17,9 +17,12 @@ on:
       - "app/ocr/onnx_accel.py"
       - "app/ocr/paddle_worker.py"
       - "app/ocr/fixtures/**"
+      - "app/ocr/ocr_quality.py"
+      - "app/installer/*-release-requirements.txt"
       - "app/installer/convert-ocr-onnx.py"
       - "app/installer/ocr-accel-parity.py"
       - "app/lex-runtime/src/ocr/ocr-acceleration.ts"
+      - "app/lex-runtime/src/ocr/ocr-cpu-engine.ts"
       - ".github/workflows/ocr-onnx-models.yml"
 
 permissions:
@@ -35,7 +38,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Converter
-        run: python -m pip install paddlepaddle==3.2.2 paddleocr==3.7.0 paddle2onnx==2.1.0 onnx==1.17.0 setuptools packaging
+        run: python -m pip install paddlepaddle==3.2.2 paddleocr==3.8.0 paddle2onnx==2.1.0 onnx==1.17.0 setuptools packaging
       - name: Official models
         run: python app/installer/convert-ocr-onnx.py --download "$RUNNER_TEMP/paddle"
       - name: Convert and check the pinned SHA-256
@@ -54,6 +57,8 @@ jobs:
         include:
           - os: windows-latest
             accel: dml
+          - os: windows-latest
+            accel: openvino
           - os: macos-15
             accel: coreml
     runs-on: ${{ matrix.os }}
@@ -67,7 +72,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: OCR packages of the release
-        run: python -m pip install paddleocr==3.7.0 paddlepaddle==3.2.2 PyMuPDF==1.28.2 numpy==2.3.5 Pillow==12.3.0 onnxruntime==1.31.1
+        run: python -m pip install paddleocr==3.8.0 paddlepaddle==3.2.2 PyMuPDF==1.28.2 numpy==2.3.5 Pillow==12.3.0 onnxruntime==1.31.1 morfeusz2==1.99.15
       - name: Official models
         run: python app/installer/convert-ocr-onnx.py --download "$RUNNER_TEMP/paddle"
       - uses: actions/download-artifact@v4
@@ -83,11 +88,29 @@ jobs:
           echo "$sha  ort.whl" | sha256sum -c -
           python -c "import zipfile; zipfile.ZipFile('ort.whl').extractall('ortdml')"
           echo "LEX_OCR_ORT_DIR=$GITHUB_WORKSPACE/ortdml" >> "$GITHUB_ENV"
+      - name: OpenVINO for the processor (as the app installs it)
+        if: matrix.accel == 'openvino'
+        run: |
+          file=app/lex-runtime/src/ocr/ocr-cpu-engine.ts
+          path=$(grep -A4 '"win32-x64": {' "$file" | grep -o '/[^`]*win_amd64\.whl' | tail -1)
+          sha=$(grep -A4 '"win32-x64": {' "$file" | grep -o '[0-9a-f]\{64\}' | tail -1)
+          curl -sSfL -o ov.whl "https://files.pythonhosted.org/packages$path"
+          echo "$sha  ov.whl" | sha256sum -c -
+          python -c "import zipfile; zipfile.ZipFile('ov.whl').extractall('ov')"
+          echo "LEX_OCR_OV_DIR=$GITHUB_WORKSPACE/ov" >> "$GITHUB_ENV"
       - name: Same text on the card as on the processor
         env:
           LEX_PADDLE_MODEL_DIR: ${{ runner.temp }}/paddle/official_models
           PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
         run: python app/installer/ocr-accel-parity.py python ${{ matrix.accel }} "$GITHUB_WORKSPACE/onnx" "$RUNNER_TEMP/parity"
+      - name: Unit tests of the reader
+        run: python -m unittest discover -s app/ocr -p 'test_o*.py'
+      - name: Difficult pages against their known text
+        env:
+          LEX_PADDLE_MODEL_DIR: ${{ runner.temp }}/paddle/official_models
+          LEX_OCR_ONNX_DIR: ${{ github.workspace }}/onnx
+          PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
+        run: python app/ocr/ocr_quality.py off ${{ matrix.accel }}
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish

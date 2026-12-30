@@ -12,6 +12,7 @@ import type {
   OcrPageResult
 } from "../document-ingestion.js";
 import type { OcrAccelEnvironment } from "./ocr-acceleration.js";
+import { ocrCpuEngine } from "./ocr-cpu-engine.js";
 import { ocrServePool } from "./ocr-serve-pool.js";
 
 export type LocalPaddleImageOcrOptions = {
@@ -95,7 +96,7 @@ implements ImageOcrEngine {
       "result.json"
     );
 
-    const acceleration = this.acceleration();
+    const acceleration = this.acceleration() ?? ocrCpuEngine()?.environment() ?? null;
     try {
       await writeFile(input, data);
       const args = [

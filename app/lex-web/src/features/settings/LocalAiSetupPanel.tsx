@@ -436,8 +436,12 @@ type OcrAccelStatus = {
     workers: number;
     pages?: number;
     wallSeconds?: number;
+    waitedSeconds?: number;
+    openvino?: boolean;
     textModelResident?: boolean;
   } | null;
+  // The engine and threads of the processor, measured on this computer.
+  cpu?: { choice: { engine: "paddle" | "openvino"; threads: number; seconds: number; paddleSeconds: number; openvinoSeconds: number | null } | null; state: "IDLE" | "WORKING"; supported: boolean; error?: string } | null;
   error?: string;
 };
 
@@ -455,12 +459,23 @@ export function ocrAccelHeadline(status: Pick<OcrAccelStatus, "active" | "instal
     : t("OCR korzysta z procesora.");
 }
 
+/** What the processor uses when the card does not read: the engine and the threads found fastest here. */
+export function ocrProcessorSummary(cpu: NonNullable<OcrAccelStatus["cpu"]>): string {
+  if (cpu.state === "WORKING") return t("Procesor: trwa jednorazowy pomiar silnika i liczby wątków (w tle).");
+  if (!cpu.choice) return t("Procesor: silnik i liczba wątków będą zmierzone w tle, gdy komputer będzie wolny.");
+  const number = (value: number) => value.toLocaleString(currentLocale(), { maximumFractionDigits: 1 });
+  return t("Procesor: {engine}, {threads} wątków (najszybsze na tym komputerze: 2 strony w {seconds} s, ustawienie domyślne {base} s).", {
+    engine: cpu.choice.engine === "openvino" ? "OpenVINO" : "PaddlePaddle",
+    threads: cpu.choice.threads, seconds: number(cpu.choice.seconds), base: number(cpu.choice.paddleSeconds)
+  });
+}
+
 /** "Ostatni OCR: 3 str., 12,4 s/str. (wczytanie modeli 6,1 s), procesor: oneDNN, 28 wątków". */
 export function ocrRunSummary(run: NonNullable<OcrAccelStatus["lastRun"]>): string {
   const number = (value: number) => value.toLocaleString(currentLocale(), { maximumFractionDigits: 1 });
   const pages = run.pageSeconds.length;
   const average = pages ? run.pageSeconds.reduce((sum, value) => sum + value, 0) / pages : 0;
-  const engine = run.accel ? `karta (${run.accel.replace("ExecutionProvider", "")})` : `procesor${run.mkldnn ? t(" z oneDNN") : " BEZ oneDNN (wolny tryb)"}`;
+  const engine = run.accel ? `karta (${run.accel.replace("ExecutionProvider", "")})` : run.openvino ? t("procesor z OpenVINO") : `procesor${run.mkldnn ? t(" z oneDNN") : " BEZ oneDNN (wolny tryb)"}`;
   // The whole document: what the user waited per page; per process it is longer when several
   // processes read pages at once.
   if (run.pages && run.wallSeconds) {
@@ -468,6 +483,7 @@ export function ocrRunSummary(run: NonNullable<OcrAccelStatus["lastRun"]>): stri
       t("Ostatni OCR: {pages} str. w {wallSeconds} s, {pages2} s/str. dokumentu", { pages: run.pages, wallSeconds: number(run.wallSeconds), pages2: number(run.wallSeconds / run.pages) }) +
       (run.workers > 1 ? t(" ({workers} procesy naraz, w każdym {average} s/str.)", { workers: run.workers, average: number(average) }) : "") +
       t(" (wczytanie modeli {loadSeconds} s), {engine}{value}", { loadSeconds: number(run.loadSeconds), engine: engine, value: run.threads ? `, ${run.threads} wątków` : "" }) +
+      (run.waitedSeconds ? t(", poza tym {seconds} s czekania na wolny komputer", { seconds: run.waitedSeconds }) : "") +
       (run.accel && run.textModelResident ? t(", model tekstowy w pamięci karty") : "") +
       "." +
       (!run.accel && !run.mkldnn && run.mkldnnError ? t(" Powód wolnego trybu: {mkldnnError}", { mkldnnError: run.mkldnnError }) : "")
@@ -563,6 +579,7 @@ function OcrAccelerationSection({ admin }: { admin: boolean }) {
           </small>
         ) : null}
         {status.lastRun ? <small>{ocrRunSummary(status.lastRun)}</small> : null}
+        {status.cpu?.supported ? <small>{ocrProcessorSummary(status.cpu)}</small> : null}
         {status.state === "FAILED" && status.error ? <small className="local-ai-error">{t("Ostatnia próba:")} {status.error}</small> : null}
         {admin ? (
           <div className="local-ai-actions">

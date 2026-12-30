@@ -13,6 +13,12 @@ describe("background work follows the computer's load", () => {
     expect([0, 0.5].map((busy) => backgroundThreads(load(1, busy)))).toEqual([1, 0]);
   });
 
+  it("reading of scans takes three quarters of a computer nobody uses, and the usual share as soon as somebody does", () => {
+    expect([28, 8, 4, 2].map((cpus) => backgroundThreads(load(cpus, 0.05), 0, 0.75))).toEqual([21, 6, 3, 1]);
+    expect(backgroundThreads(load(8, 0.25), 0, 0.75)).toBe(backgroundThreads(load(8, 0.25)));
+    expect(backgroundThreads(load(8, 0.05, 0.8 * GB), 0, 0.75)).toBe(0);
+  });
+
   it("does not start with little free memory; a worker not loaded yet counts its own", () => {
     expect(backgroundThreads(load(8, 0, 0.8 * GB))).toBe(0);
     expect(backgroundThreads(load(8, 0, 4 * GB))).toBe(4);

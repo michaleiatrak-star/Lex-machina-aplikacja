@@ -17,6 +17,7 @@ import { createGunzip, gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { SAME_DOCUMENT_CONTAIN, textAgreement } from "./case-law-agreement.js";
 import { freeBytesAt } from "./case-law-copies.js";
+import { streamInThread } from "./file-stream-thread.js";
 import type { CaseLawCard, CaseLawDatabase } from "./case-law-db.js";
 
 export const NSA_FILES = "https://baza-orzeczenia.nsa.gov.pl/";
@@ -79,6 +80,8 @@ export type NsaContext = {
   now(): Date;
   get(url: string, init?: RequestInit): Promise<Response | null>;
   store(card: Card, text: string | null): boolean;
+  /** The file is read in a thread of its own (the application's real network). */
+  ownThread?: boolean;
 };
 
 const EMPTY: NsaState = { file: null, etag: null, bytes: 0, downloadedAt: null, step: "DOWNLOAD", part: 0, rulings: 0, replaced: 0, through: null, completedAt: null };
@@ -271,33 +274,58 @@ async function download(ctx: NsaContext, state: NsaState, target: string, save: 
     state = { ...state, bytes, movedAt: ctx.now().toISOString() };
     save(state);
   };
+  const renewed = () => {
+    fs.rmSync(target, { force: true });
+    save({ ...EMPTY, through: state.through, completedAt: state.completedAt });
+    return new Error("NSA_FILE_CHANGED: plik na serwerze zmienił się w trakcie pobierania; pobieranie zacznie się od nowa");
+  };
   try {
-    const reply = await ctx.get(new URL(encodeURIComponent(file.name), NSA_FILES).toString(), { headers: { range: `bytes=${from}-`, "accept-encoding": "identity" }, signal: stop.signal });
-    const range = /bytes (\d+)-\d+\/(\d+)/u.exec(reply?.headers.get("content-range") ?? "");
-    const etag = reply?.headers.get("etag") ?? null;
-    if (!reply?.body || reply.status !== 206 || !range || Number(range[1]) !== from) throw new Error("NSA_FILE_RANGE: serwer nie oddał żądanej części pliku");
-    // Another file under the same name: what was read is not its beginning.
-    if (Number(range[2]) !== file.size || (state.etag && etag && etag !== state.etag)) {
-      stop.abort();
-      fs.rmSync(target, { force: true });
-      save({ ...EMPTY, through: state.through, completedAt: state.completedAt });
-      throw new Error("NSA_FILE_CHANGED: plik na serwerze zmienił się w trakcie pobierania; pobieranie zacznie się od nowa");
-    }
-    state = { ...state, etag: etag ?? state.etag };
-    let pass = bytes - from;
-    for await (const piece of reply.body as unknown as AsyncIterable<Uint8Array>) {
-      ctx.lastActivity = Date.now();
+    if (ctx.ownThread) {
       clearTimeout(silent);
-      silent = setTimeout(() => stop.abort(), SILENT_MS);
-      if (ctx.halted || ctx.wanted?.() === false) break;
-      const fresh = piece.subarray(Math.min(pass, piece.length));
-      pass -= piece.length - fresh.length;
-      if (!fresh.length) continue;
-      held.push(Buffer.from(fresh));
-      waiting += fresh.length;
-      if (waiting >= CHUNK) write();
+      // The listing first: the source's pause and its certificate chain are settled on this thread.
+      await ctx.get(NSA_FILES);
+      const end = await streamInThread(
+        { url: new URL(encodeURIComponent(file.name), NSA_FILES).toString(), headers: {}, target, from, held: bytes, size: file.size, etag: state.etag, silentMs: SILENT_MS, chunk: CHUNK },
+        () => !ctx.halted && ctx.wanted?.() !== false,
+        (written) => {
+          ctx.lastActivity = Date.now();
+          if (written === null) return;
+          bytes = written;
+          state = { ...state, bytes, movedAt: ctx.now().toISOString() };
+          save(state);
+        }
+      );
+      if (end.changed) throw renewed();
+      bytes = end.bytes;
+      state = { ...state, bytes, etag: end.etag ?? state.etag };
+      if (end.error) throw end.error;
+      save(state);
+    } else {
+      const reply = await ctx.get(new URL(encodeURIComponent(file.name), NSA_FILES).toString(), { headers: { range: `bytes=${from}-`, "accept-encoding": "identity" }, signal: stop.signal });
+      const range = /bytes (\d+)-\d+\/(\d+)/u.exec(reply?.headers.get("content-range") ?? "");
+      const etag = reply?.headers.get("etag") ?? null;
+      if (!reply?.body || reply.status !== 206 || !range || Number(range[1]) !== from) throw new Error("NSA_FILE_RANGE: serwer nie oddał żądanej części pliku");
+      // Another file under the same name: what was read is not its beginning.
+      if (Number(range[2]) !== file.size || (state.etag && etag && etag !== state.etag)) {
+        stop.abort();
+        throw renewed();
+      }
+      state = { ...state, etag: etag ?? state.etag };
+      let pass = bytes - from;
+      for await (const piece of reply.body as unknown as AsyncIterable<Uint8Array>) {
+        ctx.lastActivity = Date.now();
+        clearTimeout(silent);
+        silent = setTimeout(() => stop.abort(), SILENT_MS);
+        if (ctx.halted || ctx.wanted?.() === false) break;
+        const fresh = piece.subarray(Math.min(pass, piece.length));
+        pass -= piece.length - fresh.length;
+        if (!fresh.length) continue;
+        held.push(Buffer.from(fresh));
+        waiting += fresh.length;
+        if (waiting >= CHUNK) write();
+      }
+      write();
     }
-    write();
   } catch (error) {
     if (state.file && nsaState(ctx.db)?.file) {
       write();
