@@ -1,6 +1,7 @@
 import type { NormalizedToolCall, NormalizedToolResult, NormalizedToolSchema } from "../providers/types.js";
 import type { VerificationLedger } from "../verification-ledger.js";
-import { questionLanguage, type StatuteWords } from "./own-language.js";
+import { subjectOf } from "./meaning.js";
+import { CANDIDATES, questionLanguage, type Candidate, type StatuteWords } from "./own-language.js";
 import type { PolishTopics } from "./polish-topics.js";
 import { actNumbers, countryCaseNumbers, namedActs } from "./references.js";
 import type { NationalChange, NationalDoc, NationalLawStore, NationalUnit } from "./store.js";
@@ -22,6 +23,8 @@ const JUDGMENTS_MS = 8_000;
  */
 const OWN_WORDS_WEIGHT = 5;
 const PRELOAD_MS = 20_000;
+/** Of an article shown for the choice: its heading and what it begins with. */
+const CANDIDATE_CHARS = 130;
 
 const string = (description: string) => ({ type: "string", description });
 const tool = (name: string, description: string, required: string[], properties: Record<string, unknown>): NormalizedToolSchema => ({ type: "function", function: { name, description, parameters: { type: "object", additionalProperties: false, required, properties } } });
@@ -68,6 +71,8 @@ export class NationalRagToolRuntime {
   private readonly read: Array<{ claim: string; evidence: string }> = [];
   private readonly events: Array<{ tool: string; target: string; ok: boolean }> = [];
   private appendix: { language: string; provisions: Wanted[] } | null = null;
+  /** The article chosen for the question: the judgments are looked for by its heading. */
+  private leading: Wanted | null = null;
 
   constructor(
     private readonly store: NationalLawStore,
@@ -154,7 +159,7 @@ export class NationalRagToolRuntime {
    * come from the ELI copy. A small local model does not call the tools: without the text Mistral made two acts up
    * (live test 2026-12-24, "Ilu dyrektorów musi mieć spółka?").
    */
-  async provisionsPrompt(question: string, limits: { articles: number; chars: number; article: number; small?: boolean }, words: StatuteWords | null = null): Promise<string | null> {
+  async provisionsPrompt(question: string, limits: { articles: number; chars: number; article: number; small?: boolean }, words: StatuteWords | null = null, choose?: (candidates: Candidate[]) => Promise<number[]>): Promise<string | null> {
     if (!this.topics) return null;
     const { name, portal } = this.store.source;
     // Polish: the articles the modules name. A language of the acts: the articles nearest in it by words.
@@ -162,7 +167,7 @@ export class NationalRagToolRuntime {
     const nearest = (text: string, lang: string): Wanted[] => this.nearest(text, lang).map((item) => ({ ref: item.ref, unit: item.unit, about: "" }));
     const english = this.store.source.language;
     const meaning = ((await this.store.meaning?.nearest(words ? `${words.terms} ${words.question}`.trim() : language === english ? question : "")) ?? []).map((item) => ({ ...item, about: "" }));
-    const wanted = (words
+    const found = words
       ? fused([
           // Kinyarwanda and French find their own articles; the modules' choice for a question in Polish is the weaker half.
           language ? [language === english ? 1 : language === this.store.source.glossary?.language ? OWN_WORDS_WEIGHT : 2, nearest(question, language)] : [1, this.topics(question)],
@@ -172,7 +177,10 @@ export class NationalRagToolRuntime {
         ])
       : language
         ? (meaning.length ? fused([[1, nearest(question, language)], [MEANING_WEIGHT, meaning]]) : nearest(question, language)).filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
-        : this.topics(question)).slice(0, limits.articles);
+        : this.topics(question);
+    const chosen = choose ? await this.chosen(found.slice(0, CANDIDATES), choose) : [];
+    const wanted = [...chosen, ...found.filter((item) => !chosen.includes(item))].slice(0, limits.articles);
+    this.leading = chosen[0] ?? null;
     this.appendix = limits.small && language === "rw" ? { language, provisions: wanted } : null;
     const blocks: string[] = [];
     let room = limits.chars, open = true;
@@ -206,6 +214,18 @@ export class NationalRagToolRuntime {
     ].join("\n\n");
   }
 
+  /** The articles the model picked from the found ones, by their heading and first words. */
+  private async chosen(found: Wanted[], choose: (candidates: Candidate[]) => Promise<number[]>): Promise<Wanted[]> {
+    const english = this.store.source.language, units = new Map<string, NationalUnit[]>();
+    const candidates = found.map((item) => {
+      const doc = this.store.byRef(item.ref);
+      if (doc && !units.has(item.ref)) units.set(item.ref, this.store.units(doc.id, english));
+      const unit = units.get(item.ref)?.find((other) => other.unit === item.unit);
+      return { act: doc ? (subjectOf(doc.name) || doc.name).slice(0, 60) : item.ref, text: (unit?.text ?? `${item.unit} ${item.about}`).replace(/\s+/gu, " ").trim().slice(0, CANDIDATE_CHARS) };
+    });
+    return (await choose(candidates).catch(() => [])).flatMap((index) => found[index] ?? []);
+  }
+
   /**
    * A small local model writes no Kinyarwanda (2026-12-24: 4 of 6 answers were made-up words, 3 of them with the right
    * article in hand). It answers in English and the official wording of the articles it names is added here, unchanged.
@@ -234,7 +254,7 @@ export class NationalRagToolRuntime {
     });
     const unknown = this.unknownActs(files).slice(0, 8).map((number) => `- akt ${number}: brak na urzędowej liście aktów (sprawdź numer z autorem pisma)`);
     const language = questionLanguage(question, this.store.source);
-    const first = language ? this.nearest(question, language)[0] : this.topics?.(question)[0];
+    const first = this.leading ?? (language ? this.nearest(question, language)[0] : this.topics?.(question)[0]);
     const doc = first ? this.store.byRef(first.ref) : undefined;
     const heading = doc && first ? this.store.units(doc.id, this.store.source.language).find((unit) => unit.unit === first.unit)?.heading.replace(/^[^:]*:\s*/u, "") : "";
     let timer: NodeJS.Timeout | undefined;

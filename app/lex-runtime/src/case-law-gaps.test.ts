@@ -292,6 +292,35 @@ describe("dokumenty zapisane, zanim były kompletne", () => {
     expect(asked).toEqual([1, 2, 3]);
   });
 
+  it("TK: od najnowszych spraw, po kilka naraz; miejsce nie przechodzi za sprawę bez odpowiedzi", async () => {
+    const db = database();
+    db.saveState("TK", { next: 3, max: 20, completedAt: null });
+    let running = 0, most = 0, broken = true;
+    const asked: number[] = [];
+    const fetcher: SyncFetch = async (url) => {
+      if (url.includes("Szukaj")) return new Response("sprawa=20");
+      const id = Number(/sprawa=(\d+)/u.exec(url)![1]);
+      asked.push(id);
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running--;
+      if (id === 12 && broken) throw new Error("SOURCE_BROKEN");
+      return new Response(id % 5 ? "<html>brak sprawy</html>" : tkPage(`K ${id}/26`, "Wyrok z dnia 22 września 2026"));
+    };
+    expect((await runAdapter(tkAdapter, db, fetcher, 100, 0, now)).error).toContain("SOURCE_BROKEN");
+    expect(asked.slice(0, 6).sort((a, b) => b - a)).toEqual([20, 19, 18, 17, 16, 15]);
+    expect(most).toBe(6);
+    expect(db.state("TK")).toMatchObject({ down: 12, completedAt: null });
+    expect(tkAdapter.progress(db)).toContain("od najnowszych: nr 12");
+    broken = false;
+    asked.length = 0;
+    expect((await runAdapter(tkAdapter, db, fetcher, 100, 0, now)).error).toBeUndefined();
+    // Numbers 1 and 2 were read by the former walk from the oldest; the newest cases are then read again once.
+    expect(Math.min(...asked.slice(0, 9))).toBe(3);
+    expect(["5-0", "10-0", "15-0", "20-0"].every((id) => db.holds("TK", id))).toBe(true);
+    expect(tkAdapter.progress(db)).toContain("pobrane w całości");
+  });
+
   const journal = (text: () => Response): SyncFetch => async (url) => {
     if (url.endsWith("/text.pdf")) return text();
     const held = url.includes("POL_WOJ_ZP/2026");
