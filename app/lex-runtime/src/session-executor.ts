@@ -8,7 +8,7 @@ import { domainSkillForModel } from "./domain-register.js";
 import { modelRoute, readRoutingSettings } from "./model-routing.js";
 import { patternMaterialsRoute } from "./routing-materials.js";
 import type { MaterialsRoute } from "./routing-materials.js";
-import { actName, pendingAmendmentLine, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
+import { actName, pendingAmendmentLines, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
 import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
 import { recordTurnUsage } from "./usage-log.js";
 import { currentPortalSearch, portalSearchPrompt, portalSignatures, searchOfficialPortals } from "./official-portal-search.js";
@@ -6542,9 +6542,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           // bills stalled since 2024): recorded in the audit only.
           const pending = found.filter((item) => !stalledAmendment(item));
           if (pending.length > 0) {
-            const notes = pending.map((item) => ({
+            const notes = pendingAmendmentLines(pending).map((item) => ({
               anchors: [...cited.entries()].filter(([title]) => actName(title) === item.act).flatMap(([, claims]) => claims),
-              line: pendingAmendmentLine(item)
+              line: item.line
             }));
             modelOutput = placeLegislativeNotes(modelOutput, notes, contractText(modelOutput) ? answerContractLines(modelOutput) : answerLetterLines(modelOutput));
             step("VERIFY", `prace legislacyjne w Sejmie: ${pending.map((item) => `druk ${item.number}`).join(", ")}`);

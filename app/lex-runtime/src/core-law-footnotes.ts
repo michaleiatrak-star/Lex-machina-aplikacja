@@ -1,3 +1,4 @@
+import { annexStart } from "./consolidated-text-body.js";
 import { SMALL_LINE_MARK } from "./pdf-text-extractor.js";
 import { isoDate, monthNumber } from "./polish-dates.js";
 
@@ -35,7 +36,15 @@ export function extractPageFootnotes(pageTexts: readonly string[]): {
 } {
   const footnotes: Record<string, string> = {};
   let open: string | null = null;
+  // Załączniki ustawy numerują odnośniki od nowa: odnośnik 6 załącznika zastępował odnośnik 6 art. 48 ustawy
+  // deweloperskiej (Dz.U. 2026 poz. 880). Zostaje pierwszy, licząc od tekstu ustawy, nie od treści obwieszczenia.
+  let earlier = new Set<string>();
   const pages = pageTexts.map((page) => {
+    if (annexStart(page.replaceAll(SMALL_LINE_MARK, "")) >= 0 && earlier.size) {
+      for (const number of earlier) delete footnotes[number];
+      earlier = new Set();
+    }
+    for (const number of Object.keys(footnotes)) earlier.add(number);
     if (!page.includes(SMALL_LINE_MARK)) return page;
     const lines = page.split("\n");
     let start = lines.length;
@@ -56,8 +65,9 @@ export function extractPageFootnotes(pageTexts: readonly string[]): {
     for (const line of block) {
       const number = NOTE_START_SMALL.exec(line)?.[1];
       if (number) {
-        current = number;
-        footnotes[number] = line.replace(NOTE_START_SMALL, "").trim();
+        // „” = odnośnik o zajętym numerze: czytany jako odnośnik, treść pominięta.
+        current = earlier.has(number) ? "" : number;
+        if (current) footnotes[number] = line.replace(NOTE_START_SMALL, "").trim();
       } else if (current) {
         footnotes[current] = `${footnotes[current]} ${line}`.trim();
       }
@@ -201,6 +211,8 @@ export type ArticleWording = {
   pending: { from: string | null; text: string }[];
   // Odnośnik zapowiada zmianę, ale daty nie da się odczytać: brzmienia nie wybrano.
   unresolved: boolean;
+  // Ustępy lub paragrafy, w których stoją nierozstrzygnięte brzmienia („5.”, „§ 2.”); „” = poza nimi.
+  unresolvedIn: string[];
 };
 
 // Jednostka na początku wiersza: § 1. / ustęp „2.” / punkt „1)” / litera „a)”, po niej znacznik
@@ -272,7 +284,10 @@ export function articleWording(
   });
   const drop = new Set<number>();
   const pending: ArticleWording["pending"] = [];
-  let unresolved = false;
+  const unresolvedIn = new Set<string>();
+  const topLevel = Math.min(...units.filter((unit) => unit.level >= 0).map((unit) => unit.level));
+  const markUnresolved = (line: number) =>
+    unresolvedIn.add(topLevel <= 1 ? units.filter((unit) => unit.level === topLevel && unit.start <= line && line < unit.end).at(-1)?.label ?? "" : "");
   units.forEach((unit, index) => {
     const note = unit.note ? footnotes[unit.note] ?? "" : "";
     const until = /[Oo]bowiązuje do wejścia w życie zmiany, o której mowa w odnośniku (\d{1,3})/u.exec(note)?.[1];
@@ -284,7 +299,7 @@ export function articleWording(
       // t.j. 2025/1228, art. 103 ust. 3).
       const pairs = next !== undefined && (next.note === until || [...(lines[next.start] ?? "").matchAll(NOTE_MARKER)].some((match) => match[1] === until));
       if (!from || !next || !pairs) {
-        unresolved = true;
+        markUnresolved(unit.start);
         return;
       }
       // Dziś obowiązuje pierwsze brzmienie albo, od dnia zmiany, drugie.
@@ -303,7 +318,7 @@ export function articleWording(
         pending.push({ from, text: body() });
       }
     } else if (/wejdzie w życie/u.test(note) && !noteDate(note, footnotes)) {
-      unresolved = true;
+      markUnresolved(unit.start);
     }
   });
   // Odnośnik zdania lub fragmentu („Zdanie pierwsze w tym brzmieniu obowiązuje do wejścia w życie
@@ -313,7 +328,7 @@ export function articleWording(
     if (drop.has(index)) return;
     for (const match of line.matchAll(NOTE_MARKER)) {
       const number = match[1]!;
-      if (!unitNotes.has(number) && /obowiązuje do wejścia w życie zmiany/u.test(footnotes[number] ?? "")) unresolved = true;
+      if (!unitNotes.has(number) && /obowiązuje do wejścia w życie zmiany/u.test(footnotes[number] ?? "")) markUnresolved(index);
     }
   });
   // Nagłówek rozdzielony wyżej wraca do wiersza swojej pierwszej zachowanej jednostki.
@@ -331,7 +346,8 @@ export function articleWording(
   return {
     text: kept.replace(NOTE_MARKER, (marker, number: string) => (footnotes[number] === undefined ? marker : "")).replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n"),
     pending,
-    unresolved
+    unresolved: unresolvedIn.size > 0,
+    unresolvedIn: [...unresolvedIn]
   };
 }
 

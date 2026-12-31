@@ -1,3 +1,5 @@
+import { repairGapHeadings } from "./gap-headings.js";
+import { annexStart, withoutQuotedHtmlUnits } from "./consolidated-text-body.js";
 import { userWork } from "./user-work.js";
 import { ActResolver, clausesOfAct, CollisionIndex, COLLISION_FILE_VERSION, structureOf, type CollisionClause, type CollisionFile } from "./collision-clauses.js";
 import { chosenRagDir } from "./rag-location.js";
@@ -98,6 +100,8 @@ export type CoreActRecord = {
   ownPages?: true;
   // A treaty without articles in ELI, looked for in the MSZ treaty base.
   mszChecked?: true;
+  // Read with the damaged headings and picture pages of a gap in the numbering put right (gap-headings.ts).
+  gapsChecked?: true;
   pages?: number;
   fetchedAt: string;
   sourceUrl: string;
@@ -192,14 +196,19 @@ export type CoreLawUseCheck = {
   error?: string;
 };
 
+/** A copy of an old PDF with articles missing from the numbering, read before 2026-12-31: the Constitution had lost 12, the ECHR 11. */
+export function gapsUnchecked(record: Partial<Pick<CoreActRecord, "eli" | "textSource" | "gapsChecked" | "extractionCheck">>): boolean {
+  return record.textSource === "pdf" && !record.gapsChecked && Boolean(record.extractionCheck?.gaps.length) && Number(/^(?:DU|MP)\/(\d{4})\//u.exec(record.eli ?? "")?.[1] ?? 9999) <= 2011;
+}
+
 /** Kopia sprzed kotwic jednostek: link bez kotwicy, do ponownego pobrania. */
 /** A copy read before 2026-12-27 from a file with whole pages of the issue (until 2011): it may hold the next act's provisions as its own. */
 export function sharedPagesUnchecked(record: Partial<Pick<CoreActRecord, "eli" | "textSource" | "ownPages">>): boolean {
   return record.textSource === "pdf" && !record.ownPages && Number(/^(?:DU|MP)\/(\d{4})\//u.exec(record.eli ?? "")?.[1] ?? 9999) <= 2011;
 }
 
-export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked" | "eli" | "ownPages">>): boolean {
-  if (sharedPagesUnchecked(record)) return true;
+export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked" | "eli" | "ownPages" | "gapsChecked" | "extractionCheck">>): boolean {
+  if (sharedPagesUnchecked(record) || gapsUnchecked(record)) return true;
   if (record.textSource === "ocr") return !record.ocrColumns;
   if (record.title && treatyWithoutText({ ...record, title: record.title, type: record.type ?? null })) return !record.mszChecked;
   return (
@@ -518,40 +527,7 @@ const EXTRACTION_VERSION = 5;
 // Odczyt PDF w kopii: pdf.js (warstwa tekstowa), wiersze i elementy łączone geometrią.
 const PDF_EXTRACTOR = "pdf.js-lines/2";
 
-/**
- * HTML ELI obwieszczenia t.j.: część obwieszczenia to bloki id="pass_N" z przytoczonymi
- * przepisami ustaw zmieniających (np. „Art. 5. Ustawa wchodzi w życie…” w KSH t.j. 2024/18),
- * które jako pierwsze wystąpienie numeru zastępowały artykuły aktu. Usuwa te bloki.
- */
-export function withoutQuotedHtmlUnits(html: string): string {
-  const open = /<div\b[^>]*\sid="pass_\d+"[^>]*>/giu;
-  let out = "";
-  let cursor = 0;
-  for (let match = open.exec(html); match; match = open.exec(html)) {
-    if (match.index < cursor) continue;
-    const tags = /<\/?div\b[^>]*>/giu;
-    tags.lastIndex = match.index;
-    let depth = 0;
-    let end = html.length;
-    for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
-      depth += tag[0].startsWith("</") ? -1 : 1;
-      if (depth === 0) {
-        end = tag.index + tag[0].length;
-        break;
-      }
-    }
-    out += html.slice(cursor, match.index);
-    cursor = end;
-    open.lastIndex = end;
-  }
-  return out + html.slice(cursor);
-}
-
-/** Początek załącznika obwieszczenia t.j. (tekst ustawy); -1, gdy go nie ma. */
-function annexStart(text: string): number {
-  const match = /(?:^|\n)[ \t]*Załącznik\s+do\s+obwieszczenia\b/u.exec(text);
-  return match ? match.index + (match[0].startsWith("\n") ? 1 : 0) : -1;
-}
+export { withoutQuotedHtmlUnits };
 
 export function htmlToText(html: string): string {
   return html
@@ -821,6 +797,16 @@ export function wholeActBeforeForms(pageTexts: string[], scanned: number[]): boo
     numbers.every((number, index) => index === 0 || number === numbers[index - 1] || number === numbers[index - 1]! + 1) &&
     /wchodzi\s+w\s+życie/u.test(articles[order.at(-1)!] ?? "")
   );
+}
+
+/** Do the article numbers skip some across a page without text? */
+export function articlesLostOnBlankPages(pageTexts: string[], scanned: number[]): boolean {
+  const numbers = pageTexts.map((page) => splitArticles(`${page}\n`).order.map((id) => Number.parseInt(id, 10)));
+  return scanned.some((page) => {
+    const before = numbers.slice(0, page - 1).flat().at(-1);
+    const after = numbers.slice(page).flat()[0];
+    return before !== undefined && after !== undefined && after > before + 1;
+  });
 }
 
 /**
@@ -2571,7 +2557,10 @@ export class CoreLawIndex {
       // "a scan without text" and their text was thrown away (user's list, 2026-12-24).
       (scanned.length * 2 >= pageTexts.length || textUnits(joined()) === 0) &&
       !wholeActBeforeForms(pageTexts, scanned);
-    if (!isScan) {
+    // A few picture pages in the middle of the text, with articles missing from the numbering just there (ECHR,
+    // DU/1993/284: 5 of 17 pages, art. 3-5 and 11-16): read by OCR too; without it the text stays as it was.
+    const lost = !isScan && scanned.length <= OCR_MAX_PAGES && articlesLostOnBlankPages(pageTexts, scanned);
+    if (!isScan && (!lost || !this.ocr)) {
       if (!joined()) throw new Error("PDF w ELI nie zawiera tekstu.");
       return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length };
     }
@@ -2637,6 +2626,13 @@ export class CoreLawIndex {
       fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
       fs.writeFileSync(cacheFile, JSON.stringify(cached));
     };
+    if (lost) {
+      try {
+        for (let start = 0; start < todo.length; start += OCR_BATCH_PAGES) await readPages(todo.slice(start, start + OCR_BATCH_PAGES));
+      } catch {
+        return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length };
+      }
+    }
     let probed = false;
     for (let start = 0; start < todo.length; start += OCR_BATCH_PAGES) {
       const read = readSoFar();
@@ -2730,7 +2726,7 @@ export class CoreLawIndex {
       } else {
         // Przypisy z dołu stron poza treścią: inaczej wpadały do artykułu kończącego stronę.
         const split = extractPageFootnotes(pdf.pageTexts);
-        pageTexts = split.pages;
+        pageTexts = repairGapHeadings(split.pages);
         body = pageTexts.filter(Boolean).join("\n");
         footnotes = split.footnotes;
         pdfSha256 = createHash("sha256").update(bytes).digest("hex");
@@ -2756,6 +2752,15 @@ export class CoreLawIndex {
           sourceUrl = scan.url;
           pdfSha256 = scan.sha256;
         }
+      }
+    }
+    // Two languages side by side: the Polish text alone, when it keeps every article (the ECHR's art. 2 held a page of English).
+    if (isTreaty(named) && !mszChecked && (textSource === "ocr" || textSource === "pdf")) {
+      const own = pageTexts.map((page) => polishPart(page));
+      const text = own.filter(Boolean).join("\n");
+      if (text.length < body.length && splitArticles(text).order.length >= splitArticles(body).order.length && splitArticles(text).order.length > 0) {
+        body = text;
+        pageTexts = own;
       }
     }
     // Obwieszczenie t.j.: przed „Załącznik do obwieszczenia” są przytoczone przepisy ustaw
@@ -2829,7 +2834,7 @@ export class CoreLawIndex {
       promulgation: text(meta.promulgation),
       textSource,
       extraction: EXTRACTION_VERSION,
-      ...(textSource === "pdf" ? { ownPages: true as const } : {}),
+      ...(textSource === "pdf" ? { ownPages: true as const, gapsChecked: true as const } : {}),
       ...(ocrPages.length ? { ocrPages, ocrColumns: true as const } : {}),
       ...(mszChecked ? { mszChecked: true as const } : {}),
       ...(pages ? { pages } : {}),

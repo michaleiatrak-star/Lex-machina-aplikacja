@@ -112,10 +112,25 @@ export function withoutRepeatedLegislativeNotes(text: string): string {
     });
 }
 
-export function pendingAmendmentLine(item: PendingAmendment, now: number = Date.now()): string {
+/** One note per act: nine notes of one answer were nine bills, most to the same two acts (benchmark question PL-02, 2026-12-31). */
+export function pendingAmendmentLines(items: readonly PendingAmendment[], now: number = Date.now()): Array<{ act: string; line: string }> {
+  const byAct = new Map<string, PendingAmendment[]>();
+  for (const item of items) byAct.set(item.act, [...(byAct.get(item.act) ?? []), item]);
+  return [...byAct].map(([act, bills]) => {
+    if (bills.length === 1) return { act, line: pendingAmendmentLine(bills[0]!, now) };
+    const name = bills[0]!.name;
+    const listed = bills.map((bill) => `druk nr ${bill.number}${stageText(bill, now)}`).join("; ");
+    return { act, line: `Prace legislacyjne: w Sejmie są projekty zmiany ${/^o\s/iu.test(name) ? "ustawy" : "aktu"} ${name} (${bills[0]!.term}. kadencja): ${listed}. Do uchwalenia i wejścia zmian w życie obowiązuje brzmienie powołane wyżej.` };
+  });
+}
+
+function stageText(item: PendingAmendment, now: number): string {
   const stalled = item.stageDate && now - Date.parse(item.stageDate) > STALLED_MS ? `, bez dalszych prac od ${item.stageDate}` : "";
-  const stage = item.stage ? `, etap: ${item.stage}${item.stageDate && !stalled ? ` (${item.stageDate})` : ""}${stalled}` : "";
-  return `Prace legislacyjne: w Sejmie jest projekt zmiany ${/^o\s/iu.test(item.name) ? "ustawy" : "aktu"} ${item.name} — druk nr ${item.number} (${item.term}. kadencja)${stage}. Do uchwalenia i wejścia zmian w życie obowiązuje brzmienie powołane wyżej.`;
+  return item.stage ? `, etap: ${item.stage}${item.stageDate && !stalled ? ` (${item.stageDate})` : ""}${stalled}` : "";
+}
+
+export function pendingAmendmentLine(item: PendingAmendment, now: number = Date.now()): string {
+  return `Prace legislacyjne: w Sejmie jest projekt zmiany ${/^o\s/iu.test(item.name) ? "ustawy" : "aktu"} ${item.name} — druk nr ${item.number} (${item.term}. kadencja)${stageText(item, now)}. Do uchwalenia i wejścia zmian w życie obowiązuje brzmienie powołane wyżej.`;
 }
 
 /** Current term's processes, kept for 12 hours; a failure keeps the previous list (or none). */

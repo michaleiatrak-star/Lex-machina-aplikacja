@@ -1927,7 +1927,9 @@ export class FinalizationGate {
 const REPEATED_TERM = /^\d+\s+(?:dni|dnia|dzień|tygodni\p{L}*|miesi[ąę]c\p{L}*)(?:\s+robocz\p{L}*)?$/iu;
 
 export const UNVERIFIED_MARKER_TEXT = "⚠️ [NIEWERYFIKOWANE]";
-const NAMED_ACT_AFTER = /^\s+(?:RODO|TFUE|TUE|EKPC|DSA|DMA|Prawa\s+o\s+\p{L}+|Prawa\s+\p{L}+(?:ego|ych))(?![\p{L}\d])/u;
+const NAMED_ACT_AFTER = /^\s+(?:RODO|TFUE|TUE|EKPC|DSA|DMA|Prawa\s+o\s+\p{L}+|Prawa\s+\p{L}+(?:ego|ych)|\p{Lu}{3,10})(?![\p{L}\d])/u;
+// The model's own bare warning after the act's name ("art. 44 ARSIWA ⚠️"): it becomes the full marker, not a second one.
+const OWN_BARE_WARNING = /^([^.;()|\n⚠✅🟨§\d]{0,60}?)\s*⚠️?\uFE0F?(?!\s*\[)/u;
 // A judgment the case's materials name (the user's messages, attached documents, the firm's
 // documents): not in the judgment databases is no sign of a fabrication; the marker says where
 // it comes from (a parallel proceeding, a ruling the firm holds).
@@ -2094,6 +2096,12 @@ function insertMarkersAfterClaims(
       // "art. 4 pkt 1 ⚠️ RODO" (a live case; also "art. 95n pkt 1 Prawa o adwokaturze").
       const subunit = trailingSubunit(lineText, at + claim.length);
       const rest = lineText.slice(at + claim.length + subunit.length);
+      const bare = marker === UNVERIFIED_MARKER_TEXT ? OWN_BARE_WARNING.exec(rest) : null;
+      if (bare) {
+        const from = at + claim.length + subunit.length;
+        lineText = `${lineText.slice(0, from)}${bare[1]!.trimEnd()} ${marker}${lineText.slice(from + bare[0].length)}`;
+        continue;
+      }
       const actName = NAMED_ACT_AFTER.exec(rest)?.[0] ?? MAP_LABEL_AFTER.exec(rest)?.[0] ?? "";
       const end = at + claim.length + subunit.length + actName.length;
       lineText = `${lineText.slice(0, end)} ${marker}${lineText.slice(end)}`;

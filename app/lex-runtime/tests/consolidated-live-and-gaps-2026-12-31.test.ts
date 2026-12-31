@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { articleWording } from "../src/core-law-footnotes.js";
+import { articlesLostOnBlankPages, gapsUnchecked } from "../src/core-law-index.js";
+import { FinalizationGate, markUnverifiedReferences } from "../src/finalization-gate.js";
+import { repairGapHeadings } from "../src/gap-headings.js";
+import { claimOutside, OfficialLegalSourceVerifier } from "../src/legal-source-verifier.js";
+import { pendingAmendmentLines } from "../src/sejm-pending-acts.js";
+import { VerificationLedger } from "../src/verification-ledger.js";
+
+describe("a consolidated text read live", () => {
+  const html = `<html><body><p>Obwieszczenie w sprawie ogłoszenia jednolitego tekstu ustawy o próbnych rejestrach</p>
+<div id="pass_3"><div>Art. 6. Obowiązki przewidziane w przepisach wprowadzonych niniejszą ustawą dotyczą zdarzeń późniejszych.</div></div>
+<div>\nArt. 5. Rejestr jest jawny.</div>\n<div>\nArt. 6. Wpis do rejestru jest bezpłatny.</div>\n</body></html>`;
+  it("takes the act's article, not the amending act's one quoted before it", async () => {
+    const verifier = new OfficialLegalSourceVerifier(async () => new Response(html, { headers: { "content-type": "text/html" } }));
+    const { record } = await verifier.verify({ claim: "art. 6", kind: "statute", url: "https://api.sejm.gov.pl/eli/acts/DU/2024/99999/text.html", expectedTitle: "o próbnych rejestrach", toolCallId: "t" });
+    expect(record.status).toBe("VERIFIED");
+    expect(record.evidence).toContain("bezpłatny");
+    expect(record.evidence).not.toContain("Obowiązki przewidziane");
+  });
+  it("undecided wordings in ust. 5 do not refuse ust. 1", () => {
+    const notes = { "61": "W tym brzmieniu obowiązuje do wejścia w życie zmiany, o której mowa w odnośniku 62.", "62": "W brzmieniu ustalonym przez ustawę, o której mowa w odnośniku 44." };
+    const wording = articleWording("Art. 7. 1. Pierwszy.\n2. Drugi.\n5. Wyliczenie:\n1) 61 ) stare;\n1) 62 ) nowe.", notes, "2026-12-31");
+    expect(wording.unresolvedIn).toEqual(["5."]);
+    expect(claimOutside("art. 7 ust. 1", wording.unresolvedIn)).toBe(true);
+    for (const claim of ["art. 7 ust. 5", "art. 7", "art. 7 ust. 1-5"]) expect(claimOutside(claim, wording.unresolvedIn), claim).toBe(false);
+  });
+});
+
+describe("articles lost in an old PDF", () => {
+  it("a damaged heading is read only as the number missing there", () => {
+    expect(repairGapHeadings(["Art. 149.\nx\nArt. ISO.\ny", "Art.1S1.\nz\nArt. 152.\nw"])).toEqual(["Art. 149.\nx\nArt. 150.\ny", "Art. 151.\nz\nArt. 152.\nw"]);
+    expect(repairGapHeadings(["Artykuł 4\nx\nArtyku ł 5\ny\nArtykuł 6\nz"])).toEqual(["Artykuł 4\nx\nArtykuł 5\ny\nArtykuł 6\nz"]);
+    for (const text of ["Art. 1.\nx\nArt. IS.\nArt. 2.\ny", "Art. 1.\nArt. 7 stosuje się\nArt. 3.\ny", "Article 1\nArticle 2\nArtykuł 3\nx"]) expect(repairGapHeadings([text])).toEqual([text]);
+  });
+  it("a picture page counts where the numbering skips", () => {
+    expect(articlesLostOnBlankPages(["Art. 1.\na\nArt. 2.\nb", "", "Art. 6.\nc"], [2])).toBe(true);
+    expect(articlesLostOnBlankPages(["Art. 1.\na\nArt. 2.\nb", "", "Art. 3.\nc"], [2])).toBe(false);
+  });
+  it("only an old copy with gaps is read again", () => {
+    const old = { eli: "DU/1997/1", textSource: "pdf" as const, extractionCheck: { gaps: ["5"], outOfOrder: 0, duplicates: 0, suspectArticles: [] } };
+    expect(gapsUnchecked(old)).toBe(true);
+    expect(gapsUnchecked({ ...old, gapsChecked: true })).toBe(false);
+    expect(gapsUnchecked({ ...old, eli: "DU/2020/1" })).toBe(false);
+  });
+});
+
+it("one warning, after the act's abbreviation", () => {
+  const marked = (text: string) => markUnverifiedReferences(text, new FinalizationGate().evaluate(text, new VerificationLedger()));
+  expect(marked("Odpowiedzialność (art. 44 ARSIWA ⚠️).")).toBe("Odpowiedzialność (art. 44 ARSIWA ⚠️ [NIEWERYFIKOWANE]).");
+  expect(marked("Odpowiedzialność (art. 44 ARSIWA).")).toBe("Odpowiedzialność (art. 44 ARSIWA ⚠️ [NIEWERYFIKOWANE]).");
+});
+
+it("bills to one act make one note", () => {
+  const bill = (number: string, act = "kodeks próbny") => ({ act, name: "Kodeks próbny", number, term: 10, stage: "I czytanie", stageDate: "2026-12-01" });
+  const lines = pendingAmendmentLines([bill("1"), bill("2"), bill("3", "inny")] as never, Date.parse("2026-12-31"));
+  expect(lines).toHaveLength(2);
+  expect(lines[0]!.line).toMatch(/druk nr 1.*druk nr 2/u);
+});
