@@ -438,6 +438,8 @@ const COMMON_SHARE = 0.35;
 const NAMING_SHARE = 0.1;
 const moduleWords = new Map<string, { modules: number; words: Map<string, number[]>; shares: Map<string, number> }>();
 
+/** Fewer modules than this (a small country pack, in the language of its acts) say nothing of how common a word is. */
+const ENOUGH_MODULES = 200;
 /** Share of all domains' act modules whose text has the stem's word, counted from the skills' own files. */
 function moduleShare(registry: LexSkillRegistry, stem: string): number {
   const domains = [...registry.skills.values()].filter((skill) => isDomainSkill(skill.name));
@@ -472,7 +474,7 @@ function moduleShare(registry: LexSkillRegistry, stem: string): number {
     const test = stemTest(stem, true);
     const found = new Set<number>();
     for (const [word, at] of known.words) if (test(word)) for (const index of at) found.add(index);
-    known.shares.set(stem, (share = known.modules ? found.size / known.modules : 0));
+    known.shares.set(stem, (share = known.modules >= ENOUGH_MODULES ? found.size / known.modules : 0));
   }
   return share;
 }
@@ -481,10 +483,12 @@ function moduleShare(registry: LexSkillRegistry, stem: string): number {
  * A module is chosen for a word that names a matter: two such words, or one that stands in the act's scope or the
  * module's name (not only in its headings); or two different common words of that scope ("umowa zlecenia").
  */
-function namesMatter(registry: LexSkillRegistry, matched: string[], own: ReadonlySet<string>): boolean {
+function namesMatter(registry: LexSkillRegistry, matched: string[], own: ReadonlySet<string>, text: string): boolean {
+  // An acronym names a matter when the question writes it as one ("UODO", not "pola" against a heading's "POLA").
+  const written = (stem: string) => !stem.startsWith("=") || new RegExp(`(?<![\\p{L}\\d])${stem.slice(1).toUpperCase()}(?![\\p{L}\\d])`, "u").test(text);
   const word = (stem: string) => stem.replace(/^=/u, "").slice(0, 5);
   const telling = matched.filter((stem) => moduleShare(registry, stem) < COMMON_SHARE);
-  if (telling.some((stem) => own.has(stem) || (!stem.startsWith("=") && moduleShare(registry, stem) < NAMING_SHARE)) || new Set(telling.map(word)).size >= 2) return true;
+  if (telling.some((stem) => own.has(stem) || (written(stem) && moduleShare(registry, stem) < NAMING_SHARE)) || new Set(telling.map(word)).size >= 2) return true;
   return new Set(matched.filter((stem) => own.has(stem)).map(word)).size >= 2;
 }
 
@@ -504,7 +508,7 @@ export function suggestDomainModules(registry: LexSkillRegistry, skill: string, 
       (row) =>
         ((row.score >= 0.5 && row.matched.some((stem) => (df.get(stem) ?? 1) <= 2 && (stem.length >= 5 || row.matched.length >= 2))) ||
           (row.score >= 0.25 && row.matched.filter((stem) => stem.length >= 5).length >= 2)) &&
-        namesMatter(registry, row.matched, row.item.own)
+        namesMatter(registry, row.matched, row.item.own, text)
     )
     // Equal weight: the row naming more words of the case wins ("odmowa karty pobytu dla
     // cudzoziemca": the foreigners act, three words, before KPA, two).

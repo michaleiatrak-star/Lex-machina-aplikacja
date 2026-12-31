@@ -251,10 +251,11 @@ describe("the model's work trace is not part of the answer (live test 2026-11-15
       [
         "## Wnioski", "", "| Roszczenie | Podstawa |", "|---|---|", "| zapłata | umowa |", "",
         "## Aneks: kontrola podstaw", "", "| Oś | CN-1 czas | CN-2 podmiot |", "|---|---|---|", "| zapłata | TAK | TAK |", "",
+        "## Kontrola normy, wyjątków i środków", "", "**CN-GATE**", "", "| Oś | CN-1 czas |", "|---|---|", "| Media | TAK |", "",
         "## Kontrola sądowa decyzji", "", "Skargę wnosi się do sądu."
       ].join("\n")
     );
-    expect(plain).not.toMatch(/CN-1|Aneks/u);
+    expect(plain).not.toMatch(/CN-|Aneks|Kontrola normy/u);
     expect(plain).toContain("| zapłata | umowa |");
     expect(plain).toContain("## Kontrola sądowa decyzji");
   });

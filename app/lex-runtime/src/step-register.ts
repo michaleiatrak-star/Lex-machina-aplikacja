@@ -61,13 +61,13 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
   const pre = evidence.preW2;
   steps.push(
     closed("CP-PRE-W2")
-      ? { id: "ST-PRE-W2", label: "Walidacja przed W2 (cele, schemat argumentu, fragmenty akt)", status: "DONE", detail: "CP-PRE-W2 zamknięty w ścieżce pisma" }
+      ? { id: "ST-PRE-W2", label: "Kontrola planu pisma (cele, schemat argumentu, fragmenty akt)", status: "DONE", detail: "CP-PRE-W2 zamknięty w ścieżce pisma" }
       : !pre
-        ? { id: "ST-PRE-W2", label: "Walidacja przed W2 (cele, schemat argumentu, fragmenty akt)", status: "OPEN", detail: "kontrola nie została wykonana" }
+        ? { id: "ST-PRE-W2", label: "Kontrola planu pisma (cele, schemat argumentu, fragmenty akt)", status: "OPEN", detail: "kontrola nie została wykonana" }
         : pre.schemaLeft.length || pre.gapsLeft.length || pre.requiredMissing
           ? {
               id: "ST-PRE-W2",
-              label: "Walidacja przed W2 (cele, schemat argumentu, fragmenty akt)",
+              label: "Kontrola planu pisma (cele, schemat argumentu, fragmenty akt)",
               status: "WARN",
               detail: [
                 ...(pre.schemaLeft.length ? [`schemat: ${pre.schemaLeft.join(", ")}`] : []),
@@ -75,7 +75,7 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
                 ...(pre.requiredMissing ? [`niewykorzystane fragmenty akt: ${pre.requiredMissing}`] : [])
               ].join("; ")
             }
-          : { id: "ST-PRE-W2", label: "Walidacja przed W2 (cele, schemat argumentu, fragmenty akt)", status: "DONE", detail: "bez braków po kontroli aplikacji" }
+          : { id: "ST-PRE-W2", label: "Kontrola planu pisma (cele, schemat argumentu, fragmenty akt)", status: "DONE", detail: "bez braków po kontroli aplikacji" }
   );
   // The final audit is a step of the pleading's path (CP-AUDYT). A letter written in one answer has no such step: its
   // three reviews close the row (finalAudit); without them there is no row, one that can never close kept every letter a draft.
@@ -96,8 +96,8 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
   const failed = evidence.gates.filter((gate) => gate.id in CITATION_GATES && gate.result !== "PASS");
   steps.push(
     failed.length
-      ? { id: "ST-CYTATY", label: "Bramki cytatów", status: "WARN", detail: `nie przeszły: ${failed.map((gate) => CITATION_GATES[gate.id]).join(", ")}` }
-      : { id: "ST-CYTATY", label: "Bramki cytatów", status: "DONE", detail: "przepisy, sygnatury i cytaty z dokumentów potwierdzone" }
+      ? { id: "ST-CYTATY", label: "Kontrola powołań i cytatów", status: "WARN", detail: `nie przeszły: ${failed.map((gate) => CITATION_GATES[gate.id]).join(", ")}` }
+      : { id: "ST-CYTATY", label: "Kontrola powołań i cytatów", status: "DONE", detail: "przepisy, sygnatury i cytaty z dokumentów potwierdzone" }
   );
   return steps;
 }

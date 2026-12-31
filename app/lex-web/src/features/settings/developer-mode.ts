@@ -353,6 +353,7 @@ function gatesOnOwnLines(content: string): string {
 // The three tests of the CN gate as a table ("| Oś | CN-1 czas | CN-2 podmiot | …") under "Kontrola metodyczna (poza
 // memorandum)" or "Aneks: kontrola podstaw": the table goes, with the heading that opens it (K-02, K-04, 2026-12-31).
 const GATE_TABLE = /^\s*\|.*\b(?:CN|REM)-\d\b/u;
+const GATE_NAME = /\b(?:CN|WYJ|OŚ|REM)-GATE\b/u;
 const TABLE_ROW = /^\s*\|/u;
 const CONTROL_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)?[^|\n]{0,60}\bkontrol[aei]\b[^|\n]{0,80}$/iu;
 function withoutGateTables(lines: string[]): string[] {
@@ -363,9 +364,13 @@ function withoutGateTables(lines: string[]): string[] {
       continue;
     }
     while (index + 1 < lines.length && TABLE_ROW.test(lines[index + 1]!)) index += 1;
-    let last = out.length - 1;
-    while (last >= 0 && !out[last]!.trim()) last -= 1;
-    if (last >= 0 && HEADING_ONLY.test(out[last]!) && CONTROL_HEADING.test(out[last]!)) out.splice(last);
+    // The gate's own label ("**CN-GATE**") and the heading above it opened the table.
+    for (;;) {
+      let last = out.length - 1;
+      while (last >= 0 && !out[last]!.trim()) last -= 1;
+      if (last < 0 || !HEADING_ONLY.test(out[last]!) || !(CONTROL_HEADING.test(out[last]!) || GATE_NAME.test(out[last]!))) break;
+      out.splice(last);
+    }
   }
   return out;
 }
@@ -377,7 +382,8 @@ export function withoutQualityGateLines(written: string): string {
   const content = gatesOnOwnLines(written);
   const lines = content.split("\n");
   const kept = withoutControlSections(plainRemGate(withoutGateTables(lines)))
-    .filter((line) => !WORK_NOTE.test(line)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
+    .filter((line) => !WORK_NOTE.test(line))
+    .map((line) => line.replace(/REJESTR KROKÓW \(ST-FINAL, potwierdzony przez aplikację\):/u, `${t("Stan pisma (sprawdzony przez aplikację)")}:`)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
   const plain = kept.map(withoutToolNames);
   if (kept.length === lines.length) return plain.join("\n");
   return `${plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n\n*Kontrola jakości odpowiedzi (bramki modułów) została wykonana.*`;
