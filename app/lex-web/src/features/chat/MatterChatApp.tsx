@@ -294,7 +294,7 @@ import "./matter-thread-view.css";
 import { progressLabel, progressPercent, trackProgress } from "./processing-progress.js";
 import { SnVerification } from "../library/SnVerification.js";
 import { LawSourceVerification } from "../library/LawSourceVerification.js";
-import { AUTO_ADVANCE_MAX_STEPS, autoAdvanceDecision, autoAdvanceNote, pleadingDecision, PLEADING_APPROVE_MESSAGE, storedPleadingDecision, storedPleadingNote, workflowProgress, type PleadingDecision } from "./workflow-auto-advance.js";
+import { AUTO_ADVANCE_MAX_STEPS, autoAdvanceDecision, closedStepsKey, autoAdvanceNote, pleadingDecision, PLEADING_APPROVE_MESSAGE, storedPleadingDecision, storedPleadingNote, workflowProgress, type PleadingDecision } from "./workflow-auto-advance.js";
 import { actionMetaMessage, switchAction, switchMessage, switchTitle, type SkillSwitchOffer } from "./skill-switch-offer.js";
 import {
   DeveloperModeContext,
@@ -5268,14 +5268,15 @@ export default function MatterChatApp({
       }
 
       // Checkpoint workflows go on by themselves; the thread names the next step.
+      const autoProgress = workflowProgress(result);
+      const closedKey = closedStepsKey(executionCaseId, autoProgress);
       const autoDecision = autoAdvanceDecision(
         result,
-        workflowClosedRef.current[executionCaseId] ?? null,
+        workflowClosedRef.current[closedKey] ?? null,
         options.autoStep ?? 0,
         options.autoMeta
       );
-      const autoProgress = workflowProgress(result);
-      if (autoProgress) workflowClosedRef.current[executionCaseId] = autoProgress.closed;
+      if (autoProgress) workflowClosedRef.current[closedKey] = autoProgress.closed;
       const autoNote = autoAdvanceNote(result, autoDecision, !developerMode);
       const decisionStep = !autoDecision.advance && autoDecision.reason === "WAITING_FOR_USER" ? pleadingDecision(result) : null;
       setPleadingDecisionOffer(decisionStep && canWriteCase(selectedCase) ? { caseId: executionCaseId, ...decisionStep } : null);

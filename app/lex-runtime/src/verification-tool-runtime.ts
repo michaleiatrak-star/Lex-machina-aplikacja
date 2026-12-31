@@ -65,6 +65,7 @@ import { describeEliAct } from "./eli-act-descriptor.js";
 import { euAct, verifyEuArticle } from "./eu-law-verifier.js";
 import { TAX_CODES, type Tax } from "./interpretation-subject.js";
 import {
+  scanAnchorMarker,
   verificationMarker,
   verificationSourceLink
 } from "./source-anchor.js";
@@ -2241,8 +2242,10 @@ export class LegalVerificationToolRuntime {
       fetchedAt: record.fetchedAt,
       marker: verified
         ? verificationMarker(record)
-        : "⚠️ [NIEWERYFIKOWANE]",
-      instruction: verified
+        : scanAnchorMarker(record) ?? "⚠️ [NIEWERYFIKOWANE]",
+      instruction: scanAnchorMarker(record)
+        ? "The act is published only as a scan, read by machine: the application marks this reference itself. Rely on the sense of the returned text; quote it only with that reservation."
+        : verified
         ? "Copy the marker verbatim onto the same line as this exact legal reference, at every mention." + " Use the returned evidence (official ELI consolidated text as of the copy date) as the provision wording; never reconstruct it from memory."
         : "Do not present this reference as verified; if it must be mentioned, use the unverified marker."
     };

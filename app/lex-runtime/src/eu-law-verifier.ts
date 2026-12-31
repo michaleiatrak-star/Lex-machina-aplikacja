@@ -73,6 +73,37 @@ export function euAct(reference: string): EuAct | null {
   return { celex: id, name: ALIASES.find(([alias]) => alias === id)?.[1] ?? reference.trim().slice(0, 120) };
 }
 
+/** The act as an answer cites it: "RODO", "AI Act", "TFUE", "dyrektywy 2019/1937", "rozporządzenia nr 511/2014". */
+export function euActCited(act: EuAct): string {
+  const treaty = TREATY.exec(act.celex)?.[2] ?? /^1\d{4}([EMP])/u.exec(act.celex)?.[1];
+  if (treaty) return ({ E: "TFUE", M: "TUE", P: "KPP" } as Record<string, string>)[treaty]!;
+  const short = ALIASES.find(([id]) => id === act.celex)?.[1].match(/\((RODO|DSA|DMA|AI Act|NIS2|DGA|DORA|Data Act|eIDAS)\)$/u)?.[1];
+  if (short) return short;
+  const id = /^3(\d{4})([RLD])0*(\d+)$/u.exec(act.celex);
+  if (!id) return act.name;
+  const [, year, type, number] = id as unknown as [string, string, string, string];
+  const shown = Number(year) < 1999 ? year.slice(2) : year;
+  if (type === "R") return Number(year) >= 2015 ? `rozporządzenia ${year}/${number}` : `rozporządzenia nr ${number}/${shown}`;
+  return `${type === "L" ? "dyrektywy" : "decyzji"} ${shown}/${number}`;
+}
+
+/** One act whatever its version: "02016R0679-20160504" and "32016R0679"; a treaty by its letter. */
+export function euActKey(value: string): string | null {
+  const act = /(?:^|CELEX:)[03](\d{4}[RLD]\d{4})/u.exec(value)?.[1];
+  return act ?? /(?:^|CELEX:)1\d{4}([EMP])/u.exec(value)?.[1] ?? null;
+}
+
+const EU_NAME_START = /^(?:rozporządze\p{L}*|dyrektyw\p{L}*|decyzj\p{L}*|(?:RODO|GDPR|DSA|DMA|DGA|DORA|NIS\s?2|eIDAS|AIA|(?:AI|Data)\s+Act|TFUE|TUE|TFEU|TEU|KPP|Rzym\s+II?|Bruksela\s+I\s+bis)(?![\p{L}\d])|Kart\p{L}*\s+praw\s+podstawowych|Traktat\p{L}*\s+o\s+)/iu;
+/** The EU act these words after an article begin with ("ust. 1 i 3 RODO", "lit. a dyrektywy 2019/1937 w zw. z RODO" is the directive). */
+export function euActAfter(after: string): EuAct | null {
+  const rest = after
+    .replace(/^(?:\s*(?:,|i|oraz|lub|albo|ani|[–-])?\s*(?:(?:§|ust\.?|pkt|lit\.?|zd\.?|akapit|tiret)\s*)?(?:\d+[a-z]?|[a-z])(?![\p{L}\d/]))*/u, "")
+    .replace(/^[\s*_„"(]+/u, "");
+  if (!EU_NAME_START.test(rest)) return null;
+  const numbered = /^(?:rozporządze|dyrektyw|decyzj)[^\d;]{0,120}?(?:nr\s*)?\d{2,4}\/\d{1,4}/iu.exec(rest)?.[0];
+  return euAct(numbered ?? rest.split(/[,;)]|\s(?:w\s+zw|oraz|ani)(?!\p{L})/u)[0]!.slice(0, 60));
+}
+
 const SPARQL = "https://publications.europa.eu/webapi/rdf/sparql";
 const CELLAR = "https://publications.europa.eu/resource/celex/";
 const TIMEOUT_MS = 40_000;
@@ -451,6 +482,9 @@ export async function verifyEuArticle(args: {
   today: string;
   now: string;
 }): Promise<EuVerification> {
+  // The record names its act: "art. 5" of the AI Act, asked for with act=AI Act, stood for art. 5 RODO of the same
+  // answer, and one read of a directive made RODO's article "unverified" (cases of 2026-12-31).
+  if (!euAct(args.claim)) args = { ...args, claim: `${args.claim.trim()} ${euActCited(args.act)}` };
   const article = /\bart(?:ykuł\p{L}*|\.)?\s*(\d+[a-z]*)/iu.exec(superscriptsAsCaret(args.claim))?.[1]?.toLowerCase() ?? null;
   const fetcher: EuFetch = (input, init) => args.fetcher(input, init);
   if (TREATY.test(args.act.celex)) return verifyTreatyArticle(args, article);

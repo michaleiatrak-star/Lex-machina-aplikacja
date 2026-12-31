@@ -17,10 +17,16 @@ function articleNumber(claim: string): string | null {
   return /art\. (\d+[a-z]*(?:\^\d+[a-z]*)?)/u.exec(provisionKey(claim))?.[1] ?? null;
 }
 
+const DOCKET_CLAIM = /^(?:wyrok|postanowienie|uchwała|sygn\.?|sprawa)?[^\n]{0,60}?\b[A-Z0-9][A-Za-z0-9]*(?:\s+[A-Za-z0-9]+){0,4}\s+\d+\/\d{2,4}\b[^\n]{0,40}$/u;
+
 // Opis linku VER: weryfikowany przepis zamiast adresu. Przy kilku przepisach
 // z tej samej strony wybiera ten powołany w tekście najbliżej przed znacznikiem.
 export function verifiedClaimLabel(url: string, before: string, sources: SourceClaim[]): string | null {
-  const claims = [...new Set(sources.filter((item) => item.url === url).map((item) => item.claim))];
+  const all = [...new Set(sources.filter((item) => item.url === url).map((item) => item.claim))];
+  // A judgment's page holds its docket number and each passage quoted from it: the label is the number,
+  // never the passages (run of 2026-12-31: two whole quotations inside every mark of one judgment).
+  const dockets = all.filter((claim) => DOCKET_CLAIM.test(claim));
+  const claims = dockets.length ? dockets : all;
   if (claims.length <= 1) return claims[0] && namesOtherArticles(before, claims[0]) ? null : claims[0] ? withoutOtherUnit(before, claims[0]) : null;
   const text = before.toLocaleLowerCase("pl");
   // The whole provision first (article with its superscript, §, ust., pkt): "art. 477^9 § 3"

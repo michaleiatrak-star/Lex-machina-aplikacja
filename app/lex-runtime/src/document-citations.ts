@@ -752,7 +752,8 @@ function linkUnmarkedQuotes(
     // "przelewem na rachunek nr …, z tytułem „Zwrot pożyczki z 12.03.2026”": the title the payer is to write.
     if (/(?:\bz\s+tytułem|\btytu[łl]\p{L}*\s+(?:przelewu|wpłaty|płatności)|\bz\s+dopiskiem)\s*:?\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
     // "**Proponowane brzmienie tezy we wniosku dowodowym:** „na okoliczność…”": the answer's own proposal.
-    if (/(?<![\p{L}])proponowan\p{L}*\s+(?:brzmieni\p{L}*|treś\p{L}*|tez\p{L}*|zapis\p{L}*)[^\n„”.]{0,80}:[*_\s]*$/iu.test(text.slice(Math.max(0, match.index - 160), match.index))) continue;
+    // "Propozycja zapisu do pozwu:\n> „Powód kwestionuje karę…”" (live analysis 2026-12-31): the same, said with a noun.
+    if (/(?<![\p{L}])(?:proponowan\p{L}*|propozycj\p{L}*|projekt\p{L}*|sugerowan\p{L}*)\s+(?:brzmieni\p{L}*|treś\p{L}*|tez\p{L}*|zapis\p{L}*|zdani\p{L}*|formuł\p{L}*|sformułowani\p{L}*|żądani\p{L}*|wniosk\p{L}*|klauzul\p{L}*)(?!\p{L})(?!\s+(?:z|ze|we?)\s+(?:e-?mail|pi[sś]m|umow|protok|korespond|aneks|wezwani|not))[^\n„”.]{0,80}:[*_\s>]*$/iu.test(text.slice(Math.max(0, match.index - 160), match.index))) continue;
     // "zmień żądanie albo dopisz: „Wnoszę o wstrzymanie wykonania wyroku”": words the answer tells the user to write;
     // asked to give their source, the model spent a whole round on them (live letter 2026-12-27).
     if (/(?<![\p{L}])(?:dopisz|wpisz|dodaj|wstaw|napisz)(?:\s+(?:zdanie|punkt|wiersz|słowa|w\s+piśmie|w\s+pkt\s+\S+))?\s*:\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;

@@ -90,8 +90,49 @@ const NUMERALS: Array<[string, number]> = [
 ];
 const PERIOD = "(?=\\s+(?:dni|dnia|tygodni\\p{L}*|tydzień|miesięcy|miesiąca|miesiące|lat|lata|roku)(?![\\p{L}]))";
 
+// A sum in words before "złotych" ("przewyższa sto tysięcy złotych", art. 17 KPC; "pięciuset złotych"): the threshold an
+// answer writes in digits was marked "not verified" beside the ✅ of the provision that states it (chronology of 2026-12-31).
+const SUM_WORDS: Array<[RegExp, number]> = ([
+  ["jeden|jednego", 1], ["dwa|dwóch|dwu", 2], ["trzy|trzech", 3], ["cztery|czterech", 4], ["pięć|pięciu", 5], ["sześć|sześciu", 6], ["siedem|siedmiu", 7],
+  ["osiem|ośmiu", 8], ["dziewięć|dziewięciu", 9], ["dziesięć|dziesięciu", 10], ["jedenaście|jedenastu", 11], ["dwanaście|dwunastu", 12], ["trzynaście|trzynastu", 13],
+  ["czternaście|czternastu", 14], ["piętnaście|piętnastu", 15], ["szesnaście|szesnastu", 16], ["siedemnaście|siedemnastu", 17], ["osiemnaście|osiemnastu", 18],
+  ["dziewiętnaście|dziewiętnastu", 19], ["dwadzieścia|dwudziestu", 20], ["trzydzieści|trzydziestu", 30], ["czterdzieści|czterdziestu", 40],
+  ["pięćdziesiąt|pięćdziesięciu", 50], ["sześćdziesiąt|sześćdziesięciu", 60], ["siedemdziesiąt|siedemdziesięciu", 70], ["osiemdziesiąt|osiemdziesięciu", 80],
+  ["dziewięćdziesiąt|dziewięćdziesięciu", 90], ["sto|stu", 100], ["dwieście|dwustu", 200], ["trzysta|trzystu", 300], ["czterysta|czterystu", 400],
+  ["pięćset|pięciuset", 500], ["sześćset|sześciuset", 600], ["siedemset|siedmiuset", 700], ["osiemset|ośmiuset", 800], ["dziewięćset|dziewięciuset", 900]
+] as Array<[string, number]>).map(([words, value]) => [new RegExp(`^(?:${words})$`, "iu"), value]);
+
+function sumOfWords(words: string[]): number | null {
+  let total = 0;
+  let part = 0;
+  for (const word of words) {
+    const scale = /^tysi(?:ąc|ące|ąca|ęcy)$/iu.test(word) ? 1_000 : /^milion(?:y|ów|a)?$/iu.test(word) ? 1_000_000 : 0;
+    if (scale) {
+      total += (part || 1) * scale;
+      part = 0;
+      continue;
+    }
+    const value = SUM_WORDS.find(([pattern]) => pattern.test(word))?.[1];
+    if (value === undefined) return null;
+    part += value;
+  }
+  return total + part;
+}
+
+/** "sto tysięcy złotych" as "100000 złotych"; only the numerals standing right before the currency. */
+function sumsInDigits(text: string): string {
+  return text.replace(/(?<![\p{L}\d])((?:\p{L}+\s+){1,8})(?=złotych(?!\p{L}))/giu, (whole: string, before: string) => {
+    const words = before.trim().split(/\s+/u);
+    for (let from = 0; from < words.length; from += 1) {
+      const sum = sumOfWords(words.slice(from));
+      if (sum) return `${[...words.slice(0, from), String(sum)].join(" ")} `;
+    }
+    return whole;
+  });
+}
+
 export function digitsForWords(text: string): string {
-  let result = text.replace(
+  let result = sumsInDigits(text).replace(
     /(w\s+terminie|w\s+ciągu|po\s+upływie|przed\s+upływem|okres\p{L}*)\s+(tygodnia|miesiąca|roku)(?![\p{L}])/giu,
     "$1 1 $2"
   );
@@ -159,7 +200,7 @@ function numericDates(text: string): string {
  * Days between two dates written on the line itself ("| wezwanie 01.10 → odsetki 15.10 | 14 dni |"): its own
  * arithmetic, also when a statute has a term of the same length. Dates without a year count within one year.
  */
-export function daysBetweenOnLine(lineText: string): string[] {
+export function daysBetweenOnLine(lineText: string, today?: string): string[] {
   // "od 16 maja do 16 czerwca 2025 r.": the first date takes its year from the line.
   const written = numericDates(lineText).replace(DAY_AND_MONTH, (_match, day: string, month: string) => `${day}.${MONTHS.findIndex((stem) => month.toLocaleLowerCase("pl").startsWith(stem)) + 1}`);
   const dates = [...written.matchAll(/(?<![\d.,§])(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?(?![\d]|\.\d)/gu)].slice(0, 8);
@@ -173,6 +214,14 @@ export function daysBetweenOnLine(lineText: string): string[] {
     // Both ends counted too: 1 July to 26 September is 88 days of delay.
     if (between > 0) for (const count of [between, between + 1]) keys.add(`${count}D`);
   }));
+  // "przed 14 kwietnia 2027 r., czyli w ciągu 104 dni": counted from today to a date written with its year.
+  const now = today ? Date.parse(`${today}T00:00:00Z`) : NaN;
+  if (Number.isFinite(now) && dates.length <= 2) {
+    for (const match of dates.filter((date) => date[3])) {
+      const between = Math.round(Math.abs(Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1])) - now) / DAY_MS);
+      if (between > 31) for (const count of [between - 1, between, between + 1]) keys.add(`${count}D`);
+    }
+  }
   // "miał 21 dni (10–31 marca)": both ends in one month.
   for (const range of lineText.matchAll(/(?<![\d.,])(\d{1,2})\s*[–—-]\s*(\d{1,2})\s+(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)(?![\p{L}])/giu)) {
     const between = Number(range[2]) - Number(range[1]);

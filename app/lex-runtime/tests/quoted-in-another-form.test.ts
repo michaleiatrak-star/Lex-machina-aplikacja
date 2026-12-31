@@ -49,3 +49,13 @@ describe("a quote whose first word took the sentence's case", () => {
     expect(read("zaliczka całej faktury w terminie")).toContain(QUOTE_UNSOURCED_MARKER);
   });
 });
+
+describe("wording the answer proposes under a label", () => {
+  const file = { documentId: "DOC-1", caseId: "SPR-1", fileName: "05-Nota.docx", chunks: [{ index: 0, pageStart: 1, pageEnd: 1, text: "Obciążamy Wykonawcę karą umowną zgodnie z umową stron." }] } as never;
+  const quote = "Powód żąda zmniejszenia kary umownej naliczonej w nocie, ponieważ pismo pozwanego i umowa wskazują na jej rażące wygórowanie";
+  const mark = (label: string) => processDocumentCitationMarkers(`${label}\n> „${quote}.”\n`, [file]).text.includes(QUOTE_UNSOURCED_MARKER);
+  it("is no quote from the files; a proposal ascribed to a document still is", () => {
+    for (const label of ["Propozycja zapisu do pozwu:", "**Proponowany zapis do umowy:**", "Projekt klauzuli do umowy:"]) expect(mark(label), label).toBe(false);
+    expect(mark("Propozycja zapisu z umowy pozwanego:")).toBe(true);
+  });
+});

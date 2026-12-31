@@ -38,3 +38,14 @@ describe("verifiedClaimLabel: kilka przepisów z jednej strony ELI", () => {
     expect(verifiedClaimLabel(PAGE, "art. 50 ust. 1 i 4 AI Act ✅ ", one("art. 50 ust. 1 AI Act"))).toBe("art. 50 ust. 1 AI Act");
   });
 });
+
+describe("verifiedClaimLabel: orzeczenie z cytatami", () => {
+  it("pokazuje sygnaturę, bez cytowanych zdań", () => {
+    const url = "https://www.sn.pl/orzecznictwo/a.pdf";
+    const sources = [
+      { url, claim: "Odpowiedzialność bez względu na przyczynę powinna być w umowie wyraźnie określona, nie ma podstaw do dorozumienia" },
+      { url, claim: "sygn. II CSK 180/10" }
+    ];
+    expect(verifiedClaimLabel(url, "2. Wyrok z 6.10.2010, II CSK 180/10 ✅ ", sources)).toBe("sygn. II CSK 180/10");
+  });
+});

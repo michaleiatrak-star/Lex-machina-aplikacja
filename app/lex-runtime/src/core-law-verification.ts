@@ -1,3 +1,4 @@
+import { isTreatyEli, treatyArticleKept, treatyByName, treatyWithTwoNumberings } from "./treaty-names.js";
 import { actText, citedSuperscripts, withSuperscripts } from "./superscripts.js";
 import { amendedDivisions, articleChanges, type ArticleChange } from "./amendment-instructions.js";
 import type { CoreLawIndex } from "./core-law-index.js";
@@ -143,6 +144,10 @@ export function resolveActByTitle(
   index: Pick<CoreLawIndex, "summaries"> & Partial<Pick<CoreLawIndex, "resolve">>,
   act: string
 ): string | null {
+  // One promulgation with two numberings (UN Charter, ICJ Statute): "art. 38" could be read in the other one.
+  if (treatyWithTwoNumberings(act)) return null;
+  const treaty = treatyByName(act);
+  if (treaty) return index.summaries().some((summary) => summary.eli === treaty.eli) ? treaty.eli : null;
   const whole = resolveTitleOnce(index, act);
   if (whole) return whole;
   // The words of the sentence after the act's name ("ustawy o ochronie praw lokatorów mówi o zwrocie",
@@ -383,6 +388,8 @@ export function verifyFromCoreLaw(args: {
   const byReference = args.index.resolve(args.act)?.eli ?? null;
   const eli = byReference ?? resolveActByTitle(args.index, args.act);
   if (!eli) return { decision: "DENY", reason: "UNKNOWN_LEGAL_ACT" };
+  // The promulgated text numbers this article otherwise than it is cited today (the ECHR after Protocol No. 11).
+  if (args.kind === "statute" && !treatyArticleKept(eli, args.claim)) return { decision: "DENY", reason: "CORE_LAW_TREATY_TEXT_REPLACED" };
   const summary = args.index.summary(eli);
   if (!summary) return { decision: "DENY", reason: "CORE_LAW_ACT_NOT_IN_MAP" };
   const record = args.index.currentRecord(eli);
@@ -409,7 +416,10 @@ export function verifyFromCoreLaw(args: {
     amendmentsChecked = impact.checked;
   }
   // Tekst z OCR skanu może mieć błędy odczytu: nie jest podstawą VERIFIED.
-  if (record.textSource === "ocr") {
+  // An act ELI holds only as a scan (an agreement, a statute without a consolidated text): no other official text can
+  // confirm it, so an article found in the reading gets 🟨, never ✅ (see scanAnchor below).
+  const scanOnly = record.textSource === "ocr" && args.kind === "statute" && (Boolean(summary.plain) || isTreatyEli(eli));
+  if (record.textSource === "ocr" && !scanOnly) {
     return { decision: "DENY", reason: "CORE_LAW_OCR_TEXT" };
   }
   // A newer t.j. or new amendments were found but not applied yet
@@ -552,7 +562,18 @@ export function verifyFromCoreLaw(args: {
   }
 
   const sourceAnchorUrl = anchoredUrl(record.sourceUrl, anchor);
-  const verificationRecord: VerificationRecord = evidence
+  // A misread scan may lose a unit or a word: what is not found in it is no proof against the citation.
+  if (scanOnly && !evidence) return { decision: "DENY", reason: "CORE_LAW_OCR_TEXT" };
+  const verificationRecord: VerificationRecord = scanOnly
+    ? {
+        ...base,
+        status: "UNVERIFIED",
+        officialAnchor: true,
+        ...(sourceAnchorUrl ? { sourceAnchorUrl } : {}),
+        fetchedAt: record.fetchedAt,
+        evidence: provisionExcerpt(actText(evidence!, record.footnotes, record.articles), args.claim, superscriptsAsCaret(args.claim), 4_000)
+      }
+    : evidence
     ? {
         ...base,
         status: "VERIFIED",

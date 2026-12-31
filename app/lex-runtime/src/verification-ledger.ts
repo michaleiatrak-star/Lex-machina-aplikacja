@@ -78,6 +78,7 @@ export type VerificationRecord = {
   // Źródło zastępcze przy BRAKU-AKTU w RZĘDZIE 1 (kanon E-3/E-4): RZĄD 2A daje VERIFIED,
   // RZĄD 2B najwyżej 🟨 KOTWICA URZĘDOWA (officialAnchor, status UNVERIFIED).
   substituteFor?: "R1";
+  // Also a provision read in an official scan, the only published text of its act (no substituteFor).
   officialAnchor?: true;
   // Akt, którego aktualny t.j. sprawdzono (pamięć dowodowa wątku sprawdza go ponownie w ELI).
   actDescriptor?: LegalActDescriptor;

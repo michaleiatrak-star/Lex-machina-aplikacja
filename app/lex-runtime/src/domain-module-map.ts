@@ -388,7 +388,16 @@ function actIndex(registry: LexSkillRegistry, skill: string): { index: Indexed[]
       };
     });
   const df = new Map<string, number>();
-  for (const item of index) for (const stem of item.stems) df.set(stem, (df.get(stem) ?? 0) + 1);
+  // A register counts once, as the one module it is: thirty rows of conventions made "karta" and "wykonanie" common
+  // words of the domain, and its Charter and enforcement modules were not found (2026-12-31).
+  const plain = withoutRegisters(index);
+  for (const item of plain) for (const stem of item.stems) df.set(stem, (df.get(stem) ?? 0) + 1);
+  const registers = new Map<string, Set<string>>();
+  for (const item of index.filter((entry) => !plain.includes(entry))) {
+    const key = item.entry.resources[0]!;
+    registers.set(key, new Set([...(registers.get(key) ?? []), ...item.stems]));
+  }
+  for (const stems of registers.values()) for (const stem of stems) df.set(stem, (df.get(stem) ?? 0) + 1);
   const value = { index, df };
   cache.set(file, { key, value });
   return value;

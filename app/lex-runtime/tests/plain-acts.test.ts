@@ -3,7 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreLawIndex, SCAN_WAITS, damagedLayer, namesPlainAct } from "../src/core-law-index.js";
-import { resolveActByTitle } from "../src/core-law-verification.js";
+import { FinalizationGate, markUnverifiedReferences } from "../src/finalization-gate.js";
+import { applyAutomaticVerificationMarkers } from "../src/gate-i-auto-verification.js";
+import { stripUnbackedVerificationMarkers } from "../src/status-consistency-gate.js";
+import { VerificationLedger } from "../src/verification-ledger.js";
+import { resolveActByTitle, verifyFromCoreLaw } from "../src/core-law-verification.js";
 import { emptyCatalog, isPlainAct, plainRefs, refreshEliCatalog } from "../src/eli-catalog.js";
 
 const CHILD = "Konwencja o prawach dziecka, przyjęta przez Zgromadzenie Ogólne Narodów Zjednoczonych dnia 20 listopada 1989 r.";
@@ -136,5 +140,29 @@ describe("acts in force without a consolidated text", () => {
     expect(namesPlainAct("fundusz sołecki a budżet gminy", "Ustawa z dnia 21 lutego 2014 r. o funduszu sołeckim")).toBe(true);
     expect(namesPlainAct("umowa sprzedaży samochodu", TAX)).toBe(false);
     expect(namesPlainAct("podatek od dochodu z najmu", TAX)).toBe(false);
+  });
+
+  it("marks an article read in an official scan 🟨 with its place, right after the citation; never ✅, and ⚠️ where the reading does not show it", async () => {
+    const ocr = { recognizePages: async (_data: Uint8Array, pages: number[]) => pages.map((page) => ({ page, text: `Artykuł ${page}\nDziecko ma prawo do opieki rodziców i ochrony ze strony państwa.` })) };
+    const { index } = copy({ scan: true, ocr: ocr as never });
+    await index.refresh({});
+    await index.addMissingAct({ currentEli: "DU/1991/526", baseEli: "DU/1991/526", inputEli: "DU/1991/526", title: CHILD } as never);
+    const answer = "Dobro dziecka chroni art. 2 Konwencji o prawach dziecka, a nie art. 40 Konwencji o prawach dziecka.";
+    const ledger = new VerificationLedger();
+    const read = (claim: string) => verifyFromCoreLaw({ index, claim, kind: "statute", act: "DU/1991/526", toolCallId: "t" });
+    const found = read("art. 2 Konwencji o prawach dziecka");
+    expect(found).toMatchObject({ decision: "RECORD" });
+    if (found.decision !== "RECORD") return;
+    expect(found.record).toMatchObject({ status: "UNVERIFIED", officialAnchor: true });
+    expect(read("art. 40 Konwencji o prawach dziecka").decision).toBe("DENY");
+    ledger.add(found.record);
+    const auto = applyAutomaticVerificationMarkers(answer, ledger).text;
+    expect(auto).toBe(answer);
+    const marked = markUnverifiedReferences(auto, new FinalizationGate().evaluate(auto, ledger));
+    expect(marked).toBe(
+      "Dobro dziecka chroni art. 2 Konwencji o prawach dziecka 🟨 [KOTWICA-URZĘDOWA: Dz.U. 1991 poz. 526, skan odczytany maszynowo; brzmienie porównaj z oryginałem], a nie art. 40 Konwencji o prawach dziecka ⚠️ [NIEWERYFIKOWANE]."
+    );
+    expect(new FinalizationGate().evaluate(marked, ledger).result).not.toBe("BLOCKED");
+    expect(stripUnbackedVerificationMarkers(marked, ledger).text).toBe(marked);
   });
 });

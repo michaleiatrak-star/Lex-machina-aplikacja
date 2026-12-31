@@ -1,3 +1,4 @@
+import { replacedTreatyText, treatyByName } from "./treaty-names.js";
 import { repairGapHeadings, undamagedId } from "./gap-headings.js";
 import { annexStart, withoutQuotedHtmlUnits } from "./consolidated-text-body.js";
 import { userWork } from "./user-work.js";
@@ -172,8 +173,10 @@ const NOT_IN_FORCE = /uchylon|wygaśnięcie|nieobowiązując/iu;
 
 export function coreLawEliCaution(
   act: Pick<CoreActSummary, "amendmentsAfter" | "pendingConsolidated" | "pendingAmendments"> &
-    Partial<Pick<CoreActSummary, "textSource" | "notYetInForce" | "status">>
+    Partial<Pick<CoreActSummary, "eli" | "textSource" | "notYetInForce" | "status">>
 ): string | null {
+  const replaced = act.eli ? replacedTreatyText(act.eli) : null;
+  if (replaced) return replaced;
   if (act.status && NOT_IN_FORCE.test(act.status)) {
     return `akt nieobowiązujący według ELI (${act.status})`;
   }
@@ -1825,6 +1828,9 @@ export class CoreLawIndex {
   resolve(act: string): CoreActRef | null {
     if (lawBaseClosed("PL")) return null;
     const trimmed = act.trim();
+    // An agreement by the name in use ("KWPT", "CISG"): its official title holds other words.
+    const treaty = treatyByName(trimmed);
+    if (treaty) return this.refOrAmendment(treaty.eli);
     const eli = /^DU\/(\d{4})\/(\d+)$/i.exec(trimmed);
     if (eli) return this.refOrAmendment(`DU/${eli[1]}/${Number(eli[2])}`);
     const dzu = /(\d{4})\s*(?:r\.\s*)?poz\.\s*(\d+)/i.exec(trimmed);

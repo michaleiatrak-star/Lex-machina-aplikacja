@@ -337,7 +337,7 @@ function postTrigger(name: string, facts: TurnFacts): boolean | null {
       return /(opłat|wpis|taks)\w*[^.\n]{0,80}\d[\d\s]*(?:,\d+)?\s*(?:zł|PLN)/i.test(facts.answer);
     case "PRAWO-HARDGATE-BLOKADA.md":
     case "JUR:prawo-hardgate-blokada":
-      return facts.records.some((record) => record.substituteFor === "R1" || record.officialAnchor);
+      return facts.records.some((record) => record.substituteFor === "R1");
     case "MOD-STEP-TRACKER.md":
       return facts.legal;
     case "MOD-CN-GATE.md":

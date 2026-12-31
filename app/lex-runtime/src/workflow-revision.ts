@@ -210,6 +210,11 @@ function mentionedStep(order: readonly string[], text: string): string | null {
 // step; "Dlaczego pominąłeś świadka?" is a complaint about the work done.
 const PURE_QUESTION = /^\s*(?:a\s+)?(?:czy|jak\p{L}*|kiedy|ile|dlaczego|czemu|kto|komu|gdzie|któr\p{L}+|co)(?![\p{L}])[^]*\?\s*$/iu;
 const YOU_OMITTED = alias("pominą?[łe]\\p{L}*ś|nie\\s+uwzględnił\\p{L}*ś|przeoczył\\p{L}*ś|nie\\s+wzi[ąę]ł\\p{L}*ś");
+// "Oceń materiał dowodowy: co jest udowodnione, czego brakuje i gdzie są sprzeczności": what the user asks to be found
+// is no complaint about the work done. After a finished chronology that request opened its index of contradictions
+// again, and the evidence was never assessed by its own skill (run of 2026-12-31).
+const ASKED_ABOUT = /(?<![\p{L}])(?:czego|co|kogo|czy|gdzie|jakich\s+\p{L}+|których\s+\p{L}+|ile)\s+(?:\p{L}+\s+){0,2}?(?:brakuje|zabrakło|pominięto|przeoczono|nie\s+uwzględniono|jest\s+(?:nieprawidłow|niepoprawn|błędn)\p{L}*)(?![\p{L}])/giu;
+const ASSIGNMENT = /^\s*(?:proszę\s*,?\s*)?(?:oce[ńn]|przygotuj|sporz[ąa]d[źz]|znajd[źz]|przeanalizuj|napisz|zbadaj|sprawd[źz]|wska[żz]|ustal|wyszukaj|zr[óo]b|opracuj|zestaw)(?![\p{L}])/iu;
 const DISAGREES = alias("nie\\s+zgadzam\\s+się");
 // One value in place of another: "umowę zawarto 5 maja, nie 12 marca".
 const REPLACED_VALUE = /\d[^.!?\n]*[,–—-]\s*(?:a\s+)?nie\s+(?:\p{L}+\s+){0,3}\d/iu;
@@ -239,7 +244,7 @@ export function workflowRevision(workflow: RevisionWorkflow, message: string, cl
   const change = CHANGE.test(text);
   if (!change && PURE_QUESTION.test(text) && !YOU_OMITTED.test(text)) return null;
   const disagrees = DISAGREES.test(text);
-  const complaint = COMPLAINT.test(text) || disagrees;
+  const complaint = COMPLAINT.test(ASSIGNMENT.test(text) ? text.replace(ASKED_ABOUT, " ") : text) || disagrees;
   const fact = (FACT_CUE.test(text) && FACT_CONTENT.test(text)) || REPLACED_VALUE.test(text);
   if (!change && !complaint && !fact) return null;
   const closedSet = new Set(closed);

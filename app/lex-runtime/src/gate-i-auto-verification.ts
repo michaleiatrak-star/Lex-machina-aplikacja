@@ -1,3 +1,4 @@
+import { treatyAt } from "./treaty-names.js";
 import { caretSuperscripts } from "./superscripts.js";
 import { quoteEvidenceHash } from "./case-law-verifier.js";
 import { courtOfSignature } from "./court-of-signature.js";
@@ -202,6 +203,9 @@ function uniqueActAlias(
   // that holds the article): that act, not one read again from the line.
   const decided = reference.span ? /\s((?:DU|MP)\/\d{4}\/\d+)$/u.exec(reference.claim)?.[1] : undefined;
   if (decided) return decided;
+  // An international agreement named after the article ("art. 31 KWPT"): the final gate put its name into the claim.
+  const agreement = reference.span ? treatyAt(reference.claim.slice(reference.span.length)) : null;
+  if (agreement) return agreement.treaty.eli;
   const claimAliases =
     aliases(
       compactActAbbreviations(reference.claim)
@@ -762,6 +766,9 @@ function marker(
   record:
     VerificationRecord
 ): string | null {
+  // Its 🟨 stands right after the citation (markUnverifiedReferences): at the end of the line it would also cover
+  // another provision of that line.
+  if (record.officialAnchor && !record.substituteFor) return null;
   if (
     record.status ===
       "UNVERIFIED"

@@ -1,3 +1,4 @@
+import type { VerificationRecord } from "./verification-ledger.js";
 import { citedSuperscripts } from "./superscripts.js";
 // Kotwica do jednostki redakcyjnej w oficjalnym tekście ELI: link źródła wskazuje
 // konkretny artykuł/§/ust./pkt, a nie sam akt. Reguły wyboru jednostki jak w
@@ -280,4 +281,12 @@ export function verificationMarker(record: {
     record.retrieval === "RAG" ? ", ŹRÓDŁO: RAG (kopia t.j. z ELI)" : "",
     "]"
   ].join("");
+}
+
+/** The mark of a provision read in an official scan only ("Dz.U. 1990 poz. 439"): the reader sees where the text is and that it was read by machine. */
+export function scanAnchorMarker(record: Pick<VerificationRecord, "officialAnchor" | "substituteFor" | "sourceUrl"> | undefined): string | null {
+  if (!record?.officialAnchor || record.substituteFor) return null;
+  const eli = /\/eli\/acts\/(DU|MP)\/(\d{4})\/(\d+)/u.exec(record.sourceUrl ?? "");
+  const place = eli ? `${eli[1] === "MP" ? "M.P." : "Dz.U."} ${eli[2]} poz. ${eli[3]}` : "Dziennik Ustaw";
+  return `🟨 [KOTWICA-URZĘDOWA: ${place}, skan odczytany maszynowo; brzmienie porównaj z oryginałem]`;
 }

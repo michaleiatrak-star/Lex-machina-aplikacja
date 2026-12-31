@@ -13,6 +13,19 @@ function ledger(...records: Array<{ claim: string; evidence?: string }>): Verifi
 }
 
 describe("act of a bare article from the turn's verified records", () => {
+  it("never writes one act's name after an article of an EU act or an agreement the line speaks of", () => {
+    const records = ledger(
+      { claim: "art. 1 rozporządzenia (UE) 2015/1589" }, { claim: "art. 3 rozporządzenia (UE) nr 511/2014" }, { claim: "art. 26 z dnia 14 czerwca 2024 r. o ochronie sygnalistów" }
+    );
+    for (const text of [
+      "Konwencję zatwierdzono decyzją 2005/370/WE, art. 1.",
+      "Organizm jest LMO (art. 3 lit. g Protokołu kartageńskiego).",
+      "AI Act nie jest bezpieczną podstawą. Obowiązki pracodawcy z art. 26 stosuje się później.",
+      "### Data Act\n\nObowiązek wynika z art. 26."
+    ]) expect(completeBareArticleActs(text, records).text).toBe(text);
+    expect(completeBareArticleActs("Rejestr zgłoszeń opisuje art. 26.", records).text).toBe("Rejestr zgłoszeń opisuje art. 26 ustawy z dnia 14 czerwca 2024 r. o ochronie sygnalistów.");
+  });
+
   it("writes the one verified act after a bare article, before its marker, and the gate reads it", () => {
     const records = ledger({ claim: "art. 36a ustawy o kosztach sądowych w sprawach cywilnych" });
     const marker = expectedVerificationMarker(records.latest("art. 36a ustawy o kosztach sądowych w sprawach cywilnych")!)!;
