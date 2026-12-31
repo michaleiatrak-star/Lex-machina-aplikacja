@@ -5,7 +5,7 @@ import { signatureKey } from "./signature-key.js";
 import { actWrittenAfter } from "./gate-i-auto-verification.js";
 import { euAct, euActAfter, euActCited, euActKey } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { differenceNamed, digitsForWords, daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenDates, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { differenceNamed, shownTotalKeys, digitsForWords, daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenDates, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { scanAnchorMarker, verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -1857,6 +1857,8 @@ export class FinalizationGate {
     // where the notes on the contract name it (lease 2026-12-26: its saving was refused for that sum).
     for (const index of drafted) for (const amount of statedAmounts(lines[index]!)) if (amount.key.endsWith("Z")) carried.add(amount.key);
     const carriedTotals = new Set(totalsWithKeys(carried, caseAmounts));
+    const caseSums = new Set([...caseAmounts, ...factSumKeys(caseAmounts)]);
+    for (const key of shownTotalKeys(lines, (sum) => caseSums.has(sum) || carried.has(sum) || carriedTotals.has(sum))) carriedTotals.add(key);
     const answerSums = [...new Set(lines.flatMap((lineText) => statedAmounts(lineText).map((amount) => amount.key)).filter((key) => /,\d\dZ$/u.test(key)))];
     // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
     const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
@@ -2703,7 +2705,7 @@ const LAYOUT_MARKER = /\s*(?:✅\s*\[VER:[^\]\r\n]*\]|\[ŹRÓDŁO BRZMIENIA:[^\]
  * block drawn with "│") they go, the same provision keeps its marker in the answer's text.
  */
 export function tidyMarkerLayout(text: string): string {
-  return collapseRepeatedVerMarkers(tidyRowMarkers(text)).split("\n").map(withoutActMarksBesidePages).join("\n");
+  return collapseRepeatedVerMarkers(tidyRowMarkers(text)).split("\n").map((line) => withoutRepeatedRowMarks(withoutActMarksBesidePages(line))).join("\n");
 }
 
 /**
@@ -2733,6 +2735,18 @@ function markersAfterQuote(line: string): string {
   if (!markers.length) return line;
   const close = body.replace(LAYOUT_MARKER, (marker) => " ".repeat(marker.length)).lastIndexOf("”");
   return `${line.slice(0, open)}${body.slice(0, close + 1)} ${markers.join(" ")}${body.slice(close + 1)}`;
+}
+
+/** "| art. 353¹ KC ✅ [VER: …] | … | ★★★ ✅ [VER: …] |": the same mark again in the last cell, which names no provision
+ * and has words of its own (live strategy table 2026-12-31). A cell that is a mark alone is a column of marks. */
+function withoutRepeatedRowMarks(line: string): string {
+  const row = /^(\s*\|.*\|)([^|]+)(\|\s*)$/u.exec(line);
+  if (!row) return line;
+  const [, before, cell, end] = row as unknown as [string, string, string, string];
+  const words = cell.replace(LAYOUT_MARKER, "").trim();
+  if (!words || /(?<!\p{L})(?:art\.|ust\.|sygn|poz\.)|§/iu.test(words)) return line;
+  const kept = cell.replace(/ ?✅ \[VER: [^\]\n|]+\]/gu, (mark) => (before.includes(mark.trim()) ? "" : mark));
+  return kept === cell ? line : `${before}${kept.trimEnd()} ${end}`;
 }
 
 function tidyRowMarkers(text: string): string {

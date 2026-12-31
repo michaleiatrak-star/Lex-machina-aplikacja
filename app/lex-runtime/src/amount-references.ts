@@ -522,6 +522,41 @@ export function totalsWithKeys(calculated: Iterable<string>, facts: Iterable<str
   return [...totals];
 }
 
+/**
+ * Totals the answer itself adds up, exact and built on a known sum: "Razem" under a column of amounts, and
+ * "174 660 − 60 000 − 41 440 = 73 220" with one operand at most the case does not give. The same total in the demand
+ * at the top was marked as unconfirmed (live claim 2026-12-31).
+ */
+export function shownTotalKeys(lines: readonly string[], known: (key: string) => boolean): string[] {
+  const totals: string[] = [];
+  let columns: Array<Array<string | null>> = [];
+  for (const line of lines) {
+    if (!/^\s*\|/u.test(line)) {
+      columns = [];
+    } else {
+      const cells = line.trim().replace(/^\||\|$/gu, "").split("|");
+      const sums = cells.map((cell) => {
+        const money = statedAmounts(cell).filter((amount) => amount.key.endsWith("Z"));
+        return money.length === 1 ? money[0]!.key : null;
+      });
+      if (/^[\s*_]*(?:razem|łącznie|suma|ogółem)(?![\p{L}])/iu.test(cells[0] ?? "")) {
+        sums.forEach((total, column) => {
+          const added = columns.flatMap((row) => row[column] ?? []);
+          const cents = added.reduce((sum, key) => sum + (moneyOf(key) ?? 0), 0);
+          if (total && added.length > 1 && cents === moneyOf(total) && added.some(known)) totals.push(total);
+        });
+      }
+      columns.push(sums);
+    }
+    for (const [written] of line.matchAll(/(?<![\d,.])\d{1,3}(?:[ \u00a0\u202f]?\d{3})*(?:,\d{2})?(?:\s*zł)?(?:\s+[−–+-]\s+\d{1,3}(?:[ \u00a0\u202f]?\d{3})*(?:,\d{2})?(?:\s*zł)?)+(?![\d,.]*\d)/gu)) {
+      const operands = [...written.matchAll(/([−–+-])?\s*(\d[\d\s,]*\d|\d)/gu)].map(([, sign, number]) => ({ sign: sign && sign !== "+" ? -1 : 1, key: `${number!.replace(/\s/gu, "").replace(/,0+$/u, "")}Z` }));
+      const cents = operands.reduce((sum, { sign, key }) => sum + sign * (moneyOf(key) ?? 0), 0);
+      if (cents > 0 && operands.length > 2 && operands.filter(({ key }) => !known(key)).length < 2) totals.push(moneyKey(cents));
+    }
+  }
+  return totals;
+}
+
 /** Sums of two or three of the case's own money amounts ("łącznie 71 810 zł") and what is left of one after another ("saldo 70 000 zł"): its own figures too. */
 export function factSumKeys(keys: Iterable<string>): string[] {
   const values = [...new Set([...keys].filter((key) => /^\d+(?:,\d+)?Z$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))].slice(0, 40);

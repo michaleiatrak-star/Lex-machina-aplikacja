@@ -236,6 +236,23 @@ describe("an objection to an order for payment", () => {
     expect(open("13 812,00", "14 890")).toEqual(["13 812,00 zł", "14 890 zł", "750 zł"]);
   });
 
+  it("recognises a total of the answer's own table and of a written subtraction, and no wrong total", () => {
+    const ledger = new VerificationLedger();
+    for (const key of ["122040Z", "60000Z", "41440Z", "425,07Z"]) ledger.addFactAmount(key);
+    const open = (total: string, partial: string) => new FinalizationGate().evaluate([
+      `Żądanie: ${total} zł z odsetkami od 17 czerwca 2025 r.`,
+      "| Pozycja | Kwota |",
+      "|---|---|",
+      "| Reszta wynagrodzenia | 122 040,00 zł |",
+      "| Pozycja dodatkowa | 713,43 zł |",
+      "| Rekompensata | 425,07 zł |",
+      `| Razem | ${total} zł |`,
+      `| Wyrok częściowy na ${partial} zł z odsetkami | najniższa kwota: 174 660 − 60 000 − 41 440 |`
+    ].join("\n"), ledger).findings.filter((item) => item.reference.kind === "amount" && item.status !== "VERIFIED").map((item) => item.reference.claim);
+    expect(open("123 178,50", "73 220")).toEqual([]);
+    expect(open("123 187,50", "73 320")).toEqual(expect.arrayContaining(["123 187,50 zł", "73 320 zł"]));
+  });
+
   it("adds no second journal address when the letter defines the act with its own", () => {
     const ledger = new VerificationLedger();
     ledger.add(article as never);

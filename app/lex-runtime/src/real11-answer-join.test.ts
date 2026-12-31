@@ -33,6 +33,8 @@ describe("AUTO steps joined (real11, 2026-11-25)", () => {
 
 describe("marker layout", () => {
   it("moves a marker after a table row's last bar into the last cell", () => {
+    expect(tidyMarkerLayout("| A | art. 353¹ KC ✅ [VER: x, 2026-11-19] | TAK | ★★★ ✅ [VER: x, 2026-11-19] |")).toBe("| A | art. 353¹ KC ✅ [VER: x, 2026-11-19] | TAK | ★★★ |");
+    expect(tidyMarkerLayout("| art. 353¹ KC ✅ [VER: x, 2026-11-19] | ✅ [VER: x, 2026-11-19] |")).toContain("| ✅ [VER: x, 2026-11-19] |");
     expect(tidyMarkerLayout("| a | art. 233 § 1 KPC | ✅ zatwierdzone | ✅ [VER: x, 2026-11-19]")).toBe("| a | art. 233 § 1 KPC | ✅ zatwierdzone ✅ [VER: x, 2026-11-19] |");
   });
   it("takes markers out of a checkpoint box only", () => {
