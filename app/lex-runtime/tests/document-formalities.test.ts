@@ -247,4 +247,10 @@ describe("where the check goes", () => {
   it("keeps the rule short", () => {
     expect(DOCUMENT_FORMALITIES_RULE.length).toBeLessThan(2_600);
   });
+
+  it("an opinion on a contract, headed with the contract's name, is no contract without its parties", () => {
+    const body = "\n\n## 1. Zestawienie\n§ 5 ust. 2 jest nieważny.\n§ 6 ust. 2 jest nieważny.\n§ 7 jest ryzykowny.\n§ 8 jest sprzeczny z § 3.\n" + "Skutek dla Wykonawcy opisano niżej razem z podstawą prawną. ".repeat(10);
+    expect(documentFormalitiesWarning(`# Umowa o dzieło nr 14/2025: ocena z pozycji Wykonawcy${body}`)).toBeNull();
+    expect(documentFormalitiesWarning(`# Umowa o dzieło nr 14/2025${body}`)).toContain("oznaczenie obu stron");
+  });
 });

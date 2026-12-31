@@ -673,7 +673,9 @@ function documentIn(text: string): { doc: Doc; notes: string; rule: Rule } | nul
     const heading = /^\s{0,3}#{1,3}\s/u.test(raw) || /^\s*\*\*[^*]+\*\*\s*$/u.test(raw) || capitals(line) || line.length <= 60;
     if (!line || line.length > 160 || !heading || !/^\p{Lu}/u.test(line) || /(?<!\p{L})art\.\s*\d|JUR:/iu.test(line) || /[.?!:;,]$/u.test(line.replace(/\s(?:r|nr|z\s?o\.\s?o|S\.\s?A|sp\.\s?[jkp]|S\.\s?K\.\s?A)\.$/iu, "")) || /[|→]|\s[–—-]\s\p{Ll}/u.test(line)) continue;
     const rule = ORDER.find((item) => item.title.test(line));
-    if (!rule) continue;
+    // "# Umowa o dzieło nr 14/2025: ocena z pozycji Wykonawcy" is an opinion on that contract, not a contract without its
+    // parties (live analysis 2026-12-31).
+    if (!rule || /(?::|,|\s[–—-])\s*(?:analiz|ocen|opini|uwag|raport|przegląd|omówien|porównan|streszczen|audyt)/iu.test(line)) continue;
     const end = lines.findIndex((next, index) => index > at && AFTER_LETTER.test(plain(next)));
     const body = lines.slice(at + 1, end < 0 ? undefined : end).map(plain).join("\n");
     // A section of an analysis with such a name, or a mention, is no document: it has paragraphs or the operative words.

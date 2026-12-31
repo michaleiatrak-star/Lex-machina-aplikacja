@@ -41,4 +41,10 @@ describe("wyliczenie zamknięte umową, aktem UE albo ustawą", () => {
     expect(act("art. 7")).toMatch(/^KPA$/u);
     expect(act("art. 6")).toBe("DU/1993/284");
   });
+
+  it("a list of paragraphs with raised numbers is closed by its code", () => {
+    const claims = detectLegalReferences("Najwyżej odsetki maksymalne: art. 481 § 2¹ i 2² KC. Szkoda na osobie: art. 442¹ § 1 i 3 KC.").filter((reference) => reference.kind === "statute").map((reference) => reference.claim);
+    expect(claims.filter((claim) => !/KC$/u.test(claim))).toEqual([]);
+    expect(claims).toEqual(expect.arrayContaining(["art. 481 § 2^1 KC", "art. 481 § 2^2 KC", "art. 442^1 § 3 KC"]));
+  });
 });

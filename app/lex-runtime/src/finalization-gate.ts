@@ -363,7 +363,7 @@ export function codeClosingList(after: string): string | null {
   const code = LIST_CLOSED_BY.exec(compactActAbbreviations(after.replace(STATUS_MARKERS, "")))?.[1];
   return code ? code.toUpperCase() : null;
 }
-const LIST_CLOSED_BY = /^(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*(?:\s*(?:,|i|oraz|lub|albo|ani|[–-])\s*(?:art\.\s*|§\s*|ust\.\s*|pkt\s*)?\d+[a-z]?(?:\^\d+[a-z]?)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*)+\s+(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP|KKS|KKW|PPSA)(?![\p{L}\d])/u;
+const LIST_CLOSED_BY = /^(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?(?![\p{L}\d]))*(?:\s*(?:,|i|oraz|lub|albo|ani|[–-])\s*(?:art\.\s*|§\s*|ust\.\s*|pkt\s*)?\d+[a-z]?(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?(?![\p{L}\d]))*)+\s+(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP|KKS|KKW|PPSA)(?![\p{L}\d])/u;
 // "Art. 47 Karty" in a text that speaks of the Charter of Fundamental Rights; the Teacher's Charter and the UN's are others.
 const CHARTER_ALONE = /^(?:\s*(?:ust\.|zd\.)\s*\d+)*\s*Karty(?!\s+(?:Nauczyciela|Narodów|NZ|ONZ|Praw|Polaka|Dużej|Europejskiej|Samorządu|\p{Lu}))(?![\p{L}])/u;
 
@@ -914,7 +914,7 @@ export function detectLegalReferences(text: string): DetectedLegalReference[] {
 // "art. 85 § 2 i 3 KP", "art. 6 ust. 1, 3 i 4 ustawy o …": the further units of the enumeration. A number followed by a
 // word of its own ("§ 1, 21 dni") is no unit; an act, a mark, punctuation or the end of the text follows a unit.
 const LISTED_UNITS =
-  /^((?:\s*(?:,|i|oraz|lub|albo)\s*\d+[a-z]?(?![\p{L}\d/]))+)(?=\s*(?:$|[.,](?!\d)|[);:|"”*_(\]]|✅|⚠️|🟨|[–—-]\s|\p{Lu}{2,}|(?:\p{L}{1,5}\.){2,}|(?:tej|tego|ww\.)\s|(?:[Uu]staw|[Kk]odeks|[Kk]onstytucj|[Oo]rdynacj|[Rr]ozporządz|[Pp]raw[aoe]?\s)))/u;
+  /^((?:\s*(?:,|i|oraz|lub|albo)\s*\d+[a-z]?(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?(?![\p{L}\d/⁰¹²³⁴⁵⁶⁷⁸⁹]))+)(?=\s*(?:$|[.,](?!\d)|[);:|"”*_(\]]|✅|⚠️|🟨|[–—-]\s|\p{Lu}{2,}|(?:\p{L}{1,5}\.){2,}|(?:tej|tego|ww\.)\s|(?:[Uu]staw|[Kk]odeks|[Kk]onstytucj|[Oo]rdynacj|[Rr]ozporządz|[Pp]raw[aoe]?\s)))/u;
 
 /**
  * Each unit of an enumeration is a provision of its own. Only the first one was read: § 3 of "art. 85 § 2 i 3 KP" stood
@@ -925,17 +925,17 @@ function withListedUnits(references: DetectedLegalReference[]): DetectedLegalRef
   return references.flatMap((reference) => {
     if (reference.kind !== "statute") return [reference];
     const written = reference.span ?? reference.claim;
-    const unit = /^(.*(?:§|ust\.|pkt)\s*)(\d+[a-z]?)$/iu.exec(written.replace(ACT_SUFFIX, ""));
+    const unit = /^(.*(?:§|ust\.|pkt)\s*)(\d+[a-z]?(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?)$/iu.exec(written.replace(ACT_SUFFIX, ""));
     if (!unit) return [reference];
-    const claimed = new RegExp(`^(.*(?:§|ust\\.|pkt)\\s*)${unit[2]}(?![\\d\\p{L}])(.*)$`, "iu").exec(reference.claim);
+    const claimed = new RegExp(`^(.*(?:§|ust\\.|pkt)\\s*)(?:${escapeRegExp(unit[2]!)}|${escapeRegExp(citedCaret(unit[2]!))})(?![\\d\\p{L}^])(.*)$`, "iu").exec(reference.claim);
     if (!claimed) return [reference];
     const further: DetectedLegalReference[] = [];
     for (let at = reference.lineText.indexOf(written); at >= 0; at = reference.lineText.indexOf(written, at + written.length)) {
       const listed = LISTED_UNITS.exec(reference.lineText.slice(at + written.length))?.[1];
-      for (const [number] of listed?.matchAll(/\d+[a-z]?/giu) ?? []) {
+      for (const [number] of listed?.matchAll(/\d+[a-z]?(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?/giu) ?? []) {
         // "art. 638 § 1, 508 KC": no article has a § 508, so the number is an article of its own.
         if (aboveUnits(claimed[1]!, number!)) break;
-        const claim = `${claimed[1]}${number}${claimed[2]}`;
+        const claim = `${claimed[1]}${citedCaret(number!)}${claimed[2]}`;
         const key = `${reference.line}|${comparableClaim(claim)}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -960,6 +960,9 @@ function actClosingList(reference: DetectedLegalReference, rest: string): string
 }
 const STATUTE_CLOSING = /^\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.?|roku)?\s+)?(o\s+[^().,;:|\n]{4,200}?)\s*(?=[().,;:|\n]|$|\s(?:i|oraz|lub|a\s+także|w\s+z\p{L}+)\s+(?:art|§|ustaw|Kodeks))/u;
 
+/** "2¹" as a claim writes it: "2^1". */
+const citedCaret = (number: string): string => number.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, (digits) => `^${[...digits].map((digit) => "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(digit)).join("")}`);
+
 const aboveUnits = (unit: string, number: string): boolean => Number.parseInt(number, 10) > (/§\s*$/u.test(unit) ? 30 : 100);
 
 /**
@@ -981,9 +984,9 @@ function withListedArticles(references: DetectedLegalReference[]): DetectedLegal
     const act = code ? (codeClosingList(after) === code.toUpperCase() ? code : null) : actClosingList(reference, after.slice(list.length));
     if (!act) return [reference];
     // A bare number after a unit goes on with the units ("art. 22 § 1, 2 i 3 KP"), unless no unit has it.
-    let unit = /(§|ust\.|pkt)\s*[\da-z]+$/iu.exec(written)?.[1] ?? "";
+    let unit = /(§|ust\.|pkt)\s*[\da-z]+(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?$/iu.exec(written)?.[1] ?? "";
     const further: DetectedLegalReference[] = [];
-    for (const item of list.matchAll(/(,|i|oraz|lub|albo|ani|[–-])\s*(art\.\s*|§\s*|ust\.\s*|pkt\s*)?(\d+[a-z]?(?:\^\d+[a-z]?)?)((?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*)/giu)) {
+    for (const item of list.matchAll(/(,|i|oraz|lub|albo|ani|[–-])\s*(art\.\s*|§\s*|ust\.\s*|pkt\s*)?(\d+[a-z]?(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?)((?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?(?![\p{L}\d]))*)/giu)) {
       const [, joint, kind = "", number = "", units = ""] = item;
       if (/^art/iu.test(kind)) break;
       const ownUnits = units.trim();
@@ -991,7 +994,7 @@ function withListedArticles(references: DetectedLegalReference[]): DetectedLegal
       unit = /(§|ust\.|pkt)\s*[\da-z]+$/iu.exec(ownUnits)?.[1] ?? "";
       // The two ends of a range ("art. 118–120 KC"); the articles between them are cited as a group.
       if (/[–-]/u.test(joint!) && ownUnits) break;
-      const claim = `art. ${number}${ownUnits ? ` ${ownUnits}` : ""} ${act}`;
+      const claim = `art. ${citedCaret(number)}${ownUnits ? ` ${citedCaret(ownUnits)}` : ""} ${act}`;
       const key = `${reference.line}|${comparableClaim(claim)}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1000,7 +1003,7 @@ function withListedArticles(references: DetectedLegalReference[]): DetectedLegal
     return [reference, ...further];
   });
 }
-const LISTED_ARTICLES = /^(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*(?:\s*(?:,|i|oraz|lub|albo|ani|[–-])\s*(?:art\.\s*|§\s*|ust\.\s*|pkt\s*)?\d+[a-z]?(?:\^\d+[a-z]?)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*)+/u;
+const LISTED_ARTICLES = /^(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?(?![\p{L}\d]))*(?:\s*(?:,|i|oraz|lub|albo|ani|[–-])\s*(?:art\.\s*|§\s*|ust\.\s*|pkt\s*)?\d+[a-z]?(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?:\^\d+[a-z]?|[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]?)?(?![\p{L}\d]))*)+/u;
 
 /** A provision named only inside a court's words the gate has word for word ("art. 3581 § 3 k.c.", the copy's lost
  * superscript): the court's citation, not the answer's. A mark written into it broke the quotation (live 2026-12-29). */
