@@ -50,6 +50,8 @@ describe("what is asked for", () => {
   it("a long case that only mentions a project and a complaint is no order for a pleading", () => {
     expect(isCourtPleading(`${facts}\nSpołeczność złożyła skargę do sądu administracyjnego.\nCzy odmowa była zgodna z prawem?`)).toBe(false);
     expect(isCourtPleading(`${facts}\nPrzygotuj skargę do sądu administracyjnego.`)).toBe(true);
+    expect(isCourtPleading(`${facts}\nCzęść rady poparła projekt, część sprzeciwiła się każdemu wydobyciu.\nPrzygotuj memorandum.`)).toBe(false);
+    expect(isCourtPleading(`${facts}\nProszę o projekt skargi na tę odmowę.`)).toBe(true);
     expect(isCourtPleading("Napisz proszę. Chodzi o pozew o zapłatę.")).toBe(true);
   });
 });
@@ -60,6 +62,7 @@ describe("one closing disclaimer", () => {
     for (const own of ["Informacja ma charakter ogólny i nie zastępuje oceny konkretnego dokumentu przez adwokata lub radcę prawnego.", "*Niniejsza analiza nie stanowi porady prawnej.*"]) {
       expect(withOneClosingDisclaimer(`Treść.\n\n${own}\n\n${full}`)).not.toContain(own);
     }
+    expect(withOneClosingDisclaimer(`Treść.\n\nZastrzeżenie: opracowanie analityczne. Nie stanowi porady prawnej.\n\n⚠️ Kontrola aplikacji: sygn. X.\n\n${full}`)).not.toContain("opracowanie analityczne");
     const out = withOneClosingDisclaimer(`Treść.\n\nOdpowiedź ma charakter informacyjny i nie zastępuje oceny przez adwokata.\n\n${full}`);
     expect(out).not.toContain("nie zastępuje oceny");
     expect(out).toContain("Treść.");
