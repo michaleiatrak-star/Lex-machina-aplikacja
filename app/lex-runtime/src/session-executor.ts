@@ -5407,7 +5407,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       domainSettled,
       ...(coreLawIndex
         ? {
-            coreLaw: coreLawIndex.distinctSummaries().map((act) => ({
+            coreLaw: coreLawIndex.distinctSummaries().filter((act) => !act.plain).map((act) => ({
               eli: act.eli,
               title: act.title,
               labels: act.labels,

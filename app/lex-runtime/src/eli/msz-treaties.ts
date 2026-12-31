@@ -27,6 +27,8 @@ export function signingDates(title: string): string[] {
 
 // The base's own date can differ from the title in ELI: the Covenants of DU/1977/167 and 169 are "dnia 19 grudnia 1966 r."
 // there and 16-12-1966 in the base, so the exact day found neither. The Dz.U. publication still decides which one it is.
+/** Raised when the base is asked in a new way: a copy that found nothing the old way is asked again. */
+export const MSZ_SEARCH = 2;
 const DAYS_AROUND = 7;
 function daysFrom(date: string, days: number): string {
   const [day, month, year] = date.split("-").map(Number);

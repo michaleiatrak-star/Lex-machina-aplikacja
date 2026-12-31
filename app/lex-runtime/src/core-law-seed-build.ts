@@ -13,7 +13,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { CoreLawIndex, extractCoreActs } from "./core-law-index.js";
-import { refreshEliCatalog } from "./eli-catalog.js";
+import { loadCatalog, plainRefs, refreshEliCatalog } from "./eli-catalog.js";
+import { prefetchingFetch } from "./eli/prefetch.js";
 import { LocalPaddleOcrEngine } from "./ocr/paddle-ocr-engine.js";
 import { NOT_PREPARED, PreparedOcr } from "./prepared-ocr.js";
 import type { OcrEngine } from "./document-ingestion.js";
@@ -43,7 +44,8 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
       await new Promise((resolve) => setTimeout(resolve, 30_000));
     }
   }
-  const index = new CoreLawIndex(path.resolve(seedDir), undefined, undefined, undefined, undefined, options.ocr ?? null);
+  const ahead = plainRefs(loadCatalog(path.resolve(seedDir))).map((act) => act.eli).filter((eli) => !fs.existsSync(path.join(seedDir, `${eli.replaceAll("/", "_")}.json`)));
+  const index = new CoreLawIndex(path.resolve(seedDir), prefetchingFetch(globalThis.fetch.bind(globalThis) as never, ahead) as never, undefined, undefined, undefined, options.ocr ?? null);
   index.load(path.resolve(corpus));
   // A scan whose pages are not in --ocr-pages is asked once more with this version's code (its pages, a
   // transcription or a consolidated text may be known now), further passes cannot get it, the installed

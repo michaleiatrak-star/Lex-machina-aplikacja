@@ -24,6 +24,11 @@ export class PreparedOcr implements OcrEngine {
     return path.join(this.directory, `${createHash("sha256").update(data).digest("hex")}.json`);
   }
 
+  holdsFile(sha256: string): boolean {
+    if (this.engine) return true;
+    return fs.existsSync(path.join(this.directory, `${sha256}.json`));
+  }
+
   holdsPages(data: Uint8Array, pages: number[]): boolean {
     if (this.engine) return true;
     const file = this.fileOf(data);

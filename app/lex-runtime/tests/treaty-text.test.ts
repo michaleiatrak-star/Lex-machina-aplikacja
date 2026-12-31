@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreLawIndex, needsAnchorUpgrade, splitArticles } from "../src/core-law-index.js";
-import { findMszTreaty, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
+import { findMszTreaty, MSZ_SEARCH, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
 import { consecutiveHeadings, isTreaty, linesByColumn, polishPart, treatyHeading, polishTextWhole, foreignPage, translationProbes } from "../src/eli/treaty-text.js";
 
 const roots: string[] = [];
@@ -150,7 +150,9 @@ describe("a treaty ELI does not publish", () => {
   it("a held copy with the announcement page only is asked for once in the MSZ base", () => {
     const held = { title: "Protokół zmieniający Konwencję", type: "Protokół", textSource: "pdf" as const, articleOrder: [], pages: 1 };
     expect(needsAnchorUpgrade(held)).toBe(true);
-    expect(needsAnchorUpgrade({ ...held, mszChecked: true })).toBe(false);
+    expect(needsAnchorUpgrade({ ...held, mszChecked: MSZ_SEARCH })).toBe(false);
+    // Asked the way of an earlier version, which looked for the title's date only.
+    expect(needsAnchorUpgrade({ ...held, mszChecked: true })).toBe(true);
     expect(needsAnchorUpgrade({ ...held, title: "Rozporządzenie", type: "Rozporządzenie" })).toBe(false);
   });
 

@@ -235,19 +235,28 @@ function actKind(text: string): "STATUTE" | "REGULATION" | null {
   return /^(?:ustaw|kodeks|ordynacj)/iu.test(start) ? "STATUTE" : null;
 }
 
-function matchTitle(
-  index: Pick<CoreLawIndex, "summaries">,
+/** The acts of the maps and consolidated texts first; one without a consolidated text when none of them is named. */
+function matchTitle(index: Pick<CoreLawIndex, "summaries">, act: string, passed: string | null): string | null {
+  const all = index.summaries();
+  const first = matchAmong(all.filter((summary) => !summary.plain), act, passed);
+  if (first?.eli && first.query === 1) return first.eli;
+  const plain = matchAmong(all.filter((summary) => summary.plain), act, passed);
+  if (plain && (!first || plain.query > first.query)) return plain.eli;
+  return first?.eli ?? null;
+}
+
+function matchAmong(
+  summaries: ReturnType<CoreLawIndex["summaries"]>,
   act: string,
   passed: string | null
-): string | null {
+): { eli: string | null; query: number } | null {
   const wanted = titleStems(act);
   if (wanted.size === 0) return null;
   const kind = actKind(act);
   // An amending act ("o zmianie ustawy o podatku od towarów i usług") holds the words of the act it
   // amends: it is the answer only when the amendment is what is named.
   const amending = /zmian/iu.test(act);
-  const scored = index
-    .summaries()
+  const scored = summaries
     .filter((summary) => summary.title && summary.articleCount > 0)
     // "ustawa o podatku od towarów i usług" is not the regulation "w sprawie obniżonych stawek podatku od towarów i
     // usług", which holds the same words (contract run 2026-12-27: art. 106na looked for in the regulation).
@@ -278,8 +287,8 @@ function matchTitle(
     .sort((a, b) => b.query - a.query || b.title - a.title);
   const [best, second] = scored;
   if (!best) return null;
-  if (second && second.query === best.query && second.title === best.title) return null;
-  return best.eli;
+  if (second && second.query === best.query && second.title === best.title) return { eli: null, query: best.query };
+  return { eli: best.eli, query: best.query };
 }
 
 /**

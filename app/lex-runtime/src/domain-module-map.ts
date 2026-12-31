@@ -396,6 +396,14 @@ function actIndex(registry: LexSkillRegistry, skill: string): { index: Indexed[]
 
 // In how many domains' act maps a stem appears: a word of four domains and more is generic.
 const GENERIC_DOMAINS = 4;
+// A module listed for so many acts is a register of acts on every subject (the multilateral conventions: "Europejska Karta
+// Samorządu Terytorialnego", labour, children, pensions): their titles make no word of another domain generic.
+const REGISTER_ROWS = 10;
+function withoutRegisters<T extends { entry: { resources: string[] } }>(index: T[]): T[] {
+  const rows = new Map<string, number>();
+  for (const { entry } of index) for (const resource of entry.resources) rows.set(resource, (rows.get(resource) ?? 0) + 1);
+  return index.filter(({ entry }) => !entry.resources.every((resource) => rows.get(resource)! >= REGISTER_ROWS));
+}
 const spread = new Map<string, Map<string, number>>();
 function domainSpread(registry: LexSkillRegistry): Map<string, number> {
   const domains = [...registry.skills.keys()].filter((name) => isDomainSkill(name)).sort();
@@ -404,7 +412,7 @@ function domainSpread(registry: LexSkillRegistry): Map<string, number> {
   if (cached) return cached;
   const counts = new Map<string, number>();
   for (const domain of domains) {
-    for (const stem of new Set(actIndex(registry, domain).index.flatMap((item) => item.stems))) counts.set(stem, (counts.get(stem) ?? 0) + 1);
+    for (const stem of new Set(withoutRegisters(actIndex(registry, domain).index).flatMap((item) => item.stems))) counts.set(stem, (counts.get(stem) ?? 0) + 1);
   }
   spread.set(key, counts);
   return counts;

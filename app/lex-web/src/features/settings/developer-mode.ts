@@ -386,7 +386,7 @@ export function withoutQualityGateLines(written: string): string {
     .map((line) => line.replace(/REJESTR KROKÓW \(ST-FINAL, potwierdzony przez aplikację\):/u, `${t("Stan pisma (sprawdzony przez aplikację)")}:`)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
   const plain = kept.map(withoutToolNames);
   if (kept.length === lines.length) return plain.join("\n");
-  return `${plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n\n*Kontrola jakości odpowiedzi (bramki modułów) została wykonana.*`;
+  return `${plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n\n*Kontrola jakości odpowiedzi została wykonana.*`;
 }
 
 /**
@@ -580,5 +580,5 @@ export function draftDisplayText(content: string, developer: boolean): string {
   const pending = content
     .replace(/✅\s*\[VER:[^\]\n]*\]/gu, "⏳ [weryfikacja w toku]")
     .replace(/✅/gu, "⏳");
-  return developer ? pending : withoutMarkdownMarks(plainStepCodes(withoutQualityGateLines(pending))).replace(/\n\n\*Kontrola jakości odpowiedzi \(bramki modułów\) została wykonana\.\*$/u, "");
+  return developer ? pending : withoutMarkdownMarks(plainStepCodes(withoutQualityGateLines(pending))).replace(/\n\n\*Kontrola jakości odpowiedzi została wykonana\.\*$/u, "");
 }

@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { articleWording } from "../src/core-law-footnotes.js";
 import { articlesLostOnBlankPages, CoreLawIndex, gapsUnchecked } from "../src/core-law-index.js";
 import { FinalizationGate, markUnverifiedReferences } from "../src/finalization-gate.js";
-import { repairGapHeadings } from "../src/gap-headings.js";
+import { repairGapHeadings, undamagedId } from "../src/gap-headings.js";
+import { articleHeadingPattern } from "../src/source-anchor.js";
 import { PreparedOcr } from "../src/prepared-ocr.js";
 import { claimOutside, OfficialLegalSourceVerifier } from "../src/legal-source-verifier.js";
 import { pendingAmendmentLines } from "../src/sejm-pending-acts.js";
@@ -96,4 +97,25 @@ it("bills to one act make one note", () => {
   const lines = pendingAmendmentLines([bill("1"), bill("2"), bill("3", "inny")] as never, Date.parse("2026-12-31"));
   expect(lines).toHaveLength(2);
   expect(lines[0]!.line).toMatch(/druk nr 1.*druk nr 2/u);
+});
+
+describe("headings of a scanned convention", () => {
+  const fixed = (lines: string) => repairGapHeadings([lines])[0]!.split("\n").filter((line) => /^Art/u.test(line));
+  it("without the full stop, with the digits set apart, with a dash", () => {
+    expect(fixed("Art. 9.\nx\nArt. 10 (1) Po wejściu\ny\nArt. 11.\nz")).toEqual(["Art. 9.", "Art. 10. (1) Po wejściu", "Art. 11."]);
+    expect(fixed("Art. 3.\nx\nArt. 4 § 1.Kto\ny\nArt. 5.\nz")[1]).toMatch(/^Art\. 4\. +§ 1\.Kto$/u);
+    expect(fixed("Artykuł 10\nx\nArtykuł l l\ny\nArtykuł 12\nz")).toEqual(["Artykuł 10", "Artykuł 11", "Artykuł 12"]);
+  });
+  it("a reference in a sentence stays one", () => {
+    const text = "Art. 9.\nx\nArt. 10 stosuje się\nArt. 11.\nz";
+    expect(repairGapHeadings([text])).toEqual([text]);
+  });
+  it("signs read for digits at the end of a number", () => {
+    expect([undamagedId("1t"), undamagedId("23i"), undamagedId("5a"), undamagedId("12")]).toEqual(["11", "231", "5a", "12"]);
+  });
+  it("a dash after the number of an article alone on its line", () => {
+    const match = articleHeadingPattern().exec("\nArtykuł 23-\nKażde państwo\n");
+    expect(match?.groups?.treaty).toBe("23");
+    expect(articleHeadingPattern().exec("\nArtykuł 23-24 konwencji\n")).toBeNull();
+  });
 });

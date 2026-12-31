@@ -419,6 +419,11 @@ const NAMED_OUTPUTS: ReadonlySet<string> = new Set([
   "przesluchanie-swiadkow-v2-min90"
 ]);
 
+// The clause a court or an office puts on its own decision (wykonalności, prawomocności, ostateczności) is no
+// clause of a contract: a question about it went to analizator-umow-v1 (benchmark 02 run, 2026-12-31).
+const COURT_CLAUSE = /(?<!\p{L})klauzul\p{L}*(?=[^.?!]{0,60}?(?<!\p{L})(?:wykonalno[sś]ci|prawomocno[sś]ci|ostateczno[sś]ci)(?!\p{L}))/giu;
+const REVIEWED_CONTRACT = /(?<!\p{L})(?:um[oó]w|aneks|regulamin)\p{L}*/iu;
+
 export function decideTask(
   routes: TaskRoute[],
   matrix: MatrixRule[],
@@ -427,7 +432,7 @@ export function decideTask(
   redaction: RedactionTest | null = null,
   simpleLetters: { skill: string; entries: SchemaEntry[] } | null = null
 ): TaskDecision | null {
-  rawQuestion = politeAsCommand(rawQuestion);
+  rawQuestion = politeAsCommand(rawQuestion).replace(COURT_CLAUSE, (clause: string) => (asksToDraft(rawQuestion) || REVIEWED_CONTRACT.test(rawQuestion) ? clause : "stwierdzenie"));
   const decision = guideOnlyOnRequest(decideTaskOnce(routes, matrix, rawQuestion, materials, redaction, simpleLetters), rawQuestion);
   const guideKnown = routes.some((route) => route.primary === GUIDE) || matrix.some((rule) => rule.primary === GUIDE || rule.then === GUIDE);
   if (!GUIDE_CALLED.test(rawQuestion) || !guideKnown || decision?.primary === GUIDE) return decision;

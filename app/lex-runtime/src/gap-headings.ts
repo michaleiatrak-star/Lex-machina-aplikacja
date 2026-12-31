@@ -4,8 +4,11 @@ import { articleHeadingPattern, articleIdsFromHeading } from "./source-anchor.js
 // the Constitution (DU/1997/483 lost 12 articles that way, their text stood in the article before). A damaged heading
 // is read as one only where the numbering has a gap, and only as the very number missing there.
 
-const LOOKALIKE: Record<string, string> = { l: "1", I: "1", i: "1", "|": "1", "!": "1", t: "1", J: "1", O: "0", o: "0", S: "5", s: "5", B: "8", "?": "7", Z: "2", z: "2" };
-const NUMBER = /^\s*[.,]?\s*(?<number>[\dlIi|!tJOoSsB?Zz]{1,4})\s*(?:[.,]|$)(?<rest>.*)$/u;
+const LOOKALIKE: Record<string, string> = { l: "1", I: "1", i: "1", "|": "1", "!": "1", t: "1", J: "1", j: "1", O: "0", o: "0", S: "5", s: "5", B: "8", "?": "7", Z: "2", z: "2", ")": "0", Q: "9" };
+// The full stop can be lost too: then only the article's own first unit confirms the heading ("Art. 10 (1) Po", "Art. 4 § 1.Kto").
+const NUMBER = /^\s*[.,]?\s*(?<number>[\dlIi|!tJjOoSsB?ZzQ]{1,4}|[1-9]\d?\))\s*(?:[.,]|[-–]?\s*$|(?=\(1\)|§\s*1\s*\.|[-–]\s+\p{Lu}))(?<rest>.*)$/u;
+/** An article id as split by its heading ("1t") with the signs read for digits put right ("11"). */
+export const undamagedId = (id: string): string => (/^\d+[ltio]$/u.test(id) ? id.slice(0, -1) + LOOKALIKE[id.at(-1)!] : id);
 
 function near(word: string): "Art." | "Artykuł" | null {
   const plain = word.replace(/[^\p{L}]/gu, "").toLocaleLowerCase("pl");
@@ -30,10 +33,12 @@ function damagedHeading(line: string, from: number, to: number): { number: numbe
   if (start === undefined) return null;
   for (let cut = start + 2; cut <= Math.min(line.length, start + 11); cut += 1) {
     const word = near(line.slice(start, cut));
-    const match = word ? NUMBER.exec(line.slice(cut))?.groups : undefined;
-    if (!word || !match || (word === "Artykuł" && match.rest!.trim())) continue;
+    const after = line.slice(cut);
+    // "Artykuł l l": the digits set apart, alone on the line.
+    const match = word ? NUMBER.exec(word === "Artykuł" && /^\s*\S(?:\s\S)+\s*$/u.test(after) ? after.replace(/\s/gu, "") : after)?.groups : undefined;
+    if (!word || !match || (word === "Artykuł" && match.rest!.trim() && !/^\s*[-–]\s+\p{Lu}/u.test(match.rest!))) continue;
     const number = Number([...match.number!].map((sign) => LOOKALIKE[sign] ?? sign).join(""));
-    if (number >= from && number <= to) return { number, text: `${word} ${number}${word === "Art." ? "." : ""}${match.rest}` };
+    if (number >= from && number <= to) return { number, text: `${word} ${number}${word === "Art." ? "." : ""}${match.rest!.replace(/^(?=\S)/u, " ")}` };
   }
   return null;
 }
