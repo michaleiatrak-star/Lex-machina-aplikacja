@@ -376,6 +376,41 @@ function withoutGateTables(lines: string[]): string[] {
   return out;
 }
 
+// The workflow's own checkpoints as a table ("| AU-F0 | ✅ … |", "| AU-STRIP | ✅ … |") under a finished contract (live
+// run 2026-12-31): what the application follows. A table with a step not done is shown.
+const CHECKPOINT_ROW = /^\s*\|\s*[*`]*(?:AU|CP|AD|SD|KM|RT|ST)-[A-Z0-9][A-Za-z0-9-]*[*`]*\s*\|/u;
+function withoutCheckpointTables(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (TABLE_ROW.test(lines[index]!) && /^\s*\|[\s:|-]+$/u.test(lines[index + 1] ?? "")) {
+      let end = index + 2;
+      while (end < lines.length && TABLE_ROW.test(lines[end]!)) end += 1;
+      const rows = lines.slice(index + 2, end);
+      if (rows.length > 2 && rows.every((row) => CHECKPOINT_ROW.test(row)) && !rows.some((row) => /⛔|❌|⚠️/u.test(row))) {
+        index = end - 1;
+        continue;
+      }
+    }
+    out.push(lines[index]!);
+  }
+  return out;
+}
+
+/** "## 8. Bramki" whose every line was a hidden control: a heading with nothing under it is left out as well. */
+const HASH_HEADING = /^\s*(#{1,6})\s+\S/u;
+function withoutEmptiedHeadings(shown: string[], written: string[]): string[] {
+  const empty = (lines: string[], at: number) => {
+    const level = HASH_HEADING.exec(lines[at]!)![1]!.length;
+    const next = lines.slice(at + 1).find((line) => line.trim() && !/^\s*-{3,}\s*$/u.test(line));
+    return next === undefined || (HASH_HEADING.exec(next)?.[1]?.length ?? 7) <= level;
+  };
+  return shown.filter((line, at) => {
+    if (!HASH_HEADING.test(line) || !empty(shown, at)) return true;
+    const before = written.indexOf(line);
+    return before < 0 || empty(written, before);
+  });
+}
+
 // "Sprawdziłem przepisy i rozporządzenia w ELI, podsumowuję wynik.": what the model does next, said to itself.
 const WORK_NOTE = /^\s*(?:Sprawdził[ae]m|Zweryfikował[ae]m|Odczytał[ae]m|Mam\s+(?:już\s+)?(?:komplet|wszystk))[^.\n]{0,160}?(?:podsumowuję|piszę|przygotowuję|przechodzę\s+do|formułuję|redaguję)[^.\n]{0,80}\.\s*$/u;
 
@@ -383,10 +418,10 @@ export function withoutQualityGateLines(written: string): string {
   // "&nbsp;" alone on a line as the letter's spacing stood on the screen as six characters (live 2026-12-31).
   const content = gatesOnOwnLines(written.replace(/^[ \t]*(?:&nbsp;[ \t]*)+$/gmu, "").replace(/&nbsp;/gu, "\u00a0"));
   const lines = content.split("\n");
-  const kept = withoutControlSections(plainRemGate(withoutGateTables(lines)))
+  const kept = withoutControlSections(plainRemGate(withoutCheckpointTables(withoutGateTables(lines))))
     .filter((line) => !WORK_NOTE.test(line))
     .map((line) => line.replace(/REJESTR KROKÓW \(ST-FINAL, potwierdzony przez aplikację\):/u, `${t("Stan pisma (sprawdzony przez aplikację)")}:`)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
-  const plain = kept.map(withoutToolNames);
+  const plain = withoutEmptiedHeadings(kept, lines).map(withoutToolNames);
   if (kept.length === lines.length) return plain.join("\n");
   return plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
 }

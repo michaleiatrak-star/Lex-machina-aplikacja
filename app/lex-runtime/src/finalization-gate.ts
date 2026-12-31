@@ -5,7 +5,7 @@ import { signatureKey } from "./signature-key.js";
 import { actWrittenAfter } from "./gate-i-auto-verification.js";
 import { euAct, euActAfter, euActCited, euActKey } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { digitsForWords, daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenDates, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { differenceNamed, digitsForWords, daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenDates, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { scanAnchorMarker, verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -1840,6 +1840,7 @@ export class FinalizationGate {
     // where the notes on the contract name it (lease 2026-12-26: its saving was refused for that sum).
     for (const index of drafted) for (const amount of statedAmounts(lines[index]!)) if (amount.key.endsWith("Z")) carried.add(amount.key);
     const carriedTotals = new Set(totalsWithKeys(carried, caseAmounts));
+    const answerSums = [...new Set(lines.flatMap((lineText) => statedAmounts(lineText).map((amount) => amount.key)).filter((key) => /,\d\dZ$/u.test(key)))];
     // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
     const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
     // "w terminie 7 dni od dnia doręczenia wezwania" of the letter, named again in the notes ("Termin 7 dni biegnie od…").
@@ -1881,6 +1882,11 @@ export class FinalizationGate {
         if (facts.has(amount.key)) continue;
         if (monthSums.has(amount.key) || carried.has(amount.key) || carriedTotals.has(amount.key)) continue;
         if (/zaokrągl/iu.test(lineText.slice(0, amount.start)) && amounts.some((other) => other !== amount && roundedUp(other.key) === amount.key && (facts.has(other.key) || carried.has(other.key) || carriedTotals.has(other.key)))) continue;
+        // "Wartość sporu: po zaokrągleniu 14 790 zł", the sum it rounds standing elsewhere in the answer; "13 712,00 zł:
+        // reszta ceny pomniejszona o 738,00 zł": arithmetic the line names, on the case's own sums (claim 2026-12-31).
+        const known = (key: string) => facts.has(key) || carried.has(key) || carriedTotals.has(key);
+        if (/zaokrągl[^.;|]{0,60}$/iu.test(lineText.slice(0, amount.start)) && answerSums.some((key) => roundedUp(key) === amount.key && known(key))) continue;
+        if (differenceNamed(lineText, amount.key).some(known)) continue;
         if (elapsed.has(amount.key) && /(?:ponad|prawie|blisko|niemal|około)\s+$/iu.test(lineText.slice(0, amount.start))) continue;
         if (elapsed.has(`~${amount.key}`) && /(?:prawie|blisko|niemal|około)\s+$/iu.test(lineText.slice(0, amount.start))) continue;
         // "Istotne odstępy: 15 dni … i 3 miesiące od terminu do dziś": the time between the case's dates, not a term.

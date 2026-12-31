@@ -79,7 +79,8 @@ export const HYBRID_WARNING_TEXT: Record<string, string> = {
   DRAFT_UNVERIFIED: "dokument ma oznaczenie DRAFT — NIEWERYFIKOWANY: usuń je po sprawdzeniu powołań",
   PRIVACY_TOKEN_REMAINS: "w treści zostały symbole anonimizacji ([PII:…] / [LMPII:…]): wpisz w ich miejsce właściwe dane",
   CONTROL_CHARACTER: "tekst zawiera znaki sterujące (niewidoczne): sprawdź formatowanie w edytorze",
-  SOURCE_SESSION_BLOCKED_EVENT: "w rozmowie, z której powstał dokument, był krok zatrzymany przez kontrolę (np. niezweryfikowane źródło): sprawdź powołania i fakty przed podpisaniem",
+  SOURCE_SESSION_BLOCKED_EVENT: "w rozmowie, z której powstał dokument, był krok zatrzymany przez kontrolę: sprawdź powołania i fakty przed podpisaniem",
+  SOURCE_SESSION_UNVERIFIED: "w rozmowie, z której powstał dokument, coś zostało bez potwierdzenia w źródle (znak ⚠️ w odpowiedzi): sprawdź to przed podpisaniem",
   SOURCE_DOCUMENT_AUDIT_MISSING: "brak śladu odczytu dokumentu źródłowego sprawy: porównaj fakty pisma z aktami"
 };
 
@@ -95,10 +96,11 @@ export function validateLocalHybridDocument(
   if (/DRAFT\s*[—-]\s*NIEWERYFIKOWANY/iu.test(text)) found.push("DRAFT_UNVERIFIED");
   if (/\[(?:LMPII|PII):[^\]]+\]/u.test(text)) found.push("PRIVACY_TOKEN_REMAINS");
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)) found.push("CONTROL_CHARACTER");
-  const blockedSourceEvent = context.auditEvents.some(
-    (event) => event.status === "BLOCKED" && !(context.acceptedUnverifiedSource && verificationOnlyBlock(event))
-  );
-  if (blockedSourceEvent) found.push("SOURCE_SESSION_BLOCKED_EVENT");
+  // "A step was stopped by a check" stood under a complete contract with one unconfirmed term in its list of changes
+  // (live run 2026-12-31): references left unconfirmed are named as that, a step really stopped as before.
+  const blocked = context.auditEvents.filter((event) => event.status === "BLOCKED");
+  if (blocked.some((event) => !verificationOnlyBlock(event))) found.push("SOURCE_SESSION_BLOCKED_EVENT");
+  else if (blocked.length && !context.acceptedUnverifiedSource) found.push("SOURCE_SESSION_UNVERIFIED");
   if (
     context.usedDocumentContext &&
     !context.auditEvents.some(

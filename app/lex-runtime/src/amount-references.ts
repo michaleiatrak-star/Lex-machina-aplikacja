@@ -494,6 +494,19 @@ export function roundedUp(key: string): string | null {
   return cents === null || cents % 100 === 0 ? null : moneyKey(Math.ceil(cents / 100) * 100);
 }
 
+/** The sums `key` was worked out from, when the line says how ("X: reszta ceny pomniejszona o Y", "powiększona o Y"). */
+export function differenceNamed(lineText: string, key: string): string[] {
+  const result = moneyOf(key);
+  if (result === null) return [];
+  return [...lineText.matchAll(/(?<![\p{L}])(pomniejszon\p{L}*|obniżon\p{L}*|powiększon\p{L}*)\s+o\s+([^;|]{0,40}?zł)/giu)].flatMap(([, how, part]) =>
+    statedAmounts(part!).flatMap((amount) => {
+      const other = moneyOf(amount.key);
+      const from = other === null ? 0 : /^powięk/iu.test(how!) ? result - other : result + other;
+      return from > 0 && other !== result ? [moneyKey(from)] : [];
+    })
+  );
+}
+
 /** Totals of a sum the document calculated itself with one or two of the case's sums (price left + interest + compensation). */
 export function totalsWithKeys(calculated: Iterable<string>, facts: Iterable<string>): string[] {
   const numbers = (keys: Iterable<string>, limit: number) => [...new Set([...keys].map(moneyOf).filter((cents): cents is number => cents !== null && cents > 0))].slice(0, limit);
