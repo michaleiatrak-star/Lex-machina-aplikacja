@@ -115,7 +115,7 @@ export function withoutRepeatedLegislativeNotes(text: string): string {
 export function pendingAmendmentLine(item: PendingAmendment, now: number = Date.now()): string {
   const stalled = item.stageDate && now - Date.parse(item.stageDate) > STALLED_MS ? `, bez dalszych prac od ${item.stageDate}` : "";
   const stage = item.stage ? `, etap: ${item.stage}${item.stageDate && !stalled ? ` (${item.stageDate})` : ""}${stalled}` : "";
-  return `Prace legislacyjne: w Sejmie jest projekt zmiany aktu ${item.name} — druk nr ${item.number} (${item.term}. kadencja)${stage}. Do uchwalenia i wejścia zmian w życie obowiązuje brzmienie powołane wyżej.`;
+  return `Prace legislacyjne: w Sejmie jest projekt zmiany ${/^o\s/iu.test(item.name) ? "ustawy" : "aktu"} ${item.name} — druk nr ${item.number} (${item.term}. kadencja)${stage}. Do uchwalenia i wejścia zmian w życie obowiązuje brzmienie powołane wyżej.`;
 }
 
 /** Current term's processes, kept for 12 hours; a failure keeps the previous list (or none). */

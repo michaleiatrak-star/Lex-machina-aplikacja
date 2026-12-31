@@ -8780,6 +8780,14 @@ export function withOneClosingDisclaimer(text: string): string {
     blocks.push([index, end]);
     index = end - 1;
   }
+  // A plain sentence of the model's own saying the same right before the full disclaimer (LawBenchmark run, 2026-12-31).
+  const last = blocks.at(-1);
+  if (last && lines.slice(last[0]).join(" ").length > 200) {
+    let at = last[0] - 1;
+    while (at >= 0 && /^\s*(?:-{3,}|\*{3,})?\s*$/u.test(lines[at]!)) at -= 1;
+    const own = lines[at] ?? "";
+    if (at >= 0 && !(lines[at - 1] ?? "").trim() && own.length < 320 && /charakter\p{L}*\s+(?:wyłącznie\s+)?informacyjn/iu.test(own) && /porad|adwokat|radc/iu.test(own)) blocks.splice(-1, 0, [at, at + 1]);
+  }
   if (blocks.length < 2) return text;
   const dropped = new Set(blocks.slice(0, -1).flatMap(([from, to]) => Array.from({ length: to - from }, (_, offset) => from + offset)));
   return lines.filter((_, index) => !dropped.has(index)).join("\n");

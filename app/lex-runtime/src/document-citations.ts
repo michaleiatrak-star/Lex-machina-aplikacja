@@ -382,7 +382,11 @@ function lastMatchEnd(pattern: RegExp, text: string): number {
 
 // Right after a quote, its source: "„wyraźnie w niej wymienione”, art. 41 ust. 2 pr. aut." is the
 // statute's wording although "Umowa" stands before it (contract test 2026-11-08).
-const STATUTE_RIGHT_AFTER = /^[\s)]*(?:⚠️\s*\[[^\]]*\]\s*)?[,;(–—-]?\s*(?:\(?\s*)?(?:art\.|§)\s*\d/u;
+// "… tylko pola „wyraźnie w niej wymienione”: art. 41 ust. 2 PrAut" as well (LawBenchmark run, 2026-12-31).
+const STATUTE_RIGHT_AFTER = /^[\s)]*(?:⚠️\s*\[[^\]]*\]\s*)?[,:;(–—-]?\s*(?:\(?\s*)?(?:art\.|§)\s*\d/u;
+
+// Right before a quote: a verb of saying or writing, or a colon, with at most a few words between.
+const SAID_BY_DOCUMENT = /(?:(?<![\p{L}])(?:twierdz|napisa|pisze|pisał|stwierdz|oświadcz|podał|podaje|podaną?|przyzna|zezna|wskaza|wskazuje|zapisa|zapisan|przewiduj|stanowi|brzmi|mówi|głosi|zawiera|cytuj|cytat|czytamy|żąda|wnosi|wnosił|zarzuc|odpowiedzia|odpisa)\p{L}*|:)(?:[\s,*_:]+\p{L}+){0,4}[\s,*_:]*$/iu;
 
 const ANTICIPATED_ARGUMENT =
   /(?:(?:(?<![\p{L}])atak\p{L}*|(?<![\p{L}])kontrargument\p{L}*|(?<![\p{L}])zarzut\p{L}*\s+(?:możliw\p{L}*|spodziewan\p{L}*))(?:\s+(?:ze\s+strony\s+)?(?:pozwan\p{L}*|powod\p{L}*|powód|stron\p{L}*(?:\s+przeciwn\p{L}*)?|przeciwnik\p{L}*))?|(?<![\p{L}])moż\p{L}+\s+(?:podnieść|twierdzić|zarzucić|argumentować|odpowiedzieć)|(?<![\p{L}])spodziewan\p{L}*|(?<![\p{L}])antycyp\p{L}*|(?<![\p{L}])przewidywan\p{L}*\s+(?:zarzut|argument))/giu;
@@ -741,6 +745,10 @@ function linkUnmarkedQuotes(
       continue;
     }
     if (isFormula(quote) || !attributedToDocument(text, match.index, match.index + match[0].length)) continue;
+    // Without any case file only words said to be a document's own are its quote ("Pozwana w piśmie … twierdzi: „…”",
+    // "w umowie zapisano „…”"); a relief, a hypothetical clause or a term in quotation marks is the answer's
+    // ("Zakaz „wszelkich wypowiedzi o deweloperze” byłby nieproporcjonalny"; benchmark cases, 2026-12-31).
+    if (!entries.length && !SAID_BY_DOCUMENT.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
     // "przelewem na rachunek nr …, z tytułem „Zwrot pożyczki z 12.03.2026”": the title the payer is to write.
     if (/(?:\bz\s+tytułem|\btytu[łl]\p{L}*\s+(?:przelewu|wpłaty|płatności)|\bz\s+dopiskiem)\s*:?\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
     // "**Proponowane brzmienie tezy we wniosku dowodowym:** „na okoliczność…”": the answer's own proposal.

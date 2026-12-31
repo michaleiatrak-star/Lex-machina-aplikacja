@@ -16,9 +16,14 @@ const PLEADING =
 const ASSESSMENT_DRAFTED =
   /(?<![\p{L}])(?:przygotuj|sporządź|napisz|zredaguj|opracuj|stwórz|przygotować|sporządzić|napisać)\p{L}*\s+(?:\p{L}+\s+){0,2}?(?:ocen\p{L}*|analiz\p{L}*|opini\p{L}*|raport\p{L}*|podsumowani\p{L}*|notatk\p{L}*|streszczeni\p{L}*|pytani\p{L}*|chronologi\p{L}*|plan\p{L}*)(?![\p{L}])/iu;
 
+const LONG_DESCRIPTION = 1_000;
+
 /** The turn asks for a pleading to a court or an authority (not an opinion or a summary). */
 export function isCourtPleading(question: string): boolean {
-  return DRAFT.test(question) && PLEADING.test(question) && !ASSESSMENT_DRAFTED.test(question);
+  if (!DRAFT.test(question) || !PLEADING.test(question) || ASSESSMENT_DRAFTED.test(question)) return false;
+  // A long description of a case names projects and complaints far apart; the letter asked for stands in one sentence
+  // with the verb ("projekt wydobycia" … "skarga do sądu": case answers got a pleading's step register, 2026-12-31).
+  return question.length <= LONG_DESCRIPTION || question.split(/[.!?;]\s|\n/u).some((sentence) => DRAFT.test(sentence) && PLEADING.test(sentence));
 }
 
 export function pleadingStandardPrompt(moduleText: string): string {

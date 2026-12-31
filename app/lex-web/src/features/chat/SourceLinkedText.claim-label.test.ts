@@ -21,6 +21,16 @@ describe("verifiedClaimLabel: kilka przepisów z jednej strony ELI", () => {
     const own = ["art. 458[10] KPC", "art. 458[11] KPC"].map((claim) => ({ claim, url: PAGE }));
     expect(verifiedClaimLabel(PAGE, "wykazuje się co do zasady dokumentem: art. 458¹¹ KPC ✅ ", own)).toBe("art. 458[11] KPC");
     expect(verifiedClaimLabel(PAGE, "dowód ze świadków: art. 458^10 KPC ✅ ", own)).toBe("art. 458[10] KPC");
-    expect(verifiedClaimLabel(PAGE, "zob. art. 458¹² KPC ", own)).toBe("art. 458[10] KPC, art. 458[11] KPC");
+    expect(verifiedClaimLabel(PAGE, "zob. art. 458¹² KPC ", own)).toBeNull();
+  });
+
+  it("numer innego przepisu nie staje się etykietą (benchmark 2026-12-31)", () => {
+    const one = (claim: string) => [{ claim, url: PAGE }];
+    expect(verifiedClaimLabel(PAGE, "Klauzula przeciwko małżonkowi: art. 787¹ KPC ✅ ", one("art. 787 KPC"))).toBeNull();
+    expect(verifiedClaimLabel(PAGE, "art. 787 KPC ✅ ", one("art. 787 KPC"))).toBe("art. 787 KPC");
+    expect(verifiedClaimLabel(PAGE, "przepisy art. 780–790 KPC ✅ ", one("art. 787 KPC"))).toBe("art. 787 KPC");
+    expect(verifiedClaimLabel(PAGE, "Klauzulę nadaje się po wykazaniu zgody. ✅ ", one("art. 787 KPC"))).toBe("art. 787 KPC");
+    expect(verifiedClaimLabel(PAGE, "Oznaczenie deepfake: art. 50 ust. 4 AI Act ✅ ", one("art. 50 ust. 1 AI Act"))).toBe("art. 50 AI Act");
+    expect(verifiedClaimLabel(PAGE, "art. 50 ust. 1 i 4 AI Act ✅ ", one("art. 50 ust. 1 AI Act"))).toBe("art. 50 ust. 1 AI Act");
   });
 });

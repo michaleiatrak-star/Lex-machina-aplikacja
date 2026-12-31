@@ -21,7 +21,7 @@ function articleNumber(claim: string): string | null {
 // z tej samej strony wybiera ten powołany w tekście najbliżej przed znacznikiem.
 export function verifiedClaimLabel(url: string, before: string, sources: SourceClaim[]): string | null {
   const claims = [...new Set(sources.filter((item) => item.url === url).map((item) => item.claim))];
-  if (claims.length <= 1) return claims[0] ?? null;
+  if (claims.length <= 1) return claims[0] && namesOtherArticles(before, claims[0]) ? null : claims[0] ? withoutOtherUnit(before, claims[0]) : null;
   const text = before.toLocaleLowerCase("pl");
   // The whole provision first (article with its superscript, §, ust., pkt): "art. 477^9 § 3"
   // is not "art. 477^9 § 1" from the same page (test 500, C03-016: the number alone matched both).
@@ -43,7 +43,35 @@ export function verifiedClaimLabel(url: string, before: string, sources: SourceC
     for (const found of written.matchAll(pattern)) at = found.index ?? at;
     if (at >= 0 && (!best || at > best.at)) best = { claim, at };
   }
-  return best?.claim ?? claims.join(", ");
+  if (best) return withoutOtherUnit(before, best.claim);
+  return (claims.every((claim) => namesOtherArticles(before, claim)) ? null : claims.join(", "));
+}
+
+// "art. 50 ust. 4 AI Act" at a source read as "art. 50 ust. 1 AI Act": the label names the article, not another unit.
+function withoutOtherUnit(before: string, claim: string): string {
+  const number = articleNumber(claim);
+  const unit = /^art\. \S+ ((?:§|ust\.) (\S+))/u.exec(provisionKey(claim));
+  if (!number || !unit) return claim;
+  const written = [...provisionKey(before).matchAll(new RegExp(`art\\. ${number.replace("^", "\\^")}(?![\\d^a-z])([^;.()]{0,60})`, "gu"))].map((match) => match[1]!);
+  const cited = written.filter((rest) => /^ (?:§|ust)/u.test(rest));
+  if (!cited.length || cited.length < written.length) return claim;
+  const same = new RegExp(`(?<![\\d^])${unit[2]!.replace("^", "\\^")}(?![\\d^a-z])`, "u");
+  if (provisionKey(before).includes(unit[1]!) || cited.some((rest) => same.test(rest))) return claim;
+  return claim.replace(/\s*(?:§|ust\.).*?(?=\s+(?:\p{Lu}|u\.|ustaw|kodeks|rozporz|dyrekt)|$)/u, "");
+}
+
+// The text cites articles, none of them the claim's ("art. 787¹ KPC" at a page read for art. 787): the source's address
+// is shown, not another provision's number.
+function namesOtherArticles(before: string, claim: string): boolean {
+  const number = articleNumber(claim);
+  if (!number) return false;
+  const written = [...provisionKey(before).matchAll(/art\. ([^;.()]{1,80})/gu)].map((match) => match[1]!);
+  if (!written.length) return false;
+  const own = new RegExp(`(?<![\\d^])${number.replace("^", "\\^")}(?![\\d^a-z])`, "u");
+  if (written.some((part) => own.test(part))) return false;
+  // "art. 780–790": a range holds it.
+  const value = Number.parseInt(number, 10);
+  return !written.some((part) => [...part.matchAll(/(\d+)\S{0,3}\s?[–-]\s?(\d+)/gu)].some((range) => Number(range[1]) <= value && value <= Number(range[2])));
 }
 
 const SUPERSCRIPT: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };

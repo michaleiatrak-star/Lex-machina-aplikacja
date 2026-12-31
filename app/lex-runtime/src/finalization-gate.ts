@@ -321,6 +321,9 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
 // of the act, read and verified, stood marked ⚠️ and blocked the file).
 const ABBREVIATION_DEFINED =
   /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:[^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}[;,]\s*(?=dalej|zwan))?(?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?([^()„”"“\s]{2,12})[”"“]?\)/giu;
+// A list of abbreviations: "Skróty: UFR – ustawa o fundacji rodzinnej (Dz.U. …), PrUp – …".
+const ABBREVIATION_LISTED =
+  /(?<![\p{L}\d.])(\p{Lu}[\p{L}]{1,7}|(?:\p{L}{1,3}\.\s?){2,8})\s*(?:[–—-]|=)\s*ustaw(?:a|y|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().,;:\n]{6,200}?)\s*(?=[().,;:\n]|$)/gmu;
 // The abbreviation right after an article: "art. 7 UTH", "art. 7 u.t.h."; a heading in capitals is none.
 const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{3,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
 // "art. 10 ust. 1 pkt 2 ustawy" and no name after it.
@@ -402,6 +405,10 @@ function definedAbbreviations(text: string): Map<string, string> {
       continue;
     }
     if (/\p{Lu}{2}|\p{L}\.\s?\p{L}/u.test(short!)) defined.set(abbreviationKey(short!), `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`);
+  }
+  for (const [, short, title] of text.matchAll(ABBREVIATION_LISTED)) {
+    const key = abbreviationKey(short!);
+    if (/\p{Lu}{2}|\p{L}\.\s?\p{L}/u.test(short!) && !defined.has(key)) defined.set(key, `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`);
   }
   return defined;
 }
@@ -1275,6 +1282,26 @@ function columnHeading(lines: readonly string[], index: number, at: number): { l
   return cell === undefined ? null : { line: rule, cell };
 }
 
+/**
+ * "art. 9 UFR" with only art. 9 RODO read: the number is the same, the act is not. An abbreviation the text does not
+ * explain takes no record of an act it does not abbreviate (benchmark case PL-03, 2026-12-31: four such ✅).
+ */
+function otherActAbbreviated(reference: DetectedLegalReference, record: VerificationRecord): boolean {
+  if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return false;
+  const written = reference.span ?? reference.claim;
+  // The act's title came from the text's own explanation of the abbreviation.
+  if (reference.span && reference.claim.length > reference.span.length) return false;
+  const at = reference.lineText.indexOf(written);
+  const abbreviation = at < 0 ? null : citedAbbreviation(reference.lineText.slice(at + written.length));
+  if (!abbreviation) return false;
+  const act = comparableClaim(record.claim).split(" ").filter((word) => !/^(?:art|ust|pkt|lit|zd)$|\d|§/u.test(word)).join(" ");
+  if (abbreviationKey(act).includes(abbreviation)) return false;
+  // The letters begin the title's words in their order: "UTH" is the act on "… w transakcjach handlowych".
+  const letters = [...abbreviation];
+  for (const word of `${act} ${record.actDescriptor?.title?.toLocaleLowerCase("pl") ?? ""}`.split(" ")) if (letters.length && word.startsWith(letters[0]!)) letters.shift();
+  return letters.length > 0;
+}
+
 export class FinalizationGate {
   evaluate(text: string, ledger: VerificationLedger, options: { markers?: FinalizationMarkers | undefined } = {}): FinalizationReport {
     // The proceeding's own case number (pleading header, the case's documents) is not case law.
@@ -1291,10 +1318,11 @@ export class FinalizationGate {
 
     for (const reference of references) {
       if (options.markers === "removed") {
-        const record = ledger.latest(reference.claim) ?? nationalRecord(ledger, reference) ?? soleCoveringVerifiedRecord(ledger, reference) ?? caseSignatureRecord(ledger, reference) ?? articleRecord(ledger, reference) ??
+        const matched = ledger.latest(reference.claim) ?? nationalRecord(ledger, reference) ?? soleCoveringVerifiedRecord(ledger, reference) ?? caseSignatureRecord(ledger, reference) ?? articleRecord(ledger, reference) ??
           // The journal address of a text a provision was read from, as in the marked text below: without it a letter
           // with every provision verified lost its file with the case's data (live pleading 2026-12-22).
           journalSourceRecord(ledger, reference);
+        const record = matched && otherActAbbreviated(reference, matched) ? undefined : matched;
         findings.push(
           record?.status === "VERIFIED"
             ? { reference, status: "VERIFIED", record }
@@ -1370,7 +1398,7 @@ export class FinalizationGate {
             )
         );
 
-      const record =
+      const matched =
         ledger.latest(reference.claim) ??
         nationalRecord(ledger, reference) ??
         coveringVerifiedRecord(ledger, reference, lineMarkers) ??
@@ -1383,6 +1411,7 @@ export class FinalizationGate {
         journalNamedRecord(ledger, reference) ??
         afterSemicolonRecord(ledger, reference) ??
         (namesOtherAct(reference.lineText) && !coveringActNamedAfter(ledger, reference) ? undefined : soleCoveringVerifiedRecord(ledger, reference) ?? bareUnitRecord(ledger, reference));
+      const record = matched && otherActAbbreviated(reference, matched) ? undefined : matched;
       // HARD GATE: no access to a source -> [NIEWERYFIKOWANE], never an
       // unmarked claim. A marked claim without any record is shown marked.
       const ownUnverified = UNVERIFIED_MARKER.test(withoutAttachedMarkers(reference));
