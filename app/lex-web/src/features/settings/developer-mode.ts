@@ -198,18 +198,25 @@ function technicalDetailsEnd(lines: string[], start: number): number {
 
 // REM-GATE says what is missing and how far the sources carry the answer: the user reads it,
 // under plain labels (user 2026-11-15). "⬛ BLOKADA" there is a gap only a document closes, not a
-// blocked answer, so it reads "LUKA". REM-1/REM-3 that do not apply are left out.
+// blocked answer, so it reads "LUKA". REM-3 that does not apply is left out. REM-1 (a dismissed claim paired with
+// its alternative) and a REM-2 without an open gap ("braki ujęto wariantowo") prove the module's work, not the
+// answer: "Oddalone roszczenia i zarzuty: …" closed every benchmark answer (user, 2026-12-31).
 const REM_LABEL = /^(\s*(?:[-*•]\s*)?(?:\*\*)?\s*)REM-([0-4])\b(?:\s+[\p{L} ]{0,30}?)?\s*(?:\*\*)?\s*[:.]\s*(?:\*\*)?/u;
 const REM_HEADING = /^\s*(?:#{1,6}\s*)?(?:[-*]\s*)?(?:\*\*)?\s*REM-GATE\s*(?:\*\*)?\s*[:.]?\s*(?:\*\*)?\s*$/u;
-const remNames = () => [t("Sprawdzone źródła"), t("Oddalone roszczenia i zarzuty"), t("Braki"), t("Akty niewiążące"), t("Pokrycie źródłami")];
-const REM_NOT_APPLICABLE = /nie\s+dotyczy|brak\s+obszar|\b0\s+oddalon/iu;
+const remNames = () => [t("Sprawdzone źródła"), "", t("Braki"), t("Akty niewiążące"), t("Pokrycie źródłami")];
+const REM_NOT_APPLICABLE = /nie\s+dotyczy|brak\s+obszar/iu;
+// Closed: nothing missing, or each missing fact already has its answer ("rozstrzygnięty wariantowo", "decyzja → ostateczność").
+const CLOSED_GAP = /nie\s+dotyczy|brak\s+(?:brak|luk)|rozstrzygni\p{L}*[^.]{0,60}(?:wariant|warunk)|(?:wariant|warunk)\p{L}*[^.]{0,40}rozstrzyg|→/iu;
+const OPEN_GAP = /⬛|blokad|(?<!\p{L})luk[aięą](?!\p{L})/iu;
 
 function plainRemLine(line: string): string | null {
   const label = REM_LABEL.exec(line);
   if (!label) return line;
   const index = Number(label[2]);
   const rest = line.slice(label[0].length).trim();
-  if ((index === 1 || index === 3) && REM_NOT_APPLICABLE.test(rest)) return null;
+  if (index === 1 || (index === 3 && REM_NOT_APPLICABLE.test(rest))) return null;
+  // Left out only when the line itself says the gap is closed; anything else is shown.
+  if (index === 2 && CLOSED_GAP.test(rest) && !OPEN_GAP.test(rest)) return null;
   // The model's own bold ("- **REM-0:**") is in the prefix: kept, it gave "- ****Sprawdzone źródła:**"
   // (X P 19/26 test, 2026-12-22).
   const prefix = label[1]!.replace(/\*\*\s*$/u, "");
@@ -219,9 +226,9 @@ function plainRemLine(line: string): string | null {
 function plainRemBlockLine(line: string): string {
   return line
     .replace(/⬛\s*BLOKADA\b/gu, `⬛ ${t("LUKA")}`)
-    .replace(/:\s*CIENKA\b/gu, `: ${t("słabe")}`)
-    .replace(/:\s*CZĘŚCIOWA\b/gu, `: ${t("częściowe")}`)
-    .replace(/:\s*PEŁNA\b/gu, `: ${t("pełne")}`);
+    .replace(/(:|(?<=\S)\s*[–—-])\s*(CIENKA|CZĘŚCIOWA|PEŁNA)(?!\p{L})/gu, (_match, sign: string, level: string) =>
+      `${sign === ":" ? sign : ` ${sign.trim()}`} ${t(level === "CIENKA" ? "słabe" : level === "PEŁNA" ? "pełne" : "częściowe")}`
+    );
 }
 
 export function plainRemGate(lines: string[]): string[] {
@@ -243,7 +250,9 @@ export function plainRemGate(lines: string[]): string[] {
     const plain = plainRemLine(line);
     if (plain !== null) out.push(plainRemBlockLine(plain));
   }
-  return out;
+  // A block whose lines all went leaves no heading.
+  const heading = `**${t("Braki i pokrycie źródłami")}**`;
+  return out.filter((line, index) => line !== heading || /^\s*(?:[-*•→]|\*\*|\p{L})/u.test(out[index + 1] ?? ""));
 }
 
 function withoutControlSections(lines: string[]): string[] {
@@ -341,10 +350,40 @@ function gatesOnOwnLines(content: string): string {
     .join("\n");
 }
 
+// The three tests of the CN gate as a table ("| Oś | CN-1 czas | CN-2 podmiot | …") under "Kontrola metodyczna (poza
+// memorandum)" or "Aneks: kontrola podstaw": the table goes, with the heading that opens it (K-02, K-04, 2026-12-31).
+const GATE_TABLE = /^\s*\|.*\b(?:CN|REM)-\d\b/u;
+const GATE_NAME = /\b(?:CN|WYJ|OŚ|REM)-GATE\b/u;
+const TABLE_ROW = /^\s*\|/u;
+const CONTROL_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)?[^|\n]{0,60}\bkontrol[aei]\b[^|\n]{0,80}$/iu;
+function withoutGateTables(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!GATE_TABLE.test(lines[index]!) || !/^\s*\|[\s:|-]+$/u.test(lines[index + 1] ?? "")) {
+      out.push(lines[index]!);
+      continue;
+    }
+    while (index + 1 < lines.length && TABLE_ROW.test(lines[index + 1]!)) index += 1;
+    // The gate's own label ("**CN-GATE**") and the heading above it opened the table.
+    for (;;) {
+      let last = out.length - 1;
+      while (last >= 0 && !out[last]!.trim()) last -= 1;
+      if (last < 0 || !HEADING_ONLY.test(out[last]!) || !(CONTROL_HEADING.test(out[last]!) || GATE_NAME.test(out[last]!))) break;
+      out.splice(last);
+    }
+  }
+  return out;
+}
+
+// "Sprawdziłem przepisy i rozporządzenia w ELI, podsumowuję wynik.": what the model does next, said to itself.
+const WORK_NOTE = /^\s*(?:Sprawdził[ae]m|Zweryfikował[ae]m|Odczytał[ae]m|Mam\s+(?:już\s+)?(?:komplet|wszystk))[^.\n]{0,160}?(?:podsumowuję|piszę|przygotowuję|przechodzę\s+do|formułuję|redaguję)[^.\n]{0,80}\.\s*$/u;
+
 export function withoutQualityGateLines(written: string): string {
   const content = gatesOnOwnLines(written);
   const lines = content.split("\n");
-  const kept = withoutControlSections(plainRemGate(lines)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
+  const kept = withoutControlSections(plainRemGate(withoutGateTables(lines)))
+    .filter((line) => !WORK_NOTE.test(line))
+    .map((line) => line.replace(/REJESTR KROKÓW \(ST-FINAL, potwierdzony przez aplikację\):/u, `${t("Stan pisma (sprawdzony przez aplikację)")}:`)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
   const plain = kept.map(withoutToolNames);
   if (kept.length === lines.length) return plain.join("\n");
   return `${plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n\n*Kontrola jakości odpowiedzi (bramki modułów) została wykonana.*`;

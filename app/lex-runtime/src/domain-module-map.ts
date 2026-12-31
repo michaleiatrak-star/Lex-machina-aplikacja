@@ -332,7 +332,8 @@ export function locate(registry: LexSkillRegistry, skill: string, resource: stri
 // "Klient … 0,6 promila" picked the car-repair fraud module by "klient" in its text).
 const REQUEST_STEMS = new Set(["prawn", "prawnej", "praw", "spraw", "podstaw", "analiz", "ryzyk", "rekomenda", "szans", "peln", "pelnej", "=pelna", "klient", "klien", "mocodaw", "pierwsz", "kwalifika", "=bez"]);
 
-type Indexed = { entry: ActEntry; stems: string[] };
+/** `own`: the stems of the act's scope and the module's name; the rest comes from its headings and keywords. */
+type Indexed = { entry: ActEntry; stems: string[]; own: ReadonlySet<string> };
 /** Znacznik zmiany pliku (mtime i rozmiar) dla cache czytanych map; "-" gdy brak pliku. */
 export function fileStamp(file: string): string {
   try {
@@ -380,7 +381,11 @@ function actIndex(registry: LexSkillRegistry, skill: string): { index: Indexed[]
       // What the module is about: the act or scope, and the module's own name.
       const names = entry.resources.map((resource) => path.basename(resource, ".md").replace(/^mod-/, "").replace(/-/g, " "));
       const heads = entry.resources.map((resource) => moduleHead(registry.resolveResource(resource.split("/")[0]!, resource)));
-      return { entry, stems: [...new Set(words([entry.scope, ...names, ...heads].join(" ")).map(stemOf))].filter((stem) => !REQUEST_STEMS.has(stem)) };
+      return {
+        entry,
+        stems: [...new Set(words([entry.scope, ...names, ...heads].join(" ")).map(stemOf))].filter((stem) => !REQUEST_STEMS.has(stem)),
+        own: new Set(words([entry.scope, ...names].join(" ")).map(stemOf))
+      };
     });
   const df = new Map<string, number>();
   for (const item of index) for (const stem of item.stems) df.set(stem, (df.get(stem) ?? 0) + 1);
@@ -424,8 +429,80 @@ function distinctWords(stems: string[], have: string[]): number {
 
 export type DomainModule = { resource: string; why: string; score: number; matched: string[] };
 
+// How much a matched word says of the matter: -log2 of the share of all act modules that use it. "wykona" (61%),
+// "brak" (79%) and "ogranicz" (51%) say next to nothing; "weksl" (2%) and "małżonk" (8%) name the matter. The act
+// maps alone cannot tell: in one domain's map "wykona" stands once. A question on an enforcement clause got the
+// modules on legacies ("wykona"), hostile takeovers ("ogranicz", "brak") and restructuring ("działal")
+// (LawBenchmark run, 2026-12-31).
+/** Bits a module needs: one word used by a tenth of the modules, or several commoner ones. */
+const ENOUGH_BITS = 3.3;
+/** A word of the act's scope or the module's name, not only of its headings. */
+const OWN_WORD_BITS = 2.6;
+const moduleWords = new Map<string, { modules: number; words: Map<string, number[]>; shares: Map<string, number> }>();
+
+/** Fewer modules than this (a small country pack, in the language of its acts) say nothing of how common a word is. */
+const ENOUGH_MODULES = 200;
+/** Share of all domains' act modules whose text has the stem's word, counted from the skills' own files. */
+function moduleShare(registry: LexSkillRegistry, stem: string): number {
+  const domains = [...registry.skills.values()].filter((skill) => isDomainSkill(skill.name));
+  const key = `${registry.root}:${domains.map((skill) => skill.name).sort().join(",")}`;
+  let known = moduleWords.get(key);
+  if (!known) {
+    const words = new Map<string, number[]>();
+    let modules = 0;
+    const files = new Set(
+      domains.flatMap((skill) => actIndex(registry, skill.name).index.flatMap((item) => item.entry.resources))
+    );
+    for (const resource of files) {
+      const file = registry.resolveResource(resource.split("/")[0]!, resource);
+      if (!file) continue;
+      let text = "";
+      try {
+        text = fs.readFileSync(file, "utf8");
+      } catch {
+        continue;
+      }
+      for (const word of new Set(fold(text).match(/[a-z0-9]{2,}/g) ?? [])) {
+        const at = words.get(word);
+        if (at) at.push(modules);
+        else words.set(word, [modules]);
+      }
+      modules += 1;
+    }
+    moduleWords.set(key, (known = { modules, words, shares: new Map() }));
+  }
+  let share = known.shares.get(stem);
+  if (share === undefined) {
+    const test = stemTest(stem, true);
+    const found = new Set<number>();
+    for (const [word, at] of known.words) if (test(word)) for (const index of at) found.add(index);
+    known.shares.set(stem, (share = known.modules >= ENOUGH_MODULES ? found.size / known.modules : 0));
+  }
+  return share;
+}
+
+/** The matched words together say enough of the matter; forms of one word count once. */
+function namesMatter(registry: LexSkillRegistry, matched: string[], own: ReadonlySet<string>, text: string): boolean {
+  const bits = new Map<string, number>();
+  for (const stem of matched) {
+    // An acronym counts when the question writes it as one ("UODO", not "pola" against a heading's "POLA").
+    if (stem.startsWith("=") && !own.has(stem) && !new RegExp(`(?<![\\p{L}\\d])${stem.slice(1).toUpperCase()}(?![\\p{L}\\d])`, "u").test(text)) continue;
+    const word = stem.replace(/^=/u, "").slice(0, 5);
+    bits.set(word, Math.max(bits.get(word) ?? 0, -Math.log2(Math.max(moduleShare(registry, stem), 0.001))));
+  }
+  const named = matched.some((stem) => own.has(stem)) ? OWN_WORD_BITS : 0;
+  return [...bits.values()].reduce((sum, value) => sum + value, named) >= ENOUGH_BITS;
+}
+
 /** The domain's act modules the case text points to (rarer words weigh more). */
-export function suggestDomainModules(registry: LexSkillRegistry, skill: string, text: string, limit = 3): DomainModule[] {
+export function suggestDomainModules(
+  registry: LexSkillRegistry,
+  skill: string,
+  text: string,
+  limit = 3,
+  /** Rows chosen by common words too: to tell the domain, never to load a module. */
+  loose = false
+): DomainModule[] {
   const { index, df } = actIndex(registry, skill);
   const have = tokens(text);
   const scored = index
@@ -438,8 +515,9 @@ export function suggestDomainModules(registry: LexSkillRegistry, skill: string, 
     // Or two words of the same row ("kontrola" + "podatkowa"), each common alone.
     .filter(
       (row) =>
-        (row.score >= 0.5 && row.matched.some((stem) => (df.get(stem) ?? 1) <= 2 && (stem.length >= 5 || row.matched.length >= 2))) ||
-        (row.score >= 0.25 && row.matched.filter((stem) => stem.length >= 5).length >= 2)
+        ((row.score >= 0.5 && row.matched.some((stem) => (df.get(stem) ?? 1) <= 2 && (stem.length >= 5 || row.matched.length >= 2))) ||
+          (row.score >= 0.25 && row.matched.filter((stem) => stem.length >= 5).length >= 2)) &&
+        (loose || namesMatter(registry, row.matched, row.item.own, text))
     )
     // Equal weight: the row naming more words of the case wins ("odmowa karty pobytu dla
     // cudzoziemca": the foreigners act, three words, before KPA, two).
@@ -883,7 +961,7 @@ function rankByPhrases(
   const have = tokens(subject);
   return [...registry.skills.values()]
     .filter((skill) => isDomainSkill(skill.name))
-    .map((skill) => ({ skill: skill.name, modules: suggestDomainModules(registry, skill.name, subject) }))
+    .map((skill) => ({ skill: skill.name, modules: suggestDomainModules(registry, skill.name, subject, 3, true) }))
     // Without a flash-routing phrase: two words of one act-map row, not one shared word
     // ("odpowiedzi" is not a data subject request).
     .filter((row) => (row.modules[0]?.score ?? 0) >= 1 && distinctWords(row.modules[0]!.matched, have) >= 2)
@@ -892,7 +970,9 @@ function rankByPhrases(
     // fits nearly as well (one shared word is not a second matter).
     .filter((row, index, rows) => index === 0 || row.modules[0]!.score >= 0.75 * rows[0]!.modules[0]!.score)
     .slice(0, limit)
-    .map((row) => ({ skill: row.skill, matched: [`mapa aktów: ${row.modules[0]!.why.replace(/^MAPA-AKTOW: /, "")}`], modules: row.modules, weight: 0 }));
+    .map((row) => ({ skill: row.skill, matched: [`mapa aktów: ${row.modules[0]!.why.replace(/^MAPA-AKTOW: /, "")}`], modules: row.modules, weight: 0 }))
+    // Words together ("obowiązki informacyjne") tell the domain; only modules that name the matter are read.
+    .map((row) => ({ ...row, modules: suggestDomainModules(registry, row.skill, subject) }));
 }
 
 // Words labour law shares with civil contracts: the remuneration of a contractor and its reduction

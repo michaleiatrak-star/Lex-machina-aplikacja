@@ -132,4 +132,12 @@ describe("sn.pl search form", () => {
     const [result] = await runtime.runTools([{ id: "s2", name: "search_case_law", input: { source: "SN", signature: "I SA/Wa 123/20" } }]);
     expect(JSON.parse(result!.content)).toMatchObject({ reason: "SIGNATURE_OF_OTHER_COURT", court: "NSA/WSA" });
   });
+
+  it.each(["III CK 124/05", "II CKN 28/97", "III CRN 12/95", "II CR 5/80", "IV KKN 88/00", "I PKN 40/98", "II UKN 11/99"])("dawna sygnatura SN: %s", (signature) => {
+    expect(courtOfSignature(signature)).toBe("SN");
+  });
+  it("bez wydziału „CR 12/24” to numer pisma, a „I Ca 5/20” zostaje w sądzie powszechnym", () => {
+    expect(courtOfSignature("CR 12/24")).toBeNull();
+    expect(courtOfSignature("I Ca 5/20")).toBe("POWSZECHNY");
+  });
 });

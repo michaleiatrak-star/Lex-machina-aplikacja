@@ -529,7 +529,13 @@ const escapeUnit = (value: string) => value.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$
  * repealed, printed only for later (pendingWording), or absent from an article that has units
  * of that kind. Not checked when the article shows no such units (a layout we do not read).
  */
-export function claimedUnitState(claim: string, printed: string, pending: ReadonlyArray<{ from: string | null; text: string }>): UnitState {
+export function claimedUnitState(
+  claim: string,
+  printed: string,
+  pending: ReadonlyArray<{ from: string | null; text: string }>,
+  /** The article is given whole, however long: a unit it does not show is missing. */
+  whole = false
+): UnitState {
   // The stored copy of an act keeps the PDF's "§ 2 [1] .": art. 193 § 2^1 KPC was "missing" (live replica 2026-12-22).
   const evidence = superscriptsAsCaret(printed);
   const text = superscriptsAsCaret(claim).replace(/\s+/gu, " ");
@@ -556,7 +562,7 @@ export function claimedUnitState(claim: string, printed: string, pending: Readon
   if (later) return { state: "PENDING", from: later.from };
   // A cut evidence (a very long article) may hold the unit past its end. "§ N." is unmistakable,
   // so a § the article does not have is missing; a "2." or "2)" only when the article shows such units.
-  if (evidence.length >= MAX_EVIDENCE_CHARS - 500) return { state: "NOT_CHECKED" };
+  if (!whole && evidence.length >= MAX_EVIDENCE_CHARS - 500) return { state: "NOT_CHECKED" };
   // "art. 6 ust. 3 KC": art. 6 KC is one sentence with no units at all, so no ust. 3 either (C12-018,
   // VERIFIED before). An article with units of another kind ("§ 1." for an "ust. 1" claim) or
   // none shown is not proof the unit exists.

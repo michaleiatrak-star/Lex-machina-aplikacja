@@ -6,6 +6,7 @@ import { politeAsCommand, requestIntent, requestOf, withoutRoutingMarkers } from
 import { COURT_FORMAL, COURT_POSITION } from "./document-kind.js";
 import { activeJurisdictionPack } from "./jurisdiction.js";
 import { isCourtPleading } from "./pleading-standard.js";
+import { signaturesIn } from "./court-of-signature.js";
 
 // Router KROK 2 — ROUTING [1]–[11], read from prawny-router-v3/SKILL.md: each row
 // has its trigger phrases and the PRIMARY executive skill. The application uses it
@@ -398,6 +399,9 @@ const TOP_COURT_SIGNATURE =
   // The disciplinary repertories of the SN have no division numeral ("SDI 9/12", "SNO 11/16"; live
   // test 2026-11-15) or one before DSI ("I DSI 3/24").
   /(?<![\p{L}])(?:[IVX]{1,4}\s+(?:CZP|CSK|CSKP|CNP|CNPP|CZ|CO|KZP|KK|KO|KS|KZ|PK|UK|UZP|PZP|PSK|PSKP|USK|USKP|NSNc|NSNk|NSNp|OSK|FSK|GSK|OPS|OPK|FPS|GPS|DSI|DSK)|SDI|SNO|SDU)\s+\d+\/\d{2}(?![\p{L}\d])/u;
+const namesTopCourtRuling = (question: string): boolean =>
+  TOP_COURT_SIGNATURE.test(question) ||
+  signaturesIn(question).some((item) => /^[IVXL]+\s/u.test(item.signature) && item.court === "SN");
 // An analysis of the provision itself, besides the case law.
 const PROVISION_ANALYSIS =
   /(?<![\p{L}])(?:różnic\p{L}*|porówna\p{L}*|porównaj|wykaż|przesłank\p{L}*|znamion\p{L}*|wykładni\p{L}*|omów|wyjaśnij|przeanalizuj|analiz\p{L}*|co\s+mówi)(?![\p{L}])/iu;
@@ -673,9 +677,9 @@ function decideTaskByRows(
   const caseLaw = "orzeczenia-sadowe-v2";
   const known = routes.some((route) => route.primary === caseLaw) || matrix.some((rule) => rule.primary === caseLaw);
   const question = provisionsForDetection(rawQuestion);
-  if (!known || !(CASE_LAW.test(question) || (!materials.length && TOP_COURT_SIGNATURE.test(question))) || explicitHandoff(rawQuestion, () => true)) return decision;
+  if (!known || !(CASE_LAW.test(question) || (!materials.length && namesTopCourtRuling(question))) || explicitHandoff(rawQuestion, () => true)) return decision;
   // "Szukam wyroków NSA o...", "Sprawdź, czy sygnatura I CSK 123/18 istnieje": a lookup, not the analysis of a judgment the user has.
-  if (decision?.primary === "analiza-sadowa-v6" && (CASE_LAW_LOOKUP.test(question) || (!materials.length && (NAMED_JUDGMENT.test(question) || TOP_COURT_SIGNATURE.test(question))))) {
+  if (decision?.primary === "analiza-sadowa-v6" && (CASE_LAW_LOOKUP.test(question) || (!materials.length && (NAMED_JUDGMENT.test(question) || namesTopCourtRuling(question))))) {
     return { source: "MATRIX", primary: caseLaw, then: null, reason: "macierz aktywacji: cel — znaleźć / zweryfikować orzeczenie (wyszukanie, nie analiza posiadanego)" };
   }
   if (!decision) {

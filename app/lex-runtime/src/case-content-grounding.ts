@@ -2,6 +2,7 @@ import { caretSuperscripts } from "./superscripts.js";
 import { signatureKey } from "./signature-key.js";
 import { detectLegalReferences } from "./finalization-gate.js";
 import { canonicalInterpretationSignature, interpretationSignaturesInLine } from "./interpretation-verifier.js";
+import { courtOfSignature } from "./court-of-signature.js";
 
 // What the answer says a judgment is about must be in that judgment's text read in the
 // turn. Version 0.1.27: a real signature (II SAB/Po 175/26, access to public information)
@@ -409,7 +410,7 @@ function courtOfDocument(signature: string): CourtGroup | null {
   const [, repertory, seat] = match as unknown as [string, string, string | undefined];
   if (seat) return "WSA";
   if (NSA_REPERTORIES.has(repertory)) return "NSA";
-  if (SN_GROUP.has(repertory)) return "SN";
+  if (SN_GROUP.has(repertory) || courtOfSignature(signature) === "SN") return "SN";
   if (/^A[A-Z][a-z]$/u.test(repertory)) return "SA";
   if (/^(?:K|SK|P|U|Kp|Kpt|Pp|Ts)$/u.test(repertory) && !/^[IVXL]/u.test(signature)) return "TK";
   return null;

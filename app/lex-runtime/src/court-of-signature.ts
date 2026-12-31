@@ -17,9 +17,14 @@ export const SN_REPERTORIES: ReadonlySet<string> = new Set([
   // Izba Karna, Wojskowa, Odpowiedzialności Zawodowej (II KZ 1/22, III KS 2/21, WZ 1/20, ZO 5/22).
   "KZ", "KS", "WZ", "WK", "ZO", "ZZ", "ZP",
   // Former Izba Administracyjna, Pracy i Ubezpieczeń Społecznych (III RN 71/00, III ARN 44/94, III AZP 3/82).
-  "RN", "ARN", "AZP"
+  "RN", "ARN", "AZP",
+  // Before the present names: Izba Cywilna (III CK 124/05, II CKN 28/97, III CKU 5/96, III CRN 12/95, II CR 5/80),
+  // Izba Karna (IV KKN 88/00, V KRN 3/95), Izba Pracy (I PKN 40/98, I PRN 7/95, II UKN 11/99, II URN 2/95).
+  "CK", "CKN", "CKU", "CRN", "CR", "KKN", "KRN", "PKN", "PRN", "UKN", "URN"
 ]);
 // Izba Kontroli Nadzwyczajnej writes its repertories in mixed case ("I NSNc 5/21").
+// The older ones are read only with a division: "CR 12/24" alone is as likely a number of a paper.
+const SN_WITH_DIVISION: ReadonlySet<string> = new Set(["CK", "CKN", "CKU", "CRN", "CR", "KKN", "KRN", "PKN", "PRN", "UKN", "URN"]);
 const SN_MIXED_CASE = /^NSN(?:c|k|p|u|zp)$/u;
 // With legal aid (OPP, FPP, GPP) and resumption (ONP, FNP, GNP) found in CBOSA.
 const NSA = new Set(["OSK", "FSK", "GSK", "OZ", "FZ", "GZ", "OPS", "FPS", "GPS", "OW", "FW", "GW", "OPK", "FPK", "GPK", "OPP", "FPP", "GPP", "ONP", "FNP", "GNP"]);
@@ -60,7 +65,7 @@ export function courtOfSignature(value: string): SignatureCourt | null {
   // NSA before 2004 (ośrodki zamiejscowe) wrote no seat: "II SA 2825/95", "IV SA 2027/02".
   if (roman && /^SAB?$/.test(repertory)) return "NSA_WSA";
   if (NSA.has(repertory)) return "NSA_WSA";
-  if ((repertory === repertory.toUpperCase() || SN_MIXED_CASE.test(repertory)) && SN_REPERTORIES.has(repertory.toUpperCase())) return "SN";
+  if ((repertory === repertory.toUpperCase() || SN_MIXED_CASE.test(repertory)) && SN_REPERTORIES.has(repertory.toUpperCase()) && (roman || !SN_WITH_DIVISION.has(repertory))) return "SN";
   if (roman && COMMON.has(repertory)) return "POWSZECHNY";
   if (!roman && TK.has(repertory)) return "TK";
   return null;
