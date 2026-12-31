@@ -23,6 +23,8 @@ export const SN_REPERTORIES: ReadonlySet<string> = new Set([
   "CK", "CKN", "CKU", "CRN", "CR", "KKN", "KRN", "PKN", "PRN", "UKN", "URN"
 ]);
 // Izba Kontroli Nadzwyczajnej writes its repertories in mixed case ("I NSNc 5/21").
+// The older ones are read only with a division: "CR 12/24" alone is as likely a number of a paper.
+const SN_WITH_DIVISION: ReadonlySet<string> = new Set(["CK", "CKN", "CKU", "CRN", "CR", "KKN", "KRN", "PKN", "PRN", "UKN", "URN"]);
 const SN_MIXED_CASE = /^NSN(?:c|k|p|u|zp)$/u;
 // With legal aid (OPP, FPP, GPP) and resumption (ONP, FNP, GNP) found in CBOSA.
 const NSA = new Set(["OSK", "FSK", "GSK", "OZ", "FZ", "GZ", "OPS", "FPS", "GPS", "OW", "FW", "GW", "OPK", "FPK", "GPK", "OPP", "FPP", "GPP", "ONP", "FNP", "GNP"]);
@@ -63,7 +65,7 @@ export function courtOfSignature(value: string): SignatureCourt | null {
   // NSA before 2004 (ośrodki zamiejscowe) wrote no seat: "II SA 2825/95", "IV SA 2027/02".
   if (roman && /^SAB?$/.test(repertory)) return "NSA_WSA";
   if (NSA.has(repertory)) return "NSA_WSA";
-  if ((repertory === repertory.toUpperCase() || SN_MIXED_CASE.test(repertory)) && SN_REPERTORIES.has(repertory.toUpperCase())) return "SN";
+  if ((repertory === repertory.toUpperCase() || SN_MIXED_CASE.test(repertory)) && SN_REPERTORIES.has(repertory.toUpperCase()) && (roman || !SN_WITH_DIVISION.has(repertory))) return "SN";
   if (roman && COMMON.has(repertory)) return "POWSZECHNY";
   if (!roman && TK.has(repertory)) return "TK";
   return null;

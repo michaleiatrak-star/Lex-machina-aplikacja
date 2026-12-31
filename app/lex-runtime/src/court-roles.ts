@@ -1,3 +1,4 @@
+import { courtOfSignature } from "./court-of-signature.js";
 // Who says what in a ruling: one attribution for the semantic judge (sentences) and for
 // read_case_law_text (paragraphs). Merges the sentence rules of the semantic check with the
 // explicit boundary of the court's own reasoning (Leksio read_document_text, "Sąd zważył").
@@ -489,7 +490,7 @@ export function courtOfRulingSignature(signature: string): string {
   const [, repertory, seat] = match as unknown as [string, string, string | undefined];
   if (seat) return "Wojewódzki Sąd Administracyjny";
   if (/^(?:OSK|FSK|GSK|OZ|FZ|GZ|OPS|FPS|GPS)$/u.test(repertory)) return "Naczelny Sąd Administracyjny";
-  if (/^(?:CSKP?|CNPP?|CZP|KK|KZP|KO|PSKP?|USKP?|UZP|NSN\p{L}*|SDI|DSI)$/u.test(repertory)) return "Sąd Najwyższy";
+  if (/^(?:CSKP?|CNPP?|CZP|KK|KZP|KO|PSKP?|USKP?|UZP|NSN\p{L}*|SDI|DSI)$/u.test(repertory) || courtOfSignature(signature) === "SN") return "Sąd Najwyższy";
   if (/^A(?:Ca|Cz|Ka|Kz|Ko|Kzw|Ua|Uz|Pa|Pz|Ga|Gz|Po)$/u.test(repertory)) return "Sąd Apelacyjny";
   if (/^(?:Ca|Cz|RCa|RCz|Ka|Kz|Kzw|Pa|Pz|Ua|Uz|Ga|Gz|Wz)$/u.test(repertory)) return "Sąd Okręgowy";
   return "";

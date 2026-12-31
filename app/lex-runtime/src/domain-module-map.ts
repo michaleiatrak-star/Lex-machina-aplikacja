@@ -332,7 +332,8 @@ export function locate(registry: LexSkillRegistry, skill: string, resource: stri
 // "Klient … 0,6 promila" picked the car-repair fraud module by "klient" in its text).
 const REQUEST_STEMS = new Set(["prawn", "prawnej", "praw", "spraw", "podstaw", "analiz", "ryzyk", "rekomenda", "szans", "peln", "pelnej", "=pelna", "klient", "klien", "mocodaw", "pierwsz", "kwalifika", "=bez"]);
 
-type Indexed = { entry: ActEntry; stems: string[] };
+/** `own`: the stems of the act's scope and the module's name; the rest comes from its headings and keywords. */
+type Indexed = { entry: ActEntry; stems: string[]; own: ReadonlySet<string> };
 /** Znacznik zmiany pliku (mtime i rozmiar) dla cache czytanych map; "-" gdy brak pliku. */
 export function fileStamp(file: string): string {
   try {
@@ -380,7 +381,11 @@ function actIndex(registry: LexSkillRegistry, skill: string): { index: Indexed[]
       // What the module is about: the act or scope, and the module's own name.
       const names = entry.resources.map((resource) => path.basename(resource, ".md").replace(/^mod-/, "").replace(/-/g, " "));
       const heads = entry.resources.map((resource) => moduleHead(registry.resolveResource(resource.split("/")[0]!, resource)));
-      return { entry, stems: [...new Set(words([entry.scope, ...names, ...heads].join(" ")).map(stemOf))].filter((stem) => !REQUEST_STEMS.has(stem)) };
+      return {
+        entry,
+        stems: [...new Set(words([entry.scope, ...names, ...heads].join(" ")).map(stemOf))].filter((stem) => !REQUEST_STEMS.has(stem)),
+        own: new Set(words([entry.scope, ...names].join(" ")).map(stemOf))
+      };
     });
   const df = new Map<string, number>();
   for (const item of index) for (const stem of item.stems) df.set(stem, (df.get(stem) ?? 0) + 1);
@@ -424,6 +429,65 @@ function distinctWords(stems: string[], have: string[]): number {
 
 export type DomainModule = { resource: string; why: string; score: number; matched: string[] };
 
+// A word met in this share of all act modules belongs to any matter ("wykona" 61%, "brak" 79%, "ogranicz" 51%);
+// the words that name one are rare ("weksl" 2%, "małżonk" 8%). The act maps alone cannot tell: in one domain's
+// map "wykona" stands once. A question on an enforcement clause got the modules on legacies ("wykona"), hostile
+// takeovers ("ogranicz", "brak") and restructuring ("działal") (LawBenchmark run, 2026-12-31).
+const COMMON_SHARE = 0.35;
+/** Rare enough to name the matter from a module's headings alone ("małżonk", "weksl"). */
+const NAMING_SHARE = 0.1;
+const moduleWords = new Map<string, { modules: number; words: Map<string, number[]>; shares: Map<string, number> }>();
+
+/** Share of all domains' act modules whose text has the stem's word, counted from the skills' own files. */
+function moduleShare(registry: LexSkillRegistry, stem: string): number {
+  const domains = [...registry.skills.values()].filter((skill) => isDomainSkill(skill.name));
+  const key = `${registry.root}:${domains.map((skill) => skill.name).sort().join(",")}`;
+  let known = moduleWords.get(key);
+  if (!known) {
+    const words = new Map<string, number[]>();
+    let modules = 0;
+    const files = new Set(
+      domains.flatMap((skill) => actIndex(registry, skill.name).index.flatMap((item) => item.entry.resources))
+    );
+    for (const resource of files) {
+      const file = registry.resolveResource(resource.split("/")[0]!, resource);
+      if (!file) continue;
+      let text = "";
+      try {
+        text = fs.readFileSync(file, "utf8");
+      } catch {
+        continue;
+      }
+      for (const word of new Set(fold(text).match(/[a-z0-9]{2,}/g) ?? [])) {
+        const at = words.get(word);
+        if (at) at.push(modules);
+        else words.set(word, [modules]);
+      }
+      modules += 1;
+    }
+    moduleWords.set(key, (known = { modules, words, shares: new Map() }));
+  }
+  let share = known.shares.get(stem);
+  if (share === undefined) {
+    const test = stemTest(stem, true);
+    const found = new Set<number>();
+    for (const [word, at] of known.words) if (test(word)) for (const index of at) found.add(index);
+    known.shares.set(stem, (share = known.modules ? found.size / known.modules : 0));
+  }
+  return share;
+}
+
+/**
+ * A module is chosen for a word that names a matter: two such words, or one that stands in the act's scope or the
+ * module's name (not only in its headings); or two different common words of that scope ("umowa zlecenia").
+ */
+function namesMatter(registry: LexSkillRegistry, matched: string[], own: ReadonlySet<string>): boolean {
+  const word = (stem: string) => stem.replace(/^=/u, "").slice(0, 5);
+  const telling = matched.filter((stem) => moduleShare(registry, stem) < COMMON_SHARE);
+  if (telling.some((stem) => own.has(stem) || (!stem.startsWith("=") && moduleShare(registry, stem) < NAMING_SHARE)) || new Set(telling.map(word)).size >= 2) return true;
+  return new Set(matched.filter((stem) => own.has(stem)).map(word)).size >= 2;
+}
+
 /** The domain's act modules the case text points to (rarer words weigh more). */
 export function suggestDomainModules(registry: LexSkillRegistry, skill: string, text: string, limit = 3): DomainModule[] {
   const { index, df } = actIndex(registry, skill);
@@ -438,8 +502,9 @@ export function suggestDomainModules(registry: LexSkillRegistry, skill: string, 
     // Or two words of the same row ("kontrola" + "podatkowa"), each common alone.
     .filter(
       (row) =>
-        (row.score >= 0.5 && row.matched.some((stem) => (df.get(stem) ?? 1) <= 2 && (stem.length >= 5 || row.matched.length >= 2))) ||
-        (row.score >= 0.25 && row.matched.filter((stem) => stem.length >= 5).length >= 2)
+        ((row.score >= 0.5 && row.matched.some((stem) => (df.get(stem) ?? 1) <= 2 && (stem.length >= 5 || row.matched.length >= 2))) ||
+          (row.score >= 0.25 && row.matched.filter((stem) => stem.length >= 5).length >= 2)) &&
+        namesMatter(registry, row.matched, row.item.own)
     )
     // Equal weight: the row naming more words of the case wins ("odmowa karty pobytu dla
     // cudzoziemca": the foreigners act, three words, before KPA, two).

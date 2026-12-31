@@ -14,13 +14,18 @@ describe("akt UE z powołania", () => {
     ["rozporządzenia (WE) nr 593/2008", "32008R0593"],
     ["rozporządzenie (UE) nr 1215/2012", "32012R1215"],
     ["dyrektywa 93/13/EWG", "31993L0013"],
-    ["32022R2065", "32022R2065"]
+    ["32022R2065", "32022R2065"],
+    ["art. 19 ust. 1 TUE", "12016M"],
+    ["art. 107 TFUE", "12016E"],
+    ["Traktatu o funkcjonowaniu Unii Europejskiej", "12016E"],
+    ["Traktat o Unii Europejskiej", "12016M"],
+    ["art. 47 Karty praw podstawowych", "12016P"]
   ])("%s -> %s", (reference, celex) => {
     expect(euAct(reference)?.celex).toBe(celex);
   });
 
   it("akty polskie zostają przy ELI", () => {
-    for (const reference of ["KC", "Kodeks pracy", "ustawa o ochronie danych osobowych", "Dz.U. 2026 poz. 1245", "rozporządzenie Ministra Finansów z dnia 1 marca 2026 r."]) {
+    for (const reference of ["KC", "statuetka", "TUE-12", "karta praw pacjenta",  "Kodeks pracy", "ustawa o ochronie danych osobowych", "Dz.U. 2026 poz. 1245", "rozporządzenie Ministra Finansów z dnia 1 marca 2026 r."]) {
       expect(euAct(reference)).toBeNull();
     }
   });
@@ -76,6 +81,67 @@ describe("weryfikacja artykułu UE", () => {
     const result = await verifyEuArticle({ ...base, act: { celex: "31995L0046", name: "95/46" }, fetcher: cellar({ inForce: "false", versions: [], text: NEW }), claim: "art. 6 dyrektywy 95/46/WE" });
     expect(result.record.status).toBe("UNVERIFIED");
     expect(result.record.evidence).toMatch(/koniec obowiązywania 2018-05-24/u);
+  });
+});
+
+// LawBenchmark run, 2026-12-31: 02016L0943-20160615 is listed in Cellar without a text (404), the act as published has one.
+describe("wersja skonsolidowana bez tekstu", () => {
+  const args = { act: { celex: "32016L0943", name: "dyrektywa (UE) 2016/943" }, toolCallId: "t", today: "2026-12-31", now: "2026-12-31T10:00:00.000Z", claim: "art. 6 dyrektywy 2016/943" };
+  const without = (missing: string[], versions: string[]) => {
+    const live = cellar({ inForce: "true", versions, text: NEW });
+    return async (input: string, init?: RequestInit): Promise<Response> =>
+      missing.some((celex) => input.endsWith(celex)) ? new Response("", { status: 404 }) : live(input, init);
+  };
+  it("czyta tekst pierwotny i mówi, której wersji brakuje", async () => {
+    const result = await verifyEuArticle({ ...args, fetcher: without(["02016L0943-20160615"], ["02016L0943-20160615"]) });
+    expect(result.record.status).toBe("VERIFIED");
+    expect(result.version).toBe("32016L0943");
+    expect(result.record.sourceUrl).toMatch(/CELEX:32016L0943$/u);
+    expect(result.record.evidence).toMatch(/nie ma tekstu wersji 02016L0943-20160615/u);
+  });
+  it("przy kilku wersjach bierze najnowszą, która ma tekst", async () => {
+    const result = await verifyEuArticle({ ...args, fetcher: without(["02016L0943-20200101"], ["02016L0943-20160615", "02016L0943-20200101"]) });
+    expect(result.version).toBe("02016L0943-20160615");
+  });
+  it("brak każdego tekstu to nadal brak źródła", async () => {
+    await expect(verifyEuArticle({ ...args, fetcher: without(["32016L9999", "02016L9999-20160615"], ["02016L9999-20160615"]), act: { celex: "32016L9999", name: "x" } })).rejects.toThrow("CELLAR_TEXT_HTTP_404");
+  });
+});
+
+describe("długi artykuł UE", () => {
+  const long = `<div class="eli-subdivision" id="art_3"><p class="oj-ti-art">Artykuł 3</p><p>Na użytek rozporządzenia:</p>${Array.from({ length: 68 }, (_, i) => `<p>${i + 1})</p><p>„pojęcie ${i + 1}” oznacza ${"opis ".repeat(60)}koniec ${i + 1};</p>`).join("")}</div>`;
+  const args = { act: { celex: "32024R1689", name: "AI Act" }, toolCallId: "t", today: "2026-12-31", now: "2026-12-31T10:00:00.000Z", fetcher: cellar({ inForce: "true", versions: [], text: long }) };
+  it.each([1, 45, 60, 68])("pkt %i jest w całości w materiale dla modelu", async (point) => {
+    const { record } = await verifyEuArticle({ ...args, claim: `art. 3 pkt ${point} AI Act` });
+    expect(record.status).toBe("VERIFIED");
+    expect(record.evidence).toContain(`„pojęcie ${point}” oznacza`);
+    expect(record.evidence).toContain(`koniec ${point};`);
+    expect(record.evidence!.length).toBeLessThanOrEqual(12_000);
+  });
+  it("punkt, którego nie ma, nie przechodzi", async () => {
+    expect((await verifyEuArticle({ ...args, claim: "art. 3 pkt 99 AI Act" })).record.status).toBe("UNVERIFIED");
+  });
+});
+
+describe("traktaty UE", () => {
+  const page = '<p>7.6.2016</p><p>Dziennik Urzędowy</p><p>Artykuł 107</p><p>(dawny artykuł 87 TWE)</p><p>1.   Wszelka pomoc przyznawana przez Państwo…</p><p>2.   Zgodna z rynkiem jest…</p>';
+  const args = { act: euAct("TFUE")!, toolCallId: "t", today: "2026-12-31", now: "2026-12-31T10:00:00.000Z" };
+  const fetcher = (year = "2016") => async (input: string): Promise<Response> =>
+    input.includes("sparql")
+      ? new Response(JSON.stringify({ results: { bindings: [{ c: { value: `1${year}E/TXT` } }] } }), { headers: { "content-type": "application/json" } })
+      : input.endsWith(`1${year}E107`)
+        ? new Response(page, { headers: { "content-type": "application/xhtml+xml" } })
+        : new Response("", { status: 404 });
+  it("czyta artykuł z najnowszej wersji skonsolidowanej", async () => {
+    const result = await verifyEuArticle({ ...args, fetcher: fetcher(), claim: "art. 107 ust. 1 TFUE" });
+    expect(result.record.status).toBe("VERIFIED");
+    expect(result.version).toBe("12016E107");
+    expect(result.record.evidence).toContain("Wszelka pomoc");
+    expect((await verifyEuArticle({ ...args, fetcher: fetcher("2030"), claim: "art. 107 TFUE" })).version).toBe("12030E107");
+  });
+  it("brak jednostki albo artykułu: bez VER", async () => {
+    expect((await verifyEuArticle({ ...args, fetcher: fetcher(), claim: "art. 107 ust. 9 TFUE" })).record.status).toBe("UNVERIFIED");
+    expect((await verifyEuArticle({ ...args, fetcher: fetcher(), claim: "art. 999 TFUE" })).record.status).toBe("UNVERIFIED");
   });
 });
 

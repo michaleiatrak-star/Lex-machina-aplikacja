@@ -35,9 +35,9 @@ const ALIASES: Array<[string, string, string[]]> = [
 // Treaties: their articles stand in Cellar under CELEX of their own (12016E107 is art. 107 TFUE), in the
 // consolidated wording of a year. "art. 19 TUE" was UNKNOWN_LEGAL_ACT before (LawBenchmark run, 2026-12-31).
 const TREATIES: Array<[letter: string, name: string, written: RegExp]> = [
-  ["E", "Traktat o funkcjonowaniu Unii Europejskiej (TFUE)", /(?<![\p{L}\d])(?:tfue|tfeu|traktat\p{L}*\s+o\s+funkcjonowaniu\s+unii\s+europejskiej)(?![\p{L}\d])/u],
-  ["M", "Traktat o Unii Europejskiej (TUE)", /(?<![\p{L}\d])(?:tue|teu|traktat\p{L}*\s+o\s+unii\s+europejskiej)(?![\p{L}\d])/u],
-  ["P", "Karta praw podstawowych Unii Europejskiej (KPP)", /(?<![\p{L}\d])(?:kpp|kart\p{L}*\s+praw\s+podstawowych)(?![\p{L}\d])/u]
+  ["E", "Traktat o funkcjonowaniu Unii Europejskiej (TFUE)", /(?<![\p{L}\d])(?:tfue|tfeu|traktat\p{L}*\s+o\s+funkcjonowaniu\s+unii\s+europejskiej)(?![\p{L}\d]|-\d)/u],
+  ["M", "Traktat o Unii Europejskiej (TUE)", /(?<![\p{L}\d])(?:tue|teu|traktat\p{L}*\s+o\s+unii\s+europejskiej)(?![\p{L}\d]|-\d)/u],
+  ["P", "Karta praw podstawowych Unii Europejskiej (KPP)", /(?<![\p{L}\d])(?:kpp|kart\p{L}*\s+praw\s+podstawowych)(?![\p{L}\d]|-\d)/u]
 ];
 /** The newest consolidated treaties published when this was written; Cellar is asked for a newer one. */
 const TREATY_YEAR = "2016";
@@ -374,11 +374,15 @@ async function verifyTreatyArticle(
   const [, , letter] = TREATY.exec(args.act.celex)!;
   let year = TREATY_YEAR;
   let newerChecked = true;
+  // Named one by one: a pattern over all CELEX numbers times out in Cellar.
+  const until = Math.max(Number(args.now.slice(0, 4)), Number(TREATY_YEAR));
+  const years = Array.from({ length: until - Number(TREATY_YEAR) + 1 }, (_, index) => String(Number(TREATY_YEAR) + index));
   try {
     const rows = await sparql(
       args.fetcher,
       `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
-SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(REGEX(STR(?c), "^1[0-9]{4}${letter}/TXT$")) } ORDER BY DESC(?c) LIMIT 5`
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?c WHERE { VALUES ?c { ${years.map((item) => `"1${item}${letter}/TXT"^^xsd:string`).join(" ")} } ?w cdm:resource_legal_id_celex ?c . }`
     );
     const newest = rows.map((row) => /^1(\d{4})[EMP]\/TXT$/u.exec(row.c?.value ?? "")?.[1]).filter((value): value is string => Boolean(value)).sort().at(-1);
     if (newest && newest > year) year = newest;
@@ -420,7 +424,7 @@ SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(REGEX(STR(
   const heading = new RegExp(`Artykuł\\s+${article}(?![\\p{L}\\d])`, "iu").exec(page);
   if (!heading) return record("UNVERIFIED", `W tekście ${version} nie ma artykułu ${article}.`);
   const text = page.slice(heading.index);
-  if (claimedUnitState(args.claim.replace(/\bust\.?\s*(\d)/u, "ust. $1"), text, []).state === "MISSING") {
+  if (claimedUnitState(args.claim.replace(/\bust\.?\s*(\d)/u, "ust. $1"), text, [], true).state === "MISSING") {
     return record("UNVERIFIED", `Artykuł ${article} nie ma powołanej jednostki.\n${text.slice(0, 600)}`);
   }
   const header = `[${args.act.name}, wersja skonsolidowana ${year} (${version}, EUR-Lex/Cellar); tekst skonsolidowany ma charakter dokumentacyjny.]` +
@@ -500,7 +504,7 @@ export async function verifyEuArticle(args: {
       "Datę, zakres i przepisy przejściowe ustal z artykułu o uchyleniu w tym akcie; stary akt powołaj tylko wtedy, gdy nadal stosuje się do tej sprawy.\n" +
       `[Tekst ${version}:]\n${text.slice(0, 4_000)}`);
   }
-  const unit = claimedUnitState(args.claim.replace(/\bust\.?\s*(\d)/u, "ust. $1"), text, []);
+  const unit = claimedUnitState(args.claim.replace(/\bust\.?\s*(\d)/u, "ust. $1"), text, [], true);
   if (/^\s*Artykuł\s+\S+\s*\(?(?:uchylony|skreślony)/iu.test(text)) return unverified(`Artykuł ${article} jest uchylony.\n${text.slice(0, 400)}`);
   if (unit.state === "MISSING") return unverified(`Artykuł ${article} nie ma powołanej jednostki.\n${text.slice(0, 600)}`);
   // Amendments the version read does not hold: one in force by today that names the article makes the

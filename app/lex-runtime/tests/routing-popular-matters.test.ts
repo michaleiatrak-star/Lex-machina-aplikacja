@@ -125,3 +125,25 @@ describe("dobór modułów i skilla: bez zbędnego tekstu w prompcie", () => {
     expect(decision?.primary === "analizator-umow-v1").toBe(contract);
   });
 });
+
+// LawBenchmark run, 2026-12-31: one word of any legal matter chose a module (wykona -> zachowek, brak -> wrogie przejęcie).
+describe("moduł wybiera słowo nazywające sprawę, nie słowo ogólne", () => {
+  const registry = new LexSkillRegistry(CORPUS);
+  registry.scan();
+  const civil = (question: string) =>
+    suggestDomainModules(registry, "dr-02-prawo-cywilne-rodzinne-gospodarcze", question).map((module) => module.resource).join(" ");
+  it.each([
+    "Czy sąd ograniczy wykonanie wyroku, gdy brak działania dłużnika?",
+    "Brak opłaty od zażalenia, czy sąd je odrzuci?",
+    "Jakie obowiązki i środki stanowi przepis?"
+  ])("%s", (question) => {
+    expect(civil(question)).not.toMatch(/zachowek|wrogie-przejecie|sanacja/u);
+  });
+  it.each([
+    ["Jak obliczyć zachowek po ojcu?", /zachowek/u],
+    ["Klauzula wykonalności przeciwko małżonkowi dłużnika", /KRO/u],
+    ["Weksel in blanco, jak się bronić?", /weksl/u]
+  ])("nazwana sprawa zostaje: %s", (question, module) => {
+    expect(civil(question)).toMatch(module);
+  });
+});

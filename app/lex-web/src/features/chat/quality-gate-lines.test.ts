@@ -226,4 +226,41 @@ describe("the model's work trace is not part of the answer (live test 2026-11-15
     expect(plain).toContain("- **Braki:** stan sprawy karnej.");
     expect(plain).not.toContain("****");
   });
+
+  it("REM-1 i zamknięte REM-2 nie trafiają do odpowiedzi, otwarta luka zostaje (LawBenchmark, 2026-12-31)", () => {
+    const closed = [
+      "Tak, potrzebna jest zgoda.",
+      "",
+      "REM-GATE",
+      "REM-1: zamiast klauzuli „bez ograniczeń” odrębny pozew przeciwko małżonkowi.",
+      "REM-2: brak informacji o zgodzie rozstrzygnięty wariantowo (pkt 1 i 2).",
+      "REM-4: zgoda – PEŁNA; termin — CIENKA."
+    ].join("\n");
+    const plain = withoutQualityGateLines(closed);
+    expect(plain).not.toMatch(/Oddalone|odrębny pozew|wariantowo|PEŁNA|CIENKA|REM-/u);
+    expect(plain).toContain("zgoda – pełne; termin — słabe.");
+    for (const gap of ["data doręczenia nieznana.", "⬛ treść aneksu; reszta rozstrzygnięta wariantowo.", "termin 21 dni jest blokadą dopuszczalności."])
+      expect(withoutQualityGateLines(`Odpowiedź.\n\nREM-GATE\nREM-2: ${gap}`)).toContain(gap.slice(-20));
+  });
+  it("blok złożony z samych zamkniętych wierszy nie zostawia nagłówka", () => {
+    const plain = withoutQualityGateLines("Odpowiedź.\n\nREM-GATE\nREM-1: 2 oddalone, alternatywy wskazane.\nREM-2: nie dotyczy.");
+    expect(plain).not.toMatch(/Braki i pokrycie|alternatywy|nie dotyczy/u);
+  });
+  it("tabela bramki CN z własnym nagłówkiem znika, tabela merytoryczna zostaje", () => {
+    const plain = withoutQualityGateLines(
+      [
+        "## Wnioski", "", "| Roszczenie | Podstawa |", "|---|---|", "| zapłata | umowa |", "",
+        "## Aneks: kontrola podstaw", "", "| Oś | CN-1 czas | CN-2 podmiot |", "|---|---|---|", "| zapłata | TAK | TAK |", "",
+        "## Kontrola sądowa decyzji", "", "Skargę wnosi się do sądu."
+      ].join("\n")
+    );
+    expect(plain).not.toMatch(/CN-1|Aneks/u);
+    expect(plain).toContain("| zapłata | umowa |");
+    expect(plain).toContain("## Kontrola sądowa decyzji");
+  });
+  it("zdanie robocze modelu znika, zdanie o czynnościach klienta zostaje", () => {
+    const plain = withoutQualityGateLines("Sprawdziłem przepisy i rozporządzenia w ELI, podsumowuję wynik.\n\nSprawdziłem umowę i nie ma w niej terminu.");
+    expect(plain).not.toContain("podsumowuję");
+    expect(plain).toContain("nie ma w niej terminu");
+  });
 });
