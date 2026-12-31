@@ -57,6 +57,9 @@ describe("what is asked for", () => {
 describe("one closing disclaimer", () => {
   const full = `⚖️ Zastrzeżenie: Niniejsza analiza ma charakter informacyjny. ${"Nie stanowi porady prawnej w rozumieniu ustawy. ".repeat(5)}`;
   it("the model's plain sentence before the full text goes", () => {
+    for (const own of ["Informacja ma charakter ogólny i nie zastępuje oceny konkretnego dokumentu przez adwokata lub radcę prawnego.", "*Niniejsza analiza nie stanowi porady prawnej.*"]) {
+      expect(withOneClosingDisclaimer(`Treść.\n\n${own}\n\n${full}`)).not.toContain(own);
+    }
     const out = withOneClosingDisclaimer(`Treść.\n\nOdpowiedź ma charakter informacyjny i nie zastępuje oceny przez adwokata.\n\n${full}`);
     expect(out).not.toContain("nie zastępuje oceny");
     expect(out).toContain("Treść.");

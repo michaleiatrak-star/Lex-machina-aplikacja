@@ -8786,7 +8786,8 @@ export function withOneClosingDisclaimer(text: string): string {
     let at = last[0] - 1;
     while (at >= 0 && /^\s*(?:-{3,}|\*{3,})?\s*$/u.test(lines[at]!)) at -= 1;
     const own = lines[at] ?? "";
-    if (at >= 0 && !(lines[at - 1] ?? "").trim() && own.length < 320 && /charakter\p{L}*\s+(?:wyłącznie\s+)?informacyjn/iu.test(own) && /porad|adwokat|radc/iu.test(own)) blocks.splice(-1, 0, [at, at + 1]);
+    if (at >= 0 && !(lines[at - 1] ?? "").trim() && own.length < 320 && /^\W*(?:\p{L}+\s+){0,3}(?:odpowiedź|informacja|informacje|analiza|opracowanie|materiał|treść|zastrzeżenie)(?!\p{L})/iu.test(own) &&
+      /charakter\p{L}*\s+(?:\p{L}+\s+)?(?:informacyjn|ogóln|edukacyjn|pogląd)|nie\s+(?:zastępuj|stanowi)/iu.test(own) && /porad|adwokat|radc|prawnik/iu.test(own)) blocks.splice(-1, 0, [at, at + 1]);
   }
   if (blocks.length < 2) return text;
   const dropped = new Set(blocks.slice(0, -1).flatMap(([from, to]) => Array.from({ length: to - from }, (_, offset) => from + offset)));

@@ -31,6 +31,10 @@ describe("verifiedClaimLabel: kilka przepisów z jednej strony ELI", () => {
     expect(verifiedClaimLabel(PAGE, "przepisy art. 780–790 KPC ✅ ", one("art. 787 KPC"))).toBe("art. 787 KPC");
     expect(verifiedClaimLabel(PAGE, "Klauzulę nadaje się po wykazaniu zgody. ✅ ", one("art. 787 KPC"))).toBe("art. 787 KPC");
     expect(verifiedClaimLabel(PAGE, "Oznaczenie deepfake: art. 50 ust. 4 AI Act ✅ ", one("art. 50 ust. 1 AI Act"))).toBe("art. 50 AI Act");
+    const act = ["art. 50 ust. 2 rozporządzenia (UE) 2024/1689", "art. 99 ust. 4 rozporządzenia (UE) 2024/1689"].map((claim) => ({ claim, url: PAGE }));
+    expect(verifiedClaimLabel(PAGE, "Rozmowa z AI: art. 50 ust. 1 AI Act ✅ ", act)).toBe("art. 50 rozporządzenia (UE) 2024/1689");
+    expect(verifiedClaimLabel(PAGE, "Oznakowanie: art. 50 ust. 2 AI Act ✅ ", act)).toBe("art. 50 ust. 2 rozporządzenia (UE) 2024/1689");
+    expect(verifiedClaimLabel(PAGE, "Dla MŚP kwota niższa (art. 99 ust. 6 AI Act ✅ ", act)).toBe("art. 99 rozporządzenia (UE) 2024/1689");
     expect(verifiedClaimLabel(PAGE, "art. 50 ust. 1 i 4 AI Act ✅ ", one("art. 50 ust. 1 AI Act"))).toBe("art. 50 ust. 1 AI Act");
   });
 });

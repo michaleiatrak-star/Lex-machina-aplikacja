@@ -28,7 +28,7 @@ export function verifiedClaimLabel(url: string, before: string, sources: SourceC
   const written = provisionKey(text);
   let exact: { claim: string; at: number; length: number } | null = null;
   for (const claim of claims) {
-    const key = provisionKey(/art\.\s*\d+[^\n]*?(?=\s+(?:\p{Lu}|u\.|ustaw|kodeks)|$)/iu.exec(claim)?.[0] ?? "");
+    const key = provisionKey(/[Aa]rt\.\s*\d+[^\n]*?(?=\s+(?:\p{Lu}|u\.|[Uu]staw|[Kk]odeks|rozporz|dyrekt|z\s)|$)/u.exec(claim)?.[0] ?? "");
     if (!key) continue;
     const at = lastProvision(written, key);
     if (at >= 0 && (!exact || at > exact.at || (at === exact.at && key.length > exact.length))) exact = { claim, at, length: key.length };
