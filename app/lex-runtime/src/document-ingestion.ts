@@ -68,6 +68,8 @@ export interface OcrEngine {
     // Called with the number of pages finished so far.
     onPage?: (done: number) => void
   ): Promise<OcrPageResult[]>;
+  /** Whether all these pages can be read at no cost to the user's computer (kept in the repository, prepared-ocr.ts). */
+  holdsPages?(data: Uint8Array, pages: number[]): boolean;
 }
 
 export type IngestedPage = {

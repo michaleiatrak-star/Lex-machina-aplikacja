@@ -325,10 +325,10 @@ const ABBREVIATION_DEFINED =
 const ABBREVIATION_LISTED =
   /(?<![\p{L}\d.])(\p{Lu}[\p{L}]{1,7}|(?:\p{L}{1,3}\.\s?){2,8})\s*(?:[–—-]|=)\s*ustaw(?:a|y|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().,;:\n]{6,200}?)\s*(?=[().,;:\n]|$)/gmu;
 // The abbreviation right after an article: "art. 7 UTH", "art. 7 u.t.h."; a heading in capitals is none.
-const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{3,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
+const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{2,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
 // "art. 10 ust. 1 pkt 2 ustawy" and no name after it.
 const ACT_NAMED_STATUTE = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*ustawy(?!\p{L})(?!\s*(?:\(|[–—-]|(?:z|o|Prawo|Kodeks|Ordynacja)(?![\p{L}])))/u;
-const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|mn|cyt|dz|dzu|ver|eli|isap|sn|nsa|wsa|tsue|tk|etpc|saos)$/u;
+const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|mn|cyt|dz|dzu|ver|eli|isap|sn|nsa|wsa|tsue|tk|etpc|saos|sa|so|sr|ue|we|rp)$/u;
 const abbreviationKey = (value: string): string => value.replace(/[.\s]/gu, "").toLocaleLowerCase("pl");
 
 // "ustawy z dnia 8 marca 2013 r. o przeciwdziałaniu …": the act's full name, up to the bracket or the end of the phrase.
@@ -1262,6 +1262,34 @@ function mapLabelRecord(ledger: VerificationLedger, reference: DetectedLegalRefe
     same.filter((record) => record.evidence && units && evidenceHasUnits(record.evidence, units)).at(-1);
 }
 
+/**
+ * "art. 53 § 1 PPSA" with "art. 53 PPSA" read, "art. 9 ust. 2 lit. a RODO" with "art. 9 rozporządzenia 2016/679" read: the
+ * same act by its abbreviation, title or number, and the unit stands in the text read. Only the codes of a fixed list had
+ * this, so a read provision was reported as unconfirmed (benchmark cases P04, PL-02 and PL-03, 2026-12-31).
+ */
+function abbreviatedActRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
+  if (reference.kind !== "statute" || reference.claim.trim().replace(CLAIM_UNITS, "") !== "") return undefined;
+  const written = reference.span ?? reference.claim;
+  const at = reference.lineText.indexOf(written);
+  const abbreviation = at < 0 ? null : citedAbbreviation(reference.lineText.slice(at + written.length));
+  const article = /^art\.?\s*\d+[a-z]*(?:\^?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?/iu.exec(reference.claim.trim())?.[0];
+  if (!abbreviation || !article) return undefined;
+  const euCelex = euAct(abbreviation)?.celex;
+  const units = comparableClaim(reference.claim.trim().slice(article.length));
+  const number = escapeRegExp(comparableClaim(article).replace(/^art\s*/u, ""));
+  return ledger.all().filter((record) => {
+    if (record.kind !== "statute" || record.status !== "VERIFIED" || record.asOf || ledger.latest(record.claim)?.status !== "VERIFIED") return false;
+    const act = record.claim.trim().replace(CLAIM_UNITS, "");
+    const readUnits = comparableClaim(record.claim.trim().slice(0, record.claim.trim().length - act.length));
+    if (!act || !`${readUnits} `.startsWith(`${comparableClaim(article)} `)) return false;
+    if (abbreviationKey(act) !== abbreviation && titleInitials(comparableClaim(act)) !== abbreviation && !(euCelex && euAct(act)?.celex === euCelex)) return false;
+    const read = readUnits.slice(comparableClaim(article).length).trim();
+    if (read === units) return true;
+    const whole = !read || new RegExp(`^\\s*art\\.\\s*${number}(?![\\d\\p{L}^])`, "iu").test(record.evidence ?? "");
+    return Boolean(units && record.evidence) && (whole || units.startsWith(`${read} `)) && evidenceHasUnits(record.evidence!, reference.claim.trim().slice(article.length));
+  }).at(-1);
+}
+
 // "korekta art. 331 → 33¹ KC": the article before the arrow is the one corrected away, not a claim
 // (live CLI test 2026-12-20: the CP-1a box's correction note blocked the step on "art. 331 KC").
 function correctedFrom(reference: DetectedLegalReference): boolean {
@@ -1294,6 +1322,9 @@ function otherActAbbreviated(reference: DetectedLegalReference, record: Verifica
   const at = reference.lineText.indexOf(written);
   const abbreviation = at < 0 ? null : citedAbbreviation(reference.lineText.slice(at + written.length));
   if (!abbreviation) return false;
+  // "art. 9 RODO" and "art. 9 rozporządzenia 2016/679": one act by its number.
+  const euCelex = euAct(abbreviation)?.celex;
+  if (euCelex && euAct(record.claim)?.celex === euCelex) return false;
   const act = comparableClaim(record.claim).split(" ").filter((word) => !/^(?:art|ust|pkt|lit|zd)$|\d|§/u.test(word)).join(" ");
   if (abbreviationKey(act).includes(abbreviation)) return false;
   // The letters begin the title's words in their order: "UTH" is the act on "… w transakcjach handlowych".
@@ -1318,11 +1349,11 @@ export class FinalizationGate {
 
     for (const reference of references) {
       if (options.markers === "removed") {
-        const matched = ledger.latest(reference.claim) ?? nationalRecord(ledger, reference) ?? soleCoveringVerifiedRecord(ledger, reference) ?? caseSignatureRecord(ledger, reference) ?? articleRecord(ledger, reference) ??
+        const matched = ledger.latest(reference.claim) ?? nationalRecord(ledger, reference) ?? soleCoveringVerifiedRecord(ledger, reference) ?? caseSignatureRecord(ledger, reference) ?? abbreviatedActRecord(ledger, reference) ?? articleRecord(ledger, reference) ??
           // The journal address of a text a provision was read from, as in the marked text below: without it a letter
           // with every provision verified lost its file with the case's data (live pleading 2026-12-22).
           journalSourceRecord(ledger, reference);
-        const record = matched && otherActAbbreviated(reference, matched) ? undefined : matched;
+        const record = matched && otherActAbbreviated(reference, matched) && nationalRecord(ledger, reference) !== matched ? undefined : matched;
         findings.push(
           record?.status === "VERIFIED"
             ? { reference, status: "VERIFIED", record }
@@ -1356,6 +1387,7 @@ export class FinalizationGate {
                 nationalRecord(ledger, candidate) ??
                 caseSignatureRecord(ledger, candidate) ??
                 namedActRecord(ledger, candidate) ??
+                abbreviatedActRecord(ledger, candidate) ??
                 articleRecord(ledger, candidate)
             )
             .filter(
@@ -1405,13 +1437,14 @@ export class FinalizationGate {
         caseSignatureRecord(ledger, reference) ??
         namedActRecord(ledger, reference) ??
         mapLabelRecord(ledger, reference) ??
+        abbreviatedActRecord(ledger, reference) ??
         flattenedIndexRecord(ledger, reference) ??
         articleRecord(ledger, reference) ??
         // "art. 118" bez nazwy aktu, gdy w sesji zweryfikowano ten artykuł tylko jednego aktu ("art. 118 KC").
         journalNamedRecord(ledger, reference) ??
         afterSemicolonRecord(ledger, reference) ??
         (namesOtherAct(reference.lineText) && !coveringActNamedAfter(ledger, reference) ? undefined : soleCoveringVerifiedRecord(ledger, reference) ?? bareUnitRecord(ledger, reference));
-      const record = matched && otherActAbbreviated(reference, matched) ? undefined : matched;
+      const record = matched && otherActAbbreviated(reference, matched) && nationalRecord(ledger, reference) !== matched ? undefined : matched;
       // HARD GATE: no access to a source -> [NIEWERYFIKOWANE], never an
       // unmarked claim. A marked claim without any record is shown marked.
       const ownUnverified = UNVERIFIED_MARKER.test(withoutAttachedMarkers(reference));

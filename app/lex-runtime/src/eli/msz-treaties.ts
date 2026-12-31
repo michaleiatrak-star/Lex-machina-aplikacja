@@ -25,6 +25,15 @@ export function signingDates(title: string): string[] {
   return [...new Set(dates)];
 }
 
+// The base's own date can differ from the title in ELI: the Covenants of DU/1977/167 and 169 are "dnia 19 grudnia 1966 r."
+// there and 16-12-1966 in the base, so the exact day found neither. The Dz.U. publication still decides which one it is.
+const DAYS_AROUND = 7;
+function daysFrom(date: string, days: number): string {
+  const [day, month, year] = date.split("-").map(Number);
+  const moved = new Date(Date.UTC(year!, month! - 1, day! + days));
+  return `${String(moved.getUTCDate()).padStart(2, "0")}-${String(moved.getUTCMonth() + 1).padStart(2, "0")}-${moved.getUTCFullYear()}`;
+}
+
 /** The Polish file of the entry published under this ELI number ("1962/49/238" or "2019/1487"). */
 export function mszTreatyFile(html: string, eli: string): MszTreatyFile | null {
   const [, year, position] = /^DU\/(\d{4})\/(\d+)$/u.exec(eli) ?? [];
@@ -41,7 +50,7 @@ export function mszTreatyFile(html: string, eli: string): MszTreatyFile | null {
   return null;
 }
 
-/** Asks the base one signing date at a time; one request for a usual treaty, never more than MAX_REQUESTS. */
+/** Asks the base for the week around one signing date at a time; one request for a usual treaty, never more than MAX_REQUESTS. */
 export async function findMszTreaty(fetcher: Fetch, act: { eli: string; title: string }, pause: () => Promise<void> = async () => undefined): Promise<MszTreatyFile | null> {
   let left = MAX_REQUESTS;
   for (const kind of KINDS) {
@@ -52,7 +61,7 @@ export async function findMszTreaty(fetcher: Fetch, act: { eli: string; title: s
       const response = await fetcher(`${MSZ_TREATIES}/umowa-${kind}`, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "LexMachina-core-law-index/1.0" },
-        body: new URLSearchParams({ tytulUmowy: "", dataPR: "", dataOD: date, dataDO: date, dataPRppp: "", dataODppp: "", dataDOppp: "", button: "SZUKAJ" }).toString(),
+        body: new URLSearchParams({ tytulUmowy: "", dataPR: "", dataOD: daysFrom(date, -DAYS_AROUND), dataDO: daysFrom(date, DAYS_AROUND), dataPRppp: "", dataODppp: "", dataDOppp: "", button: "SZUKAJ" }).toString(),
         signal: AbortSignal.timeout(TIMEOUT_MS)
       });
       if (!response.ok) throw new Error(`MSZ_HTTP_${response.status}`);

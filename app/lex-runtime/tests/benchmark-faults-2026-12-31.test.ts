@@ -1,8 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { processDocumentCitationMarkers, QUOTE_UNSOURCED_MARKER } from "../src/document-citations.js";
 import { FinalizationGate } from "../src/finalization-gate.js";
 import { isCourtPleading } from "../src/pleading-standard.js";
-import { withOneClosingDisclaimer } from "../src/session-executor.js";
+import { routerRulesOnly, withOneClosingDisclaimer } from "../src/session-executor.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 
 const base = { kind: "statute" as const, status: "VERIFIED" as const, sourceTier: "R1" as const, fetchedAt: "2026-12-31T10:00:00Z", toolCallId: "t", verificationMethod: "file_read" as const, evidence: "Artykuł" };
@@ -29,6 +31,33 @@ describe("an abbreviation after an article decides whose article it is", () => {
     const uth = "https://api.sejm.gov.pl/eli/acts/DU/2023/1790/text.pdf";
     expect(recordOf("Odsetki: art. 7 UTH.", ledgerOf(["art. 7 ustawy o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych", uth]), "art. 7")).toBe(uth);
     expect(recordOf("Dane o zdrowiu: art. 9 RODO.", ledgerOf(["art. 9 RODO", RODO]))).toBe(RODO);
+  });
+});
+
+describe("a provision of an act written by its abbreviation", () => {
+  const PPSA = "https://api.sejm.gov.pl/eli/acts/DU/2026/143/text.pdf";
+  const read = (claim: string, sourceUrl: string, evidence: string, status = "VERIFIED") => {
+    const ledger = new VerificationLedger();
+    ledger.add({ ...base, claim, sourceUrl, evidence, status } as never);
+    return ledger;
+  };
+  const deadline = "Art. 53. § 1. Skargę wnosi się w terminie trzydziestu dni. § 2. Jeżeli ustawa nie przewiduje.";
+  const appeal = "Art. 145. § 1. Sąd uwzględniając skargę: 1) uchyla decyzję; 2) stwierdza nieważność. § 2. W sprawach.";
+  const health = "Artykuł 9 Przetwarzanie szczególnych kategorii 1. Zabrania się przetwarzania. 2. Ust. 1 nie ma zastosowania: a) zgoda";
+  it("the article read covers its units, however the act is named", () => {
+    for (const claim of ["art. 53 PPSA", "art. 53 p.p.s.a.", "art. 53 Prawa o postępowaniu przed sądami administracyjnymi"])
+      for (const act of ["PPSA", "p.p.s.a."]) expect(recordOf(`Termin biegnie od doręczenia (art. 53 § 1 ${act}).`, read(claim, PPSA, deadline), "art. 53"), `${claim} / ${act}`).toBe(PPSA);
+    expect(recordOf("Uchylenie: art. 145 § 1 pkt 1 PPSA.", read("art. 145 PPSA", PPSA, appeal), "art. 145")).toBe(PPSA);
+    expect(recordOf("Uchylenie: art. 145 § 1 pkt 1 PPSA.", read("art. 145 § 1 PPSA", PPSA, appeal), "art. 145")).toBe(PPSA);
+    for (const claim of ["art. 9 RODO", "art. 9 rozporządzenia 2016/679"]) expect(recordOf("Dane o zdrowiu (art. 9 ust. 2 lit. a RODO).", read(claim, RODO, health)), claim).toBe(RODO);
+  });
+  it("a unit the text does not have, another act, another article or a failed reading covers nothing", () => {
+    expect(recordOf("Termin (art. 53 § 7 PPSA).", read("art. 53 PPSA", PPSA, deadline), "art. 53")).toBeUndefined();
+    expect(recordOf("Termin (art. 53 § 1 OP).", read("art. 53 PPSA", PPSA, deadline), "art. 53")).toBeUndefined();
+    expect(recordOf("Termin (art. 53 § 1 USG).", read("art. 53 PPSA", PPSA, deadline), "art. 53")).toBeUndefined();
+    expect(recordOf("Termin (art. 53a § 1 PPSA).", read("art. 53 PPSA", PPSA, deadline), "art. 53")).toBeUndefined();
+    const failed = new FinalizationGate().evaluate("Termin (art. 53 § 1 PPSA).", read("art. 53 PPSA", PPSA, deadline, "UNVERIFIED"));
+    expect(failed.findings.some((finding) => finding.reference.claim.startsWith("art. 53") && finding.record?.status === "VERIFIED")).toBe(false);
   });
 });
 
@@ -72,4 +101,9 @@ describe("one closing disclaimer", () => {
     const text = `Pismo organu ma charakter informacyjny i nie jest decyzją.\n\n${full}`;
     expect(withOneClosingDisclaimer(text)).toBe(text);
   });
+});
+
+it("the rule on a choice between two means reaches the model in every step", () => {
+  const router = fs.readFileSync(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana/prawny-router-v3/SKILL.md"), "utf8");
+  expect(routerRulesOnly(router)).toContain("WYBÓR „A CZY B”");
 });

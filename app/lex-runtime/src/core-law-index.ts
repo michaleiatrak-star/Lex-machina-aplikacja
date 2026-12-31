@@ -201,6 +201,12 @@ export function gapsUnchecked(record: Partial<Pick<CoreActRecord, "eli" | "textS
   return record.textSource === "pdf" && !record.gapsChecked && Boolean(record.extractionCheck?.gaps.length) && Number(/^(?:DU|MP)\/(\d{4})\//u.exec(record.eli ?? "")?.[1] ?? 9999) <= 2011;
 }
 
+/** Numbers missing between 1 and the last article. */
+function articleGaps(order: readonly string[]): number[] {
+  const numbers = new Set(order.map((id) => Number.parseInt(id, 10)));
+  return Array.from({ length: Math.max(0, ...numbers) }, (_, index) => index + 1).filter((number) => !numbers.has(number));
+}
+
 /** Kopia sprzed kotwic jednostek: link bez kotwicy, do ponownego pobrania. */
 /** A copy read before 2026-12-27 from a file with whole pages of the issue (until 2011): it may hold the next act's provisions as its own. */
 export function sharedPagesUnchecked(record: Partial<Pick<CoreActRecord, "eli" | "textSource" | "ownPages">>): boolean {
@@ -2560,6 +2566,10 @@ export class CoreLawIndex {
     // A few picture pages in the middle of the text, with articles missing from the numbering just there (ECHR,
     // DU/1993/284: 5 of 17 pages, art. 3-5 and 11-16): read by OCR too; without it the text stays as it was.
     const lost = !isScan && scanned.length <= OCR_MAX_PAGES && articlesLostOnBlankPages(pageTexts, scanned);
+    if (!isScan && !lost && Number(/\/(\d{4})\//u.exec(eli)?.[1] ?? 9999) <= 2011) {
+      const whole = await this.wholePages(eli, bytes, pageTexts);
+      if (whole) return { text: whole.filter(Boolean).join("\n"), pages: extracted.pages, ocrPages: whole.map((_, index) => index + 1), pageTexts: whole, blankPages: scanned.length };
+    }
     if (!isScan && (!lost || !this.ocr)) {
       if (!joined()) throw new Error("PDF w ELI nie zawiera tekstu.");
       return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length };
@@ -2668,6 +2678,21 @@ export class CoreLawIndex {
     pageTexts.splice(0, pageTexts.length, ...consecutiveHeadings(own));
     fs.rmSync(cacheFile, { force: true });
     return { text: joined(), pages: extracted.pages, ocrPages: images.filter((page) => typeof cached[page] === "string" && cached[page] !== layers[page - 1]), pageTexts, blankPages: scanned.length };
+  }
+
+  /**
+   * A pre-war act whose text layer lost articles (DU/1946/279: 11 of 44) is read from the images of all its pages, when
+   * those pages are kept in the repository. The reading replaces the layer only when it has every article the layer
+   * has and some of the missing ones.
+   */
+  private async wholePages(eli: string, bytes: Uint8Array, layer: string[]): Promise<string[] | null> {
+    const pages = layer.map((_, index) => index + 1);
+    const held = splitArticles(repairGapHeadings(layer).filter(Boolean).join("\n")).order;
+    if (!this.ocr?.holdsPages || !articleGaps(held).length || !this.ocr.holdsPages(bytes, pages)) return null;
+    const raw = (await this.ocr.recognizePages(bytes, pages)).map((result) => scanText(result));
+    const read = consecutiveHeadings(withoutNeighbourActs(raw.map((page) => stripPdfPageHeaders(page).trim()), raw, eli));
+    const order = splitArticles(repairGapHeadings(read).filter(Boolean).join("\n")).order;
+    return held.every((id) => order.includes(id)) && articleGaps(order).length < articleGaps(held).length ? read : null;
   }
 
   /** The treaty's scan from the MSZ base; null when it is not there or the base does not answer (asked again in a day). */

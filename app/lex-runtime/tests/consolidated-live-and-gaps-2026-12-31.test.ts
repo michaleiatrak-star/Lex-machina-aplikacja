@@ -1,8 +1,13 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { articleWording } from "../src/core-law-footnotes.js";
-import { articlesLostOnBlankPages, gapsUnchecked } from "../src/core-law-index.js";
+import { articlesLostOnBlankPages, CoreLawIndex, gapsUnchecked } from "../src/core-law-index.js";
 import { FinalizationGate, markUnverifiedReferences } from "../src/finalization-gate.js";
 import { repairGapHeadings } from "../src/gap-headings.js";
+import { PreparedOcr } from "../src/prepared-ocr.js";
 import { claimOutside, OfficialLegalSourceVerifier } from "../src/legal-source-verifier.js";
 import { pendingAmendmentLines } from "../src/sejm-pending-acts.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
@@ -42,6 +47,41 @@ describe("articles lost in an old PDF", () => {
     expect(gapsUnchecked(old)).toBe(true);
     expect(gapsUnchecked({ ...old, gapsChecked: true })).toBe(false);
     expect(gapsUnchecked({ ...old, eli: "DU/2020/1" })).toBe(false);
+  });
+});
+
+describe("an old act whose text layer lost articles", () => {
+  const words = (number: number) => `Art. ${number}.\nPrzepis numer ${number} o zagospodarowaniu gruntów i budynków państwowych.`;
+  const layer = [`${words(1)}\n${words(2)}`, `${words(5)}\n${words(6)}`];
+  async function read(kept: string[] | null, eli = "DU/1946/279") {
+    const store = fs.mkdtempSync(path.join(os.tmpdir(), "lex-gaps-"));
+    try {
+      const pdf = "%PDF-old";
+      const pages = path.join(store, "pages");
+      fs.mkdirSync(pages);
+      if (kept) fs.writeFileSync(path.join(pages, `${createHash("sha256").update(pdf).digest("hex")}.json`), JSON.stringify({ pages: Object.fromEntries(kept.map((text, index) => [index + 1, text.split("\n").map((line) => [line])])) }));
+      const index = new CoreLawIndex(
+        store,
+        async (url) => (/\/references$/u.test(url) ? Response.json({}) : /text\.pdf$/u.test(url) ? new Response(pdf) : Response.json({ title: "Dekret o próbie", type: "Dekret", status: "obowiązujący", textPDF: true, textHTML: false })),
+        { extract: async () => ({ text: "", pages: 2, bytes: 8, pageTexts: layer }) } as never,
+        () => Date.parse("2026-12-31T12:00:00Z"),
+        0,
+        new PreparedOcr(pages)
+      );
+      return await (index as unknown as { fetchAct(eli: string): Promise<{ articleOrder: string[]; textSource: string }> }).fetchAct(eli);
+    } finally {
+      fs.rmSync(store, { recursive: true, force: true });
+    }
+  }
+  it("is read from the kept images of its pages when they give the missing articles", async () => {
+    expect(await read([`${words(1)}\n${words(2)}\n${words(3)}`, `${words(4)}\n${words(5)}\n${words(6)}`])).toMatchObject({ articleOrder: ["1", "2", "3", "4", "5", "6"], textSource: "ocr" });
+  });
+  it("keeps its layer without the pages, when the images lose an article, and in a newer act", async () => {
+    const kept = { articleOrder: ["1", "2", "5", "6"], textSource: "pdf" };
+    expect(await read(null)).toMatchObject(kept);
+    expect(await read([`${words(1)}\n${words(3)}`, `${words(4)}\n${words(5)}\n${words(6)}`])).toMatchObject(kept);
+    expect(await read([layer[0]!])).toMatchObject(kept);
+    expect(await read([`${words(1)}\n${words(2)}\n${words(3)}`, `${words(4)}\n${words(5)}\n${words(6)}`], "DU/2020/279")).toMatchObject(kept);
   });
 });
 
