@@ -57,7 +57,7 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
   for (let pass = 0; pass < (fullCatalog ? 30 : 6) && Date.now() - started < maxMinutes * 60_000; pass += 1) {
     const left = missing().map((act) => act.eli);
     if (pass > 0 && left.length === 0) break;
-    await index.refresh(pass === 0 ? (options.only?.length ? { force: true, only: options.only } : {}) : { force: true, only: left });
+    await index.refresh(pass === 0 ? (options.only?.length ? { force: true, only: options.only } : { allUpgrades: true }) : { force: true, only: left });
     const scans = pass === 0 ? index.summaries().filter((act) => wanted(act) && scanOnly(act)).map((act) => act.eli) : [];
     if (scans.length) await index.refresh({ force: true, only: scans });
     if (missing().length === 0) break;

@@ -1041,7 +1041,7 @@ type RefreshOptions = {
   // Limit the run to these map ELIs.
   only?: string[];
   // The second attempt at the acts whose connection was cut in this run.
-  repeated?: boolean;
+  repeated?: boolean; allUpgrades?: boolean;
 };
 
 type IndexState = {
@@ -2457,7 +2457,7 @@ export class CoreLawIndex {
         held !== null &&
         needsAnchorUpgrade(held) &&
         (options.force || !state.retryAt || Date.parse(state.retryAt) <= this.now()) &&
-        (Boolean(options.only?.includes(ref.eli)) || anchorUpgrades < (sharedPagesUnchecked(held) ? SHARED_PAGES_PER_RUN : ANCHOR_UPGRADES_PER_RUN));
+        (Boolean(options.only?.includes(ref.eli)) || options.allUpgrades || anchorUpgrades < (sharedPagesUnchecked(held) ? SHARED_PAGES_PER_RUN : ANCHOR_UPGRADES_PER_RUN));
       if (upgrade) anchorUpgrades += 1;
       const checkDue =
         downloaded &&
