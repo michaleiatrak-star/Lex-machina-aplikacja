@@ -16,7 +16,7 @@ describe("the chronology in automatic mode (live test 2026-12-22)", () => {
   it("an article with the text's own abbreviation is that statute's, never the code's of the answer", () => {
     expect(detectLegalReferences(text).map((item) => item.claim)).toContain(`art. 7 ust. 1 ${TITLE}`);
     const other = detectLegalReferences("Podstawą kary jest art. 483 § 1 KC.\nWYJ-GATE (art. 7 UTH)").map((item) => item.claim);
-    expect(other).toContain("art. 7");
+    expect(other).toContain("art. 7 UTH");
     expect(other).not.toContain("art. 7 KC");
   });
 

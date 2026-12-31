@@ -37,4 +37,12 @@ describe("a quote followed by its statute is not a case-document quote (contract
       "Protokół podpisała powódka.\n- **ŁA-4 na T1:** pozew: „wszystko pochodzi z jednego dokumentu Spółdzielni”. Riposta: dokument zaprzecza interesowi autora."
     ]) expect(processDocumentCitationMarkers(text, [contract as never]).text, text).not.toContain(QUOTE_UNSOURCED_MARKER);
   });
+
+  it("an answer or a defence foreseen by the analysis is no quote from the files (own runs 2026-12-31)", () => {
+    for (const text of [
+      "Oparcie: protokół pkt 1 i 2. Siła: mocna.\nZagrożenie: „Nie byłam upoważniona do odbioru tych prac”.",
+      "Powód ma protokół. Najbardziej prawdopodobna obrona: „zawinił bank, a nie wykonawca prac”."
+    ]) expect(processDocumentCitationMarkers(text, [contract as never]).text, text).not.toContain(QUOTE_UNSOURCED_MARKER);
+    expect(processDocumentCitationMarkers("Zagrożenie: pozwany napisał w e-mailu: „nie zapłacę ani złotówki za te prace”.", [contract as never]).text).toContain(QUOTE_UNSOURCED_MARKER);
+  });
 });

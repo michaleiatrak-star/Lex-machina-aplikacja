@@ -49,3 +49,28 @@ describe("typ umowy bez czasownika (2026-12-19)", () => {
     expect(decide("Deweloper nie wykonał umowy, mieszkanie ma wady", [])?.primary ?? null).not.toBe("analizator-umow-v1");
   });
 });
+
+// Benchmark 02 run, 2026-12-31: "klauzula" of a court or an office sent the question to the contract skill.
+describe("klauzula na orzeczeniu to nie klauzula umowna", () => {
+  const live = new TurnRouter(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana"));
+  it.each([
+    "Czy decyzji o warunkach zabudowy nadaje się klauzulę ostateczności?",
+    "Jaką klauzulę daje się decyzji wójta: ostateczności czy prawomocności?",
+    "Kiedy sąd nadaje klauzulę prawomocności postanowieniu spadkowemu?",
+    "Kto nadaje klauzulę natychmiastowej wykonalności?"
+  ])("%s", (message) => {
+    expect(live.route(message)).toMatchObject({ legal: true });
+    expect(live.route(message).executive).not.toBe("analizator-umow-v1");
+  });
+  it("umowa i pismo zostają przy swoich skillach", () => {
+    expect(live.route("Czy klauzula zakazu konkurencji w umowie B2B jest dopuszczalna?").executive).toBe("analizator-umow-v1");
+    expect(live.route("Napisz wniosek o nadanie klauzuli wykonalności nakazowi zapłaty").executive).toBe("pisma-proste-v2");
+  });
+  it("zakup nieruchomości przez cudzoziemca to najpierw prawo administracyjne", () => {
+    expect(live.route("Cudzoziemiec kupuje dom, czy musi mieć zezwolenie na nabycie nieruchomości?").domains[0]).toMatch(/^dr-05/);
+    expect(live.route("Kupiłem nieruchomość od obywatela Polski, wady ukryte").domains[0]).toMatch(/^dr-02/);
+  });
+  it("tytuły konwencji nie robią ze słowa samorządu słowa ogólnego", () => {
+    expect(live.route("Pracownik samorządowy, nabór na stanowisko urzędnicze").domains[0]).toMatch(/^dr-08/);
+  });
+});

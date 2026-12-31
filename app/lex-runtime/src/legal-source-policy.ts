@@ -94,6 +94,10 @@ const R1_HOSTS =
     "sejm.gov.pl",
     "www.sejm.gov.pl",
     "eur-lex.europa.eu",
+    // The UN's and the ICJ's own texts (un-text-verifier.ts).
+    "legal.un.org",
+    "documents.un.org",
+    "www.icj-cij.org",
     "uodo.gov.pl",
     "www.uodo.gov.pl",
     "monitorpolski.gov.pl",

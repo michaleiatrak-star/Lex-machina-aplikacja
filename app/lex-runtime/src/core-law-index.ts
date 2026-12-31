@@ -1,3 +1,6 @@
+import { replacedTreatyText, treatyByName } from "./treaty-names.js";
+import { repairGapHeadings, undamagedId } from "./gap-headings.js";
+import { annexStart, withoutQuotedHtmlUnits } from "./consolidated-text-body.js";
 import { userWork } from "./user-work.js";
 import { ActResolver, clausesOfAct, CollisionIndex, COLLISION_FILE_VERSION, structureOf, type CollisionClause, type CollisionFile } from "./collision-clauses.js";
 import { chosenRagDir } from "./rag-location.js";
@@ -5,6 +8,7 @@ import { todayWarsaw } from "./warsaw-date.js";
 import { FRESHNESS_MAX_AGE_MS } from "./verification-ledger.js";
 import {
   CoreLawSearchIndex,
+  searchStems,
   type SearchHit,
   type SearchableArticle
 } from "./core-law-search.js";
@@ -34,9 +38,9 @@ import {
 } from "./source-anchor.js";
 import { activeJurisdictionPack, corpusFile, jurisdictionDomainMap, isDomainSkill, lawBaseClosed, listJurisdictions } from "./jurisdiction.js";
 import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./eli-changes.js";
-import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
+import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, plainRefs, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
-import { findMszTreaty, MSZ_TREATIES } from "./eli/msz-treaties.js";
+import { findMszTreaty, MSZ_SEARCH, MSZ_TREATIES } from "./eli/msz-treaties.js";
 import { consecutiveHeadings, isTreaty, linesByColumn, polishPart, polishTextWhole, foreignPage, translationProbes, treatyHeading } from "./eli/treaty-text.js";
 
 // The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
@@ -64,6 +68,9 @@ export type CoreActRef = {
   labels: string[];
   domains: string[];
   notes: string[];
+  // In force without a consolidated text and in no map (eli-catalog.ts plainRefs): searched and named
+  // after the acts of the maps, a scan of it read only when the act is asked for.
+  plain?: "TREATY" | "STATUTE";
 };
 
 export type CoreActRecord = {
@@ -97,7 +104,9 @@ export type CoreActRecord = {
   // Read without the provisions of the neighbouring acts printed on the same pages (withoutNeighbourActs).
   ownPages?: true;
   // A treaty without articles in ELI, looked for in the MSZ treaty base.
-  mszChecked?: true;
+  mszChecked?: true | typeof MSZ_SEARCH;
+  // Read with the damaged headings and picture pages of a gap in the numbering put right (gap-headings.ts).
+  gapsChecked?: true;
   pages?: number;
   fetchedAt: string;
   sourceUrl: string;
@@ -151,6 +160,7 @@ export type CoreActSummary = {
   origin: "MAP" | "VERIFIED" | "USER";
   addedAt: string | null;
   addedBy: string | null;
+  plain?: CoreActRef["plain"];
 };
 
 /**
@@ -163,8 +173,10 @@ const NOT_IN_FORCE = /uchylon|wygaśnięcie|nieobowiązując/iu;
 
 export function coreLawEliCaution(
   act: Pick<CoreActSummary, "amendmentsAfter" | "pendingConsolidated" | "pendingAmendments"> &
-    Partial<Pick<CoreActSummary, "textSource" | "notYetInForce" | "status">>
+    Partial<Pick<CoreActSummary, "eli" | "textSource" | "notYetInForce" | "status">>
 ): string | null {
+  const replaced = act.eli ? replacedTreatyText(act.eli) : null;
+  if (replaced) return replaced;
   if (act.status && NOT_IN_FORCE.test(act.status)) {
     return `akt nieobowiązujący według ELI (${act.status})`;
   }
@@ -192,16 +204,27 @@ export type CoreLawUseCheck = {
   error?: string;
 };
 
+/** A copy of an old PDF with articles missing from the numbering, read before 2026-12-31: the Constitution had lost 12, the ECHR 11. */
+export function gapsUnchecked(record: Partial<Pick<CoreActRecord, "eli" | "textSource" | "gapsChecked" | "extractionCheck">>): boolean {
+  return record.textSource === "pdf" && !record.gapsChecked && Boolean(record.extractionCheck?.gaps.length) && Number(/^(?:DU|MP)\/(\d{4})\//u.exec(record.eli ?? "")?.[1] ?? 9999) <= 2011;
+}
+
+/** Numbers missing between 1 and the last article. */
+function articleGaps(order: readonly string[]): number[] {
+  const numbers = new Set(order.map((id) => Number.parseInt(id, 10)));
+  return Array.from({ length: Math.max(0, ...numbers) }, (_, index) => index + 1).filter((number) => !numbers.has(number));
+}
+
 /** Kopia sprzed kotwic jednostek: link bez kotwicy, do ponownego pobrania. */
 /** A copy read before 2026-12-27 from a file with whole pages of the issue (until 2011): it may hold the next act's provisions as its own. */
 export function sharedPagesUnchecked(record: Partial<Pick<CoreActRecord, "eli" | "textSource" | "ownPages">>): boolean {
   return record.textSource === "pdf" && !record.ownPages && Number(/^(?:DU|MP)\/(\d{4})\//u.exec(record.eli ?? "")?.[1] ?? 9999) <= 2011;
 }
 
-export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked" | "eli" | "ownPages">>): boolean {
-  if (sharedPagesUnchecked(record)) return true;
+export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked" | "eli" | "ownPages" | "gapsChecked" | "extractionCheck">>): boolean {
+  if (sharedPagesUnchecked(record) || gapsUnchecked(record)) return true;
   if (record.textSource === "ocr") return !record.ocrColumns;
-  if (record.title && treatyWithoutText({ ...record, title: record.title, type: record.type ?? null })) return !record.mszChecked;
+  if (record.title && treatyWithoutText({ ...record, title: record.title, type: record.type ?? null })) return record.mszChecked !== MSZ_SEARCH;
   return (
     (record.extraction ?? 0) < EXTRACTION_VERSION &&
     (record.textSource === "html" || record.textSource === "pdf") &&
@@ -518,40 +541,7 @@ const EXTRACTION_VERSION = 5;
 // Odczyt PDF w kopii: pdf.js (warstwa tekstowa), wiersze i elementy łączone geometrią.
 const PDF_EXTRACTOR = "pdf.js-lines/2";
 
-/**
- * HTML ELI obwieszczenia t.j.: część obwieszczenia to bloki id="pass_N" z przytoczonymi
- * przepisami ustaw zmieniających (np. „Art. 5. Ustawa wchodzi w życie…” w KSH t.j. 2024/18),
- * które jako pierwsze wystąpienie numeru zastępowały artykuły aktu. Usuwa te bloki.
- */
-export function withoutQuotedHtmlUnits(html: string): string {
-  const open = /<div\b[^>]*\sid="pass_\d+"[^>]*>/giu;
-  let out = "";
-  let cursor = 0;
-  for (let match = open.exec(html); match; match = open.exec(html)) {
-    if (match.index < cursor) continue;
-    const tags = /<\/?div\b[^>]*>/giu;
-    tags.lastIndex = match.index;
-    let depth = 0;
-    let end = html.length;
-    for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
-      depth += tag[0].startsWith("</") ? -1 : 1;
-      if (depth === 0) {
-        end = tag.index + tag[0].length;
-        break;
-      }
-    }
-    out += html.slice(cursor, match.index);
-    cursor = end;
-    open.lastIndex = end;
-  }
-  return out + html.slice(cursor);
-}
-
-/** Początek załącznika obwieszczenia t.j. (tekst ustawy); -1, gdy go nie ma. */
-function annexStart(text: string): number {
-  const match = /(?:^|\n)[ \t]*Załącznik\s+do\s+obwieszczenia\b/u.exec(text);
-  return match ? match.index + (match[0].startsWith("\n") ? 1 : 0) : -1;
-}
+export { withoutQuotedHtmlUnits };
 
 export function htmlToText(html: string): string {
   return html
@@ -799,6 +789,19 @@ export function unitCount(record: { articleOrder: string[]; text?: string | null
 }
 
 /** Articles or paragraphs printed in a text. */
+/**
+ * The share of words with a sign inside them, a capital after a small letter or signs alone. Whole acts have under 1%,
+ * the worst readable ones about 10%; from 12% on the words themselves are wrong (DU/1988/65: 39%, DU/1984/247: 24%).
+ */
+export function damagedLayer(text: string): boolean {
+  const words = text.split(/\s+/u).filter(Boolean);
+  if (words.length < 100) return false;
+  const broken = words.filter((word) =>
+    /\p{L}[^\p{L}\p{N}\s\-–—./()„”"'’*,:;&+@]+\p{L}/u.test(word) || /\p{Ll}\p{Lu}/u.test(word) || /^[,.;:'’!~^•\\]+[\p{L}\p{N}]/u.test(word) ||
+    (/^[^\p{L}\p{N}§]+$/u.test(word) && !/^[–\-—*/„”()|]+$/u.test(word)));
+  return broken.length / words.length >= 0.12;
+}
+
 function textUnits(text: string): number {
   return unitCount({ articleOrder: splitArticles(text).order, text });
 }
@@ -821,6 +824,16 @@ export function wholeActBeforeForms(pageTexts: string[], scanned: number[]): boo
     numbers.every((number, index) => index === 0 || number === numbers[index - 1] || number === numbers[index - 1]! + 1) &&
     /wchodzi\s+w\s+życie/u.test(articles[order.at(-1)!] ?? "")
   );
+}
+
+/** Do the article numbers skip some across a page without text? */
+export function articlesLostOnBlankPages(pageTexts: string[], scanned: number[]): boolean {
+  const numbers = pageTexts.map((page) => splitArticles(`${page}\n`).order.map((id) => Number.parseInt(id, 10)));
+  return scanned.some((page) => {
+    const before = numbers.slice(0, page - 1).flat().at(-1);
+    const after = numbers.slice(page).flat()[0];
+    return before !== undefined && after !== undefined && after > before + 1;
+  });
 }
 
 /**
@@ -851,7 +864,7 @@ export function withoutNeighbourActs(pageTexts: string[], printed: string[], eli
     [...(printed[page] ?? "").matchAll(/Poz\.[ \t]*(\d+)[ \t]*(?:i|[-–—,])[ \t]*(?:\d+[ \t]*i[ \t]*)?(\d+)/gu)].some((match) => Number(match[1]) <= item && item <= Number(match[2]));
   const provision = /(?:^|\n)[ \t]*(?:§|Art\.)[ \t]*(\d+)/u;
   const heading = (page: string, item: number, following = ""): number => {
-    const at = new RegExp(`(?:^|\\n)[\\s\u2063]*${item}[ \\t]*\\n[^\\p{L}\\d]*${ACT_HEADING}`, "u").exec(page)?.index ?? -1;
+    const at = new RegExp(`(?:^|\\n)[\\s\u2063]*${item}\\.?[ \\t]*\\n[^\\p{L}\\d]*${ACT_HEADING}`, "u").exec(page)?.index ?? -1;
     // The act's own provisions can begin on its second page.
     return at >= 0 && (provision.exec(page.slice(at)) ?? provision.exec(following))?.[1] === "1" ? at : -1;
   };
@@ -934,6 +947,18 @@ const CODE_NAMES: Record<string, string> = {
   op: "Ordynacja podatkowa"
 };
 
+// Words of a title that name no act in particular.
+const TITLE_COMMON = new Set(searchStems("ustawa dekret umowa międzynarodowa konwencja protokół porozumienie traktat układ statut sporządzona sporządzony sporządzone podpisana podpisany podpisane przyjęta dnia roku między pomiędzy Rzeczpospolita Polska Polską Polskiej Ludowej Rządem Rządu Republiki Republiką stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia niektórych oraz sprawie dotycząca"));
+
+/** Whether a query names an act: every distinctive word of a short title, at least two of a long one. */
+export function namesPlainAct(query: string, title: string): boolean {
+  const asked = new Set(searchStems(query));
+  const own = [...new Set(searchStems(title))].filter((stem) => !TITLE_COMMON.has(stem) && !/^\d+$/u.test(stem));
+  if (!own.length) return false;
+  const shared = own.filter((stem) => asked.has(stem)).length;
+  return shared >= Math.min(own.length, 2) && shared * 3 >= Math.min(own.length, 9);
+}
+
 export function normalizeForSearch(value: string): string {
   return value
     .normalize("NFD")
@@ -983,6 +1008,8 @@ type ActState = {
   unavailable?: string | null;
   // Strona skanu, na której OCR się zatrzymał, i ile razy z rzędu.
   // since: the rule of what is read; a page given up under an older one is tried again at once.
+  // A scan of an act without a consolidated text, not read yet: SHA-256 of its file.
+  scanWaits?: string | null;
   ocrFailed?: { page: number; count: number; since?: number } | null;
   // The act's history in ELI from its promulgation (relations of the act itself, not of its t.j.):
   // every amending act, every consolidated text, the acts that repealed it (user 2026-12-11).
@@ -1017,7 +1044,7 @@ type RefreshOptions = {
   // Limit the run to these map ELIs.
   only?: string[];
   // The second attempt at the acts whose connection was cut in this run.
-  repeated?: boolean;
+  repeated?: boolean; allUpgrades?: boolean;
 };
 
 type IndexState = {
@@ -1170,7 +1197,8 @@ export function builtInCoreLawDir(env: NodeJS.ProcessEnv = process.env): string 
 /** Błąd, którego ponowienie za godzinę nic nie zmieni (np. ELI nie ma tekstu aktu). */
 class CoreLawPermanentError extends Error {
   // noText: ELI nie ma tekstu aktu (stan UNAVAILABLE, nie "błąd pobierania").
-  constructor(message: string, readonly noText = false) {
+  // scan: the file is a picture and its pages are not read (SHA-256 of the file).
+  constructor(message: string, readonly noText = false, readonly scan?: string) {
     super(message);
   }
 }
@@ -1227,6 +1255,8 @@ function treatyIssuePageOnly(act: Pick<CoreActRecord, "title" | "type" | "pages"
 const TREATY_ISSUE_PAGE = "ELI udostępnia tylko stronę numeru Dz.U. ze spisem treści; tekstu umowy międzynarodowej tam nie ma.";
 
 // Trwały błąd pobrania jest ponawiany raz na dobę, nie przy każdym cyklu.
+export const SCAN_WAITS = "ELI ma dla tego aktu tylko skan. Aplikacja odczyta go, gdy akt będzie potrzebny w sprawie.";
+const SCAN_WAITS_RETRY_MS = 90 * 24 * 60 * 60 * 1000;
 const PERMANENT_RETRY_MS = 24 * 60 * 60 * 1000;
 // Reasons given up to 0.2.117, also for regulations whose text the program held: tried again at once.
 const FORMER_NO_TEXT = /(?:bez tekstu artykułów|; załącznika nie ma w ELI)\.$/u;
@@ -1260,6 +1290,11 @@ export class CoreLawIndex {
   private state: IndexState = { acts: {}, blockedUntil: null };
   private readonly cache = new Map<string, CoreActRecord>();
   private searchIndex: CoreLawSearchIndex | null = null;
+  // The acts without a consolidated text apart: the ranking of the others stays as it was.
+  private plainIndex: CoreLawSearchIndex | null = null;
+  // The act being read is a plain one nobody asked for: its scan waits (hours of OCR for some 1000 treaties).
+  private scansWait = false;
+  private plainAct = false;
   private searchStale = true;
   private readonly searchDirty = new Set<string>();
   private searchPreparing: Promise<void> | null = null;
@@ -1315,10 +1350,16 @@ export class CoreLawIndex {
     if (!fullCatalogOn()) return refs;
     const known = new Set(refs.map((ref) => ref.eli));
     const added: CoreActRef[] = [];
-    for (const act of catalogRefs(loadCatalog(this.directory))) {
+    const catalog = loadCatalog(this.directory);
+    for (const act of catalogRefs(catalog)) {
       if (known.has(act.tj) || known.has(act.eli)) continue;
       known.add(act.tj);
       added.push({ eli: act.tj, consolidated: true, labels: [act.title.slice(0, 80)], domains: act.domains, notes: [`katalog ELI: akt bazowy ${act.eli}`] });
+    }
+    for (const act of plainRefs(catalog)) {
+      if (known.has(act.eli)) continue;
+      known.add(act.eli);
+      added.push({ eli: act.eli, consolidated: true, labels: [act.title.slice(0, 80)], domains: act.domains, notes: ["katalog ELI: akt obowiązujący bez tekstu jednolitego"], plain: act.treaty ? "TREATY" : "STATUTE" });
     }
     return [...refs, ...added];
   }
@@ -1456,7 +1497,8 @@ export class CoreLawIndex {
         notYetInForce: (state?.notYetInForce ?? []).filter((item) => item.from > today),
         origin: entry ? (entry.origin === "USER" ? "USER" : "VERIFIED") : "MAP",
         addedAt: entry?.addedAt ?? null,
-        addedBy: entry?.addedBy ?? null
+        addedBy: entry?.addedBy ?? null,
+        ...(ref.plain ? { plain: ref.plain } : {})
       };
     });
   }
@@ -1786,6 +1828,9 @@ export class CoreLawIndex {
   resolve(act: string): CoreActRef | null {
     if (lawBaseClosed("PL")) return null;
     const trimmed = act.trim();
+    // An agreement by the name in use ("KWPT", "CISG"): its official title holds other words.
+    const treaty = treatyByName(trimmed);
+    if (treaty) return this.refOrAmendment(treaty.eli);
     const eli = /^DU\/(\d{4})\/(\d+)$/i.exec(trimmed);
     if (eli) return this.refOrAmendment(`DU/${eli[1]}/${Number(eli[2])}`);
     const dzu = /(\d{4})\s*(?:r\.\s*)?poz\.\s*(\d+)/i.exec(trimmed);
@@ -1803,6 +1848,9 @@ export class CoreLawIndex {
       const text = nameForms(label).text;
       return text.startsWith(name) && /^\s*(?:$|[(—–\-:,+]|art\b)/u.test(text.slice(name.length));
     };
+    const abbreviation = !code && /^\p{Lu}{2,8}$/u.test(trimmed)
+      ? new RegExp(`^(?:Ustawa\\s+(?:o\\s+)?)?${trimmed}\\s*(?:$|[—–\\-:,+(]|art(?![\\p{L}]))|\\(${trimmed}\\)\\s*(?:$|[—–:-])`, "u")
+      : null;
     const words = (name: string) => nameForms(name).words;
     const wantedWords = words(named.replace(/\./g, ""));
     // An act joined after a check but never downloaded names nothing: "KC" led to the code's older t.j.
@@ -1826,6 +1874,9 @@ export class CoreLawIndex {
         }
         const names = raw.map((name) => nameForms(name).compact);
         const exact = names.some((name) => name === wanted);
+        // An abbreviation is an act only where a label gives it as the act's own ("UPP — o prawach pacjenta …", "Ustawa o
+        // VAT", "… (UPEA)"): "MDR" and "SN" mentioned in a label named the VAT act and the act on the common courts.
+        if (abbreviation) return { ref, score: exact ? 2 : raw.some((name) => abbreviation.test(name)) ? 1.5 : 0 };
         // Whole words only: a fragment of a word names nothing.
         const partial = !exact && wantedWords.trim().length > 0 && raw.some((name) => words(name).includes(wantedWords));
         // The name opening a label ("PIT — o podatku dochodowym…", "Ustawa o PIT — …") is that act's name;
@@ -1840,6 +1891,7 @@ export class CoreLawIndex {
       .sort(
         (a, b) =>
           b.score - a.score ||
+          Number(Boolean(a.ref.plain)) - Number(Boolean(b.ref.plain)) ||
           Number(b.ref.consolidated) - Number(a.ref.consolidated) ||
           // The newer consolidated text of the same code.
           eliOrder(b.ref.eli)[0] - eliOrder(a.ref.eli)[0] ||
@@ -1930,26 +1982,30 @@ export class CoreLawIndex {
    */
   private *searchWork(): Generator<void, void> {
     if (this.searchIndex?.worn) this.searchIndex = null;
-    const index = (this.searchIndex ??= new CoreLawSearchIndex());
+    if (this.plainIndex?.worn) this.plainIndex = null;
+    const main = (this.searchIndex ??= new CoreLawSearchIndex());
+    const plainOnes = (this.plainIndex ??= new CoreLawSearchIndex());
     this.searchStale = false;
     const dirty = new Set(this.searchDirty);
     this.searchDirty.clear();
-    const wanted = new Map<string, { files: string[]; read: () => CoreActRecord | null }>();
+    const wanted = new Map<string, { files: string[]; plain: boolean; read: () => CoreActRecord | null }>();
     const summaries = this.distinctSummaries();
     for (const act of summaries) {
       // A regulation held as text was counted with 0 units before paragraphs (2444 in the seed):
       // its copy is read anyway, and the count is put right for the next summaries.
       if (act.articleCount === 0 && !act.fetchedAt) continue;
       const current = this.state.acts[act.eli]?.currentEli ?? act.eli;
-      wanted.set(current, { files: [current, act.eli], read: () => this.readRecord(current) ?? this.readRecord(act.eli) });
+      wanted.set(current, { files: [current, act.eli], plain: Boolean(act.plain), read: () => this.readRecord(current) ?? this.readRecord(act.eli) });
     }
     // An amendment after the t.j. is its own document in RAG.
     for (const act of summaries) {
-      for (const { eli } of act.amendmentsAfter) if (!wanted.has(eli)) wanted.set(eli, { files: [eli], read: () => this.readRecord(eli) });
+      for (const { eli } of act.amendmentsAfter) if (!wanted.has(eli)) wanted.set(eli, { files: [eli], plain: Boolean(act.plain), read: () => this.readRecord(eli) });
     }
-    for (const key of index.sourceKeys()) if (!wanted.has(key)) index.remove(key);
+    for (const key of main.sourceKeys()) if (wanted.get(key)?.plain !== false) main.remove(key);
+    for (const key of plainOnes.sourceKeys()) if (!wanted.get(key)?.plain) plainOnes.remove(key);
     let counted = false;
-    for (const [key, { files, read }] of wanted) {
+    for (const [key, { files, plain, read }] of wanted) {
+      const index = plain ? plainOnes : main;
       if (index.has(key) && !files.some((file) => dirty.has(file))) continue;
       const record = read();
       index.add(key, record ? record.articleOrder.map((id) => ({ eli: record.eli, title: record.title, article: id, text: record.articles[id]! })) : []);
@@ -1987,7 +2043,14 @@ export class CoreLawIndex {
       while (!work.next().done);
     }
     const eli = options.eli ? (this.state.acts[options.eli]?.currentEli ?? options.eli) : undefined;
-    return this.searchIndex!.search(query, { ...(eli ? { eli } : {}), limit: options.limit ?? 10 });
+    const limit = options.limit ?? 10;
+    const hits = this.searchIndex!.search(query, { ...(eli ? { eli } : {}), limit });
+    // An act without a consolidated text answers when the query names it, or nothing else does: 116 tax treaties
+    // with nearly the same articles would otherwise fill every search for a resident's income.
+    const others = this.plainIndex!.search(query, { ...(eli ? { eli } : {}), limit: eli ? limit : limit * 5 })
+      .filter((hit) => eli || !hits.length || namesPlainAct(query, hit.title))
+      .slice(0, limit);
+    return others.length ? [...hits, ...others].sort((a, b) => b.score - a.score).slice(0, limit) : hits;
   }
 
   record(eli: string): CoreActRecord | null {
@@ -2406,7 +2469,7 @@ export class CoreLawIndex {
         held !== null &&
         needsAnchorUpgrade(held) &&
         (options.force || !state.retryAt || Date.parse(state.retryAt) <= this.now()) &&
-        (Boolean(options.only?.includes(ref.eli)) || anchorUpgrades < (sharedPagesUnchecked(held) ? SHARED_PAGES_PER_RUN : ANCHOR_UPGRADES_PER_RUN));
+        (Boolean(options.only?.includes(ref.eli)) || options.allUpgrades || anchorUpgrades < (sharedPagesUnchecked(held) ? SHARED_PAGES_PER_RUN : ANCHOR_UPGRADES_PER_RUN));
       if (upgrade) anchorUpgrades += 1;
       const checkDue =
         downloaded &&
@@ -2431,7 +2494,9 @@ export class CoreLawIndex {
         }
         continue;
       }
-      if (!downloaded && !options.force && !FORMER_NO_TEXT.test(state.unavailable ?? "") && !(state.ocrFailed && state.ocrFailed.since !== OCR_READING_RULE) && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
+      this.scansWait = Boolean(ref.plain) && !options.only?.includes(ref.eli);
+      this.plainAct = Boolean(ref.plain);
+      if (!downloaded && !options.force && !(state.scanWaits && this.ocr?.holdsFile?.(state.scanWaits)) && !FORMER_NO_TEXT.test(state.unavailable ?? "") && !(state.ocrFailed && state.ocrFailed.since !== OCR_READING_RULE) && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
       const apply =
         options.apply === "all" ||
         (Array.isArray(options.apply) && options.apply.includes(ref.eli)) ||
@@ -2458,7 +2523,9 @@ export class CoreLawIndex {
           });
           // Requested runs (a user-added act, "Sprawdź teraz") check ELI
           // relations right away, so amendments after the text are known.
-          if (options.force && ref.consolidated) {
+          // A statute never consolidated is read as first published: what amended it must be known at once.
+          if ((options.force || ref.plain === "STATUTE") && ref.consolidated) {
+            if (ref.plain) state.checkedAt = null;
             await this.pause();
             await this.checkConsolidated(ref, state, apply);
           }
@@ -2482,6 +2549,7 @@ export class CoreLawIndex {
         state.lastError = null;
         state.retryAt = null;
         state.unavailable = null;
+        state.scanWaits = null;
         state.ocrFailed = null;
         consecutiveFailures = 0;
       } catch (error) {
@@ -2491,6 +2559,8 @@ export class CoreLawIndex {
           // Brak tekstu w ELI to nie awaria źródła: nie blokuje pozostałych aktów.
           state.retryAt = new Date(this.now() + PERMANENT_RETRY_MS).toISOString();
           state.unavailable = error.noText ? error.message : null;
+          state.scanWaits = error.scan ?? null;
+          if (error.scan) state.retryAt = new Date(this.now() + SCAN_WAITS_RETRY_MS).toISOString();
           if (error.noText) {
             state.lastError = null;
             if (!this.record(state.currentEli ?? ref.eli)) Object.assign(state, { fetchedAt: null, articleCount: 0 });
@@ -2562,8 +2632,10 @@ export class CoreLawIndex {
     const vocabulary = documentWords(repaired);
     const pageTexts = withoutNeighbourActs(repaired.map((page) => stripPdfPageHeaders(page, vocabulary).trim()), repaired, eli);
     const joined = () => pageTexts.filter(Boolean).join("\n");
+    // A layer full of misread characters is a picture with noise on it: every page is read from its image.
+    const noisy = this.plainAct && !htmlHeld && pageTexts.length <= OCR_MAX_PAGES && damagedLayer(joined());
     const scanned = pageTexts.flatMap((page, index) =>
-      page.replace(/\s+/g, "").length < OCR_MIN_PAGE_CHARS ? [index + 1] : []
+      noisy || page.replace(/\s+/g, "").length < OCR_MIN_PAGE_CHARS ? [index + 1] : []
     );
     const isScan =
       scanned.length > 0 &&
@@ -2571,11 +2643,21 @@ export class CoreLawIndex {
       // "a scan without text" and their text was thrown away (user's list, 2026-12-24).
       (scanned.length * 2 >= pageTexts.length || textUnits(joined()) === 0) &&
       !wholeActBeforeForms(pageTexts, scanned);
-    if (!isScan) {
+    // A few picture pages in the middle of the text, with articles missing from the numbering just there (ECHR,
+    // DU/1993/284: 5 of 17 pages, art. 3-5 and 11-16): read by OCR too; without it the text stays as it was.
+    const lost = !isScan && scanned.length <= OCR_MAX_PAGES && articlesLostOnBlankPages(pageTexts, scanned);
+    if (!isScan && !lost && Number(/\/(\d{4})\//u.exec(eli)?.[1] ?? 9999) <= 2011) {
+      const whole = await this.wholePages(eli, bytes, pageTexts);
+      if (whole) return { text: whole.filter(Boolean).join("\n"), pages: extracted.pages, ocrPages: whole.map((_, index) => index + 1), pageTexts: whole, blankPages: scanned.length };
+    }
+    const sha256 = this.scansWait && (isScan || lost) ? createHash("sha256").update(bytes).digest("hex") : null;
+    const waits = sha256 && !this.ocr?.holdsFile?.(sha256) ? sha256 : null;
+    if (!isScan && (!lost || !this.ocr || waits)) {
       if (!joined()) throw new Error("PDF w ELI nie zawiera tekstu.");
       return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length };
     }
     if (htmlHeld) return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length, scanSkipped: true };
+    if (waits) throw new CoreLawPermanentError(SCAN_WAITS, true, waits);
     if (!this.ocr) {
       throw new CoreLawPermanentError("PDF w ELI jest skanem bez warstwy tekstowej, a lokalny OCR jest niedostępny.");
     }
@@ -2637,6 +2719,13 @@ export class CoreLawIndex {
       fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
       fs.writeFileSync(cacheFile, JSON.stringify(cached));
     };
+    if (lost) {
+      try {
+        for (let start = 0; start < todo.length; start += OCR_BATCH_PAGES) await readPages(todo.slice(start, start + OCR_BATCH_PAGES));
+      } catch {
+        return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length };
+      }
+    }
     let probed = false;
     for (let start = 0; start < todo.length; start += OCR_BATCH_PAGES) {
       const read = readSoFar();
@@ -2672,6 +2761,25 @@ export class CoreLawIndex {
     pageTexts.splice(0, pageTexts.length, ...consecutiveHeadings(own));
     fs.rmSync(cacheFile, { force: true });
     return { text: joined(), pages: extracted.pages, ocrPages: images.filter((page) => typeof cached[page] === "string" && cached[page] !== layers[page - 1]), pageTexts, blankPages: scanned.length };
+  }
+
+  /**
+   * A pre-war act whose text layer lost articles (DU/1946/279: 11 of 44) is read from the images of all its pages, when
+   * those pages are kept in the repository. The reading replaces the layer only when it has every article the layer
+   * has and some of the missing ones.
+   */
+  private async wholePages(eli: string, bytes: Uint8Array, layer: string[]): Promise<string[] | null> {
+    const pages = layer.map((_, index) => index + 1);
+    const held = splitArticles(repairGapHeadings(layer).filter(Boolean).join("\n")).order;
+    // A layer too damaged for a single provision to be found in it (the Convention against Torture, DU/1989/378) is the same case.
+    const illegible = held.length === 0 && textUnits(layer.join("\n")) === 0;
+    if (!this.ocr?.holdsPages || !(illegible || articleGaps(held).length) || !this.ocr.holdsPages(bytes, pages)) return null;
+    const raw = (await this.ocr.recognizePages(bytes, pages)).map((result) => scanText(result));
+    const read = consecutiveHeadings(withoutNeighbourActs(raw.map((page) => stripPdfPageHeaders(page).trim()), raw, eli));
+    const order = splitArticles(repairGapHeadings(read).filter(Boolean).join("\n")).order;
+    // An article read and then cut with the neighbouring act is not lost.
+    const seen = new Set([...order, ...splitArticles(raw.join("\n")).order]);
+    return held.every((id) => seen.has(id) || seen.has(undamagedId(id))) && (illegible ? order.length > 1 : articleGaps(order).length < articleGaps(held).length) ? read : null;
   }
 
   /** The treaty's scan from the MSZ base; null when it is not there or the base does not answer (asked again in a day). */
@@ -2730,7 +2838,7 @@ export class CoreLawIndex {
       } else {
         // Przypisy z dołu stron poza treścią: inaczej wpadały do artykułu kończącego stronę.
         const split = extractPageFootnotes(pdf.pageTexts);
-        pageTexts = split.pages;
+        pageTexts = repairGapHeadings(split.pages);
         body = pageTexts.filter(Boolean).join("\n");
         footnotes = split.footnotes;
         pdfSha256 = createHash("sha256").update(bytes).digest("hex");
@@ -2756,6 +2864,15 @@ export class CoreLawIndex {
           sourceUrl = scan.url;
           pdfSha256 = scan.sha256;
         }
+      }
+    }
+    // Two languages side by side: the Polish text alone, when it keeps every article (the ECHR's art. 2 held a page of English).
+    if (isTreaty(named) && !mszChecked && (textSource === "ocr" || textSource === "pdf")) {
+      const own = pageTexts.map((page) => polishPart(page));
+      const text = own.filter(Boolean).join("\n");
+      if (text.length < body.length && splitArticles(text).order.length >= splitArticles(body).order.length && splitArticles(text).order.length > 0) {
+        body = text;
+        pageTexts = own;
       }
     }
     // Obwieszczenie t.j.: przed „Załącznik do obwieszczenia” są przytoczone przepisy ustaw
@@ -2829,9 +2946,9 @@ export class CoreLawIndex {
       promulgation: text(meta.promulgation),
       textSource,
       extraction: EXTRACTION_VERSION,
-      ...(textSource === "pdf" ? { ownPages: true as const } : {}),
+      ...(textSource === "pdf" ? { ownPages: true as const, gapsChecked: true as const } : {}),
       ...(ocrPages.length ? { ocrPages, ocrColumns: true as const } : {}),
-      ...(mszChecked ? { mszChecked: true as const } : {}),
+      ...(mszChecked ? { mszChecked: MSZ_SEARCH } : {}),
       ...(pages ? { pages } : {}),
       fetchedAt: new Date(this.now()).toISOString(),
       sourceUrl,

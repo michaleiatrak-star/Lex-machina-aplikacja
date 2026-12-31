@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { visibleContent, withoutQualityGateLines } from "../settings/developer-mode.js";
+import { plainStepLabel, visibleContent, withoutQualityGateLines } from "../settings/developer-mode.js";
 
 // Test 500: bloki bramek (CN/WYJ/REM) i "TRYB ZDEGRADOWANY" trafiały do odpowiedzi dla laika.
 const answer = [
@@ -24,7 +24,11 @@ describe("quality gate lines in the lawyer's view", () => {
     expect(plain).toContain("Krok 1: złóż wniosek.");
     expect(plain).not.toMatch(/CN-1|S1 \(|S2 –|S3 akty|WYJ-GATE|REM-0|WYNIK:|ZDEGRADOWANY/u);
     expect(plain).toContain("**Sprawdzone źródła:** 1 powołanie");
-    expect(plain).toContain("Kontrola jakości odpowiedzi");
+    expect(plain).not.toContain("Kontrola jakości");
+  });
+
+  it("shows no HTML space as six characters", () => {
+    expect(withoutQualityGateLines("Z poważaniem\n&nbsp;\nJan&nbsp;K.")).toBe("Z poważaniem\n\nJan\u00a0K.");
   });
 
   it("shows everything in developer mode and leaves an answer without gates untouched", () => {
@@ -263,5 +267,37 @@ describe("the model's work trace is not part of the answer (live test 2026-11-15
     const plain = withoutQualityGateLines("Sprawdziłem przepisy i rozporządzenia w ELI, podsumowuję wynik.\n\nSprawdziłem umowę i nie ma w niej terminu.");
     expect(plain).not.toContain("podsumowuję");
     expect(plain).toContain("nie ma w niej terminu");
+  });
+});
+
+describe("zdanie o bramkach, które nie mają zastosowania", () => {
+  const shown = (content: string) => visibleContent({ role: "assistant", content }, false).trim();
+  it("znika, a powód przed nim zostaje", () => {
+    expect(shown("Nie rozstrzygam kwestii prawnych, dlatego bloki CN-GATE, WYJ-GATE i REM-GATE nie mają tu zastosowania.")).toBe("Nie rozstrzygam kwestii prawnych.");
+    expect(shown("Nie powołuję przepisów. Z tego powodu bloki CN-GATE, WYJ-GATE i REM-GATE nie mają tu zastosowania.")).toBe("Nie powołuję przepisów.");
+    expect(shown("Art. 5 KC nie ma tu zastosowania.")).toBe("Art. 5 KC nie ma tu zastosowania.");
+  });
+});
+
+describe("kody kroków i trybów oceny dowodów", () => {
+  it("krok z małą literą w kodzie ma samą nazwę", () => {
+    expect(plainStepLabel("AD-KROK0a-MODE — Wybór trybu analizy", false)).toBe("Wybór trybu analizy");
+    expect(plainStepLabel("krok PRE-W1a.4-Lista załączników", false)).toBe("krok Lista załączników");
+    expect(plainStepLabel("AU-F0 — Intake: tryb (INTAKE-GAP)", false)).toBe("Intake: tryb");
+    expect(plainStepLabel("AD-KROK0a-MODE — Wybór trybu analizy", true)).toBe("AD-KROK0a-MODE — Wybór trybu analizy");
+  });
+  it("tryb i kontrola kompletności są nazwane słowami", () => {
+    const shown = (content: string) => visibleContent({ role: "assistant", content }, false).trim();
+    expect(shown("MODE=B+C (dwustronny + przygotowanie). Tryb dominujący: B.")).toBe("dwustronny + przygotowanie. Tryb dominujący: B.");
+    expect(shown("Nie uruchamia to trybu MODE=A.")).toBe("Nie uruchamia to trybu „analiza jednej strony”.");
+    expect(shown("Wynik SD-VER: skan zamknięty z brakami.")).toBe("Wynik kontroli kompletności: skan zamknięty z brakami.");
+  });
+
+  it("tabela wewnętrznych kroków i nagłówek bez treści nie są pokazywane", () => {
+    const table = "Tekst.\n\n| Punkt | Status |\n|---|---|\n| AU-F0 | ✅ tryb |\n| AU-GAP | ✅ braki |\n| AU-STRIP | ✅ czysto |\n\nKoniec.";
+    expect(withoutQualityGateLines(table)).toBe("Tekst.\n\nKoniec.");
+    expect(withoutQualityGateLines(table.replace("✅ braki", "⛔ brak danych"))).toContain("brak danych");
+    expect(withoutQualityGateLines("## 7. Relacje\nTreść.\n\n## 8. Bramki\n**CN-GATE:** czasowy – tak\n\n## 9. Założenia\nZ-1.")).not.toContain("Bramki");
+    expect(withoutQualityGateLines("## 7. Relacje\n### Umowa\nTreść.\n**CN-GATE:** tak")).toContain("## 7. Relacje\n### Umowa");
   });
 });

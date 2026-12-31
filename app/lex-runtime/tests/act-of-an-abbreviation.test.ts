@@ -8,7 +8,9 @@ const claims = (text: string) => planAutomaticLegalVerification(text, new Verifi
 describe("the act an article is verified in", () => {
   it("an abbreviation the text does not explain is not the code named earlier on the line", () => {
     const found = claims("Odsetek nie wliczono (art. 20 KPC i art. 126¹ § 3 KPC). Opłata wynosi 188 zł (art. 13 ust. 1 pkt 6 UKSC, art. 19 ust. 2 pkt 1 i art. 21 UKSC).");
-    expect(found).toEqual(["art. 20 KPC", "art. 126^1 § 3 KPC"]);
+    expect(found.filter((claim) => / KPC$/u.test(claim))).toEqual(["art. 20 KPC", "art. 126^1 § 3 KPC"]);
+    // Its own abbreviation goes with the article: checked in the act the map gives it to, or not at all.
+    expect(found).toContain("art. 21 UKSC");
   });
   it("an explained one is its statute, also for the enumeration it closes", () => {
     const found = claims(

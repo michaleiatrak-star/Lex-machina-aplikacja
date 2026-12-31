@@ -549,7 +549,7 @@ describe("pismo z niezweryfikowanym przepisem: projekt po decyzji użytkownika (
     expect(audit.validateCompletion({ requireVerification: false }).violations).not.toContain("blocked_event_present");
     // Without the decision the same source still blocks the file.
     const { acceptedUnverifiedSource: _accepted, ...plain } = generated.validationContext;
-    expect(validateLocalHybridDocument("Wnoszę o zmniejszenie kary.", plain).warnings).toContain("SOURCE_SESSION_BLOCKED_EVENT");
+    expect(validateLocalHybridDocument("Wnoszę o zmniejszenie kary.", plain).warnings).toContain("SOURCE_SESSION_UNVERIFIED");
   });
 
   it("inna blokada (brak zasobu) nadal blokuje, także po decyzji", async () => {

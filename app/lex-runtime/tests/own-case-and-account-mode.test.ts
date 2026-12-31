@@ -65,8 +65,10 @@ describe("HYBRID-VAL before the file warns instead of refusing (2026-11-20)", ()
     const report = validateLocalHybridDocument("DRAFT — NIEWERYFIKOWANY\nWnoszę o zasądzenie.", context(true));
     expect(report.result).toBe("PASS");
     expect(report.reasons).toEqual([]);
-    expect(report.warnings).toEqual(["DRAFT_UNVERIFIED", "SOURCE_SESSION_BLOCKED_EVENT", "SOURCE_DOCUMENT_AUDIT_MISSING"]);
-    expect(hybridWarningTexts(report.warnings)[1]).toContain("sprawdź powołania");
+    expect(report.warnings).toEqual(["DRAFT_UNVERIFIED", "SOURCE_SESSION_UNVERIFIED", "SOURCE_DOCUMENT_AUDIT_MISSING"]);
+    expect(hybridWarningTexts(report.warnings)[1]).toContain("bez potwierdzenia w źródle");
+    const stopped = { ...context(true), auditEvents: [{ type: "resource_read", target: "shared/BRAK.md", status: "BLOCKED" } as never] };
+    expect(validateLocalHybridDocument("Wnoszę.", stopped).warnings).toContain("SOURCE_SESSION_BLOCKED_EVENT");
   });
 
   it("only an empty document is refused", () => {

@@ -75,9 +75,31 @@ export type EliCatalog = {
   notices: Record<string, { date: string | null; base: string[] }>;
   acts: Record<string, CatalogAct>;
   complete: boolean;
+  // Acts in force without a consolidated text: treaties, and statutes and decrees that regulate on their own.
+  plain?: Record<string, PlainAct>;
+  plainReadAt?: string | null;
 };
 
+export type PlainAct = { title: string; type: string };
+
 type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+// The catalogue took only acts with an announcement of a consolidated text. A treaty never has one and many statutes
+// were never consolidated: 29 of 1667 treaties in force were held, not the Convention on the Rights of the Child
+// (user, 2026-12-31).
+export const TREATY_TYPES = ["Umowa międzynarodowa", "Konwencja", "Protokół", "Porozumienie", "Traktat", "Układ", "Statut"] as const;
+const PLAIN_TYPES = [...TREATY_TYPES, "Ustawa", "Dekret"] as const;
+// Statutes with nothing of their own to read: they change, repeal, ratify or close a budget year.
+const NO_OWN_RULES = /(?:^|\s)(?:o\s+zmianie|zmieniając\p{L}*|o\s+uchyleniu|uchylając\p{L}*|o\s+ratyfikacji|w\s+(?:sprawie|przedmiocie)\s+ratyfikacji|o\s+upoważnieniu\s+do\s+ratyfikacji|o\s+wyrażeniu\s+zgody|o\s+wypowiedzeniu|o\s+prowizor\p{L}*|o\s+zamknięci\p{L}*\s+rachunk\p{L}*)(?![\p{L}])/iu;
+
+export function isPlainAct(act: { title: string; type: string }): boolean {
+  if ((TREATY_TYPES as readonly string[]).includes(act.type)) return true;
+  if (!["Ustawa", "Dekret"].includes(act.type)) return false;
+  if (/^Ustawa\s+budżetowa|budżetow\p{L}*\s+na\s+(?:rok|lata)|budżecie\s+państwa\s+na/iu.test(act.title)) return false;
+  const subject = act.title.replace(/\s+/gu, " ").replace(/^.{0,60}?\d{4}(?:\s*r\.?)?\s+/u, "");
+  // "o zmianie" opens the title of an amending act; further on it is one part of a statute's own subject.
+  return !NO_OWN_RULES.test(` ${subject.split(" ").slice(0, 6).join(" ")}`);
+}
 
 const DR = {
   "01": "dr-01-ustroj-konstytucyjny-i-zrodla-prawa",
@@ -259,6 +281,25 @@ export async function refreshEliCatalog(args: {
       }
     }
     saveCatalog(args.directory, catalog);
+    // 3a. The acts in force without a consolidated text: the lists alone (some 25 requests), once a day.
+    if (!catalog.plainReadAt || now() - Date.parse(catalog.plainReadAt) >= CATALOG_REFRESH_MS) {
+      const plain: Record<string, PlainAct> = {};
+      for (const type of PLAIN_TYPES) {
+        for (let offset = 0; ; offset += 500) {
+          const page = (await get(`${ELI_CATALOG_API}/acts/search?publisher=DU&type=${encodeURIComponent(type)}&inForce=1&limit=500&offset=${offset}`)) as { items?: Array<{ ELI: string; title?: string; type?: string }> } | null;
+          const items = page?.items ?? [];
+          for (const item of items) {
+            const act = { title: item.title ?? "", type: item.type ?? type };
+            if (eliId(item.ELI) && isPlainAct(act)) plain[item.ELI] = act;
+          }
+          if (items.length < 500) break;
+        }
+      }
+      // An empty answer is no news of 2000 acts repealed: the list held stays.
+      if (Object.keys(plain).length || !catalog.plain) catalog.plain = plain;
+      catalog.plainReadAt = new Date(now()).toISOString();
+      saveCatalog(args.directory, catalog);
+    }
     // 4. Amendments to an unchanged t.j.: the oldest checks first, within this run's request budget
     // (three requests an act); the rest continue at the next run.
     const stale = Object.values(catalog.acts)
@@ -322,6 +363,17 @@ export function catalogRefs(catalog: EliCatalog): Array<{ eli: string; tj: strin
     .map((act) => ({ eli: act.eli, tj: act.tj, title: act.title, domains: act.domains, amendmentsAfter: act.amendmentsAfter }));
 }
 
+/** The acts in force without a consolidated text: their own text is the one to keep. */
+export function plainRefs(catalog: EliCatalog): Array<{ eli: string; title: string; treaty: boolean; domains: string[] }> {
+  const consolidated = new Set(Object.values(catalog.acts).flatMap((act) => [act.eli, act.tj]));
+  return Object.entries(catalog.plain ?? {})
+    .filter(([eli]) => !consolidated.has(eli))
+    .map(([eli, act]) => {
+      const treaty = (TREATY_TYPES as readonly string[]).includes(act.type);
+      return { eli, title: act.title, treaty, domains: treaty ? [DR["14"]] : domainsByTitle(act.title) };
+    });
+}
+
 export function catalogDue(catalog: EliCatalog, now = Date.now()): boolean {
-  return !catalog.complete || !catalog.builtAt || now - Date.parse(catalog.builtAt) >= CATALOG_REFRESH_MS;
+  return !catalog.complete || !catalog.builtAt || !catalog.plainReadAt || now - Date.parse(catalog.builtAt) >= CATALOG_REFRESH_MS;
 }

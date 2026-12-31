@@ -74,11 +74,22 @@ function caseYear(signature: string, today: string): number | null {
   return year > Number(today.slice(0, 4)) ? year - 100 : year;
 }
 
+const REASONS_WITHIN_DAYS = 366;
+/**
+ * The source gives the day the reasons were written, not the day of the judgment (the common courts' portal: "uzasadnienie
+ * z 27.02.2019" of a judgment of 5.02.2019, live check 2026-12-31): an earlier day within a year does not contradict it.
+ */
+function reasonsOf(item: KnownDecision, stated: string): boolean {
+  if (!/^uzasadnieni/iu.test(item.kind ?? "")) return false;
+  const days = (Date.parse(item.date) - Date.parse(stated)) / 86_400_000;
+  return days >= 0 && days <= REASONS_WITHIN_DAYS;
+}
+
 export function caseDateFindings(text: string, known: (signature: string) => KnownDecision[], today: string = new Date().toISOString().slice(0, 10)): CaseDateFinding[] {
   const findings: CaseDateFinding[] = [];
   for (const stated of statedCaseDates(text)) {
     const decisions = known(stated.signature).filter((item) => /^\d{4}-\d{2}-\d{2}$/u.test(item.date));
-    if (decisions.some((item) => item.date === stated.date)) continue;
+    if (decisions.some((item) => item.date === stated.date || reasonsOf(item, stated.date))) continue;
     const year = caseYear(stated.signature, today);
     const problem = decisions.length ? "OTHER_DATE" : year !== null && Number(stated.date.slice(0, 4)) < year ? "BEFORE_CASE" : stated.date > today ? "FUTURE" : null;
     if (problem) findings.push({ ...stated, problem, known: decisions });

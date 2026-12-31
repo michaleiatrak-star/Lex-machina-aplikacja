@@ -81,4 +81,14 @@ describe("reopen from a step", () => {
     expect(reopened.documentStatus).toBe("DRAFT");
     expect(nextRequiredProcessCheckpoint(reopened)).toBe("CP-1a");
   });
+  it("a new assignment asking what is missing opens no closed step", () => {
+    const closed = ["DOCUMENT_INVENTORY_COMPLETE", "THREAD_IDENTIFICATION_COMPLETE", "EVENT_EXTRACTION_COMPLETE", "TEMPORAL_GATE_COMPLETE", "CONTRADICTION_INDEX_COMPLETE", "CHRONOLOGY_REPORT_COMPLETE"];
+    for (const text of [
+      "Oceń materiał dowodowy z punktu widzenia powoda: co jest udowodnione, czego brakuje i gdzie są sprzeczności.",
+      "Sprawdź, jakich dokumentów brakuje w aktach, i opisz sprzeczności.",
+      "Przygotuj wykaz sprzeczności i napisz, czego brakuje."
+    ]) expect(workflowRevision("CHRONOLOGY_V1", text, closed), text).toBeNull();
+    expect(workflowRevision("CHRONOLOGY_V1", "W indeksie sprzeczności brakuje rozbieżności dat na fakturze.", closed)?.checkpoint).toBe("CONTRADICTION_INDEX_COMPLETE");
+    expect(workflowRevision("CHRONOLOGY_V1", "Popraw indeks sprzeczności: pominąłeś notę.", closed)?.checkpoint).toBe("CONTRADICTION_INDEX_COMPLETE");
+  });
 });

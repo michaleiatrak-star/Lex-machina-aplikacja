@@ -8,7 +8,7 @@ import { domainSkillForModel } from "./domain-register.js";
 import { modelRoute, readRoutingSettings } from "./model-routing.js";
 import { patternMaterialsRoute } from "./routing-materials.js";
 import type { MaterialsRoute } from "./routing-materials.js";
-import { actName, pendingAmendmentLine, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
+import { actName, pendingAmendmentLines, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
 import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
 import { recordTurnUsage } from "./usage-log.js";
 import { currentPortalSearch, portalSearchPrompt, portalSignatures, searchOfficialPortals } from "./official-portal-search.js";
@@ -5407,7 +5407,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       domainSettled,
       ...(coreLawIndex
         ? {
-            coreLaw: coreLawIndex.distinctSummaries().map((act) => ({
+            coreLaw: coreLawIndex.distinctSummaries().filter((act) => !act.plain).map((act) => ({
               eli: act.eli,
               title: act.title,
               labels: act.labels,
@@ -6542,9 +6542,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           // bills stalled since 2024): recorded in the audit only.
           const pending = found.filter((item) => !stalledAmendment(item));
           if (pending.length > 0) {
-            const notes = pending.map((item) => ({
+            const notes = pendingAmendmentLines(pending).map((item) => ({
               anchors: [...cited.entries()].filter(([title]) => actName(title) === item.act).flatMap(([, claims]) => claims),
-              line: pendingAmendmentLine(item)
+              line: item.line
             }));
             modelOutput = placeLegislativeNotes(modelOutput, notes, contractText(modelOutput) ? answerContractLines(modelOutput) : answerLetterLines(modelOutput));
             step("VERIFY", `prace legislacyjne w Sejmie: ${pending.map((item) => `druk ${item.number}`).join(", ")}`);
@@ -8779,6 +8779,16 @@ export function withOneClosingDisclaimer(text: string): string {
     while (end < lines.length && lines[end]!.trim() && !/^\s*⚖️/u.test(lines[end]!)) end += 1;
     blocks.push([index, end]);
     index = end - 1;
+  }
+  // A plain sentence of the model's own saying the same right before the full disclaimer (LawBenchmark run, 2026-12-31).
+  const last = blocks.at(-1);
+  if (last && lines.slice(last[0]).join(" ").length > 200) {
+    let at = last[0] - 1;
+    // The application's own notes may stand between the two.
+    while (at >= 0 && /^\s*(?:(?:-{3,}|\*{3,})?\s*$|⚠️\s*Kontrola aplikacji:|>\s*Prace legislacyjne:)/u.test(lines[at]!)) at -= 1;
+    const own = lines[at] ?? "";
+    if (at >= 0 && !(lines[at - 1] ?? "").trim() && own.length < 320 && /^\W*(?:\p{L}+\s+){0,3}(?:odpowiedź|informacja|informacje|analiza|opracowanie|materiał|treść|zastrzeżenie)(?!\p{L})/iu.test(own) &&
+      /charakter\p{L}*\s+(?:\p{L}+\s+)?(?:informacyjn|ogóln|edukacyjn|pogląd)|nie\s+(?:zastępuj|stanowi)/iu.test(own) && /porad|adwokat|radc|prawnik/iu.test(own)) blocks.splice(-1, 0, [at, at + 1]);
   }
   if (blocks.length < 2) return text;
   const dropped = new Set(blocks.slice(0, -1).flatMap(([from, to]) => Array.from({ length: to - from }, (_, offset) => from + offset)));

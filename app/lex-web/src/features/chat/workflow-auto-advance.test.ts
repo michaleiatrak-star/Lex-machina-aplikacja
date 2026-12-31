@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SessionExecutionResponse } from "../../api.js";
-import { AUTO_ADVANCE_MAX_STEPS, autoAdvanceDecision, autoAdvanceNote, WAIT_FOR_USER_MARKER } from "./workflow-auto-advance.js";
+import { AUTO_ADVANCE_MAX_STEPS, autoAdvanceDecision, autoAdvanceNote, closedStepsKey, workflowProgress, WAIT_FOR_USER_MARKER } from "./workflow-auto-advance.js";
 
 const contract = (closed: string[], next: string | null, answer = "Moduł B wykonany.", status = "DRAFT_PRESENTABLE") =>
   ({
@@ -24,6 +24,16 @@ describe("automatic next step of a checkpoint workflow", () => {
     expect(autoAdvanceDecision(contract(["AU-DISC"], null), 15, 1)).toEqual({ advance: false, reason: "COMPLETE" });
     expect(autoAdvanceDecision(contract(["AU-F0", "AU-GAP"], "AU-POV"), 1, AUTO_ADVANCE_MAX_STEPS)).toEqual({ advance: false, reason: "LIMIT" });
     expect(autoAdvanceDecision({ status: "DRAFT_PRESENTABLE", answer: "x" } as SessionExecutionResponse, null, 0)).toEqual({ advance: false, reason: "NO_WORKFLOW" });
+  });
+
+  it("another workflow of the case and a step opened again count their own steps", () => {
+    const witness = { status: "DRAFT_PRESENTABLE", answer: "Krok wykonany.", orderedCaseWorkflow: { workflowId: "WITNESS_QUESTIONING_V1", closedCheckpoints: ["PRE-W1a-SD-VER"], nextCheckpoint: "PRE-W1a.4-RZ-SHOW" } } as unknown as SessionExecutionResponse;
+    const chronology = { status: "DRAFT_PRESENTABLE", answer: "Raport.", chronologyWorkflow: { closedCheckpoints: ["a", "b", "c", "d", "e", "f"], nextCheckpoint: null } } as unknown as SessionExecutionResponse;
+    expect(closedStepsKey("c", workflowProgress(witness))).not.toBe(closedStepsKey("c", workflowProgress(chronology)));
+    const revised = (closed: string[], next: string) => ({ ...contract(closed, next), workflowRevision: { workflow: "CONTRACT_ANALYSIS_V1", checkpoint: "AU-B", label: "Moduł B", reopened: [] } }) as SessionExecutionResponse;
+    expect(autoAdvanceDecision(revised(["AU-A", "AU-B"], "AU-C"), 2, 0)).toMatchObject({ advance: true, next: "AU-C" });
+    expect(autoAdvanceDecision(revised(["AU-A", "AU-B"], "AU-C"), 6, 0)).toMatchObject({ advance: true, next: "AU-C" });
+    expect(autoAdvanceDecision(revised(["AU-A"], "AU-B"), 6, 0)).toEqual({ advance: false, reason: "NO_PROGRESS" });
   });
 
   it("process pleading AUTO: after the server's batch reached its limit", () => {

@@ -32,6 +32,37 @@ const ALIASES: Array<[string, string, string[]]> = [
   ["32012R1215", "Rozporządzenie (UE) nr 1215/2012 (Bruksela I bis)", ["bruksela i bis", "brussels i bis"]]
 ];
 
+// Abbreviations a lawyer writes without explaining them, as written (capital letters: "MAR" is no month and "REACH" no
+// word). Each number read with its title in Cellar (2026-12-31). Left out: CSRD, whose provisions are cited in the
+// directives it amends, and abbreviations two acts share (CRD).
+const CODES: Array<[celex: string, name: string, written: string]> = [
+  ["32017R0745", "Rozporządzenie (UE) 2017/745 (MDR)", "MDR"],
+  ["32017R0746", "Rozporządzenie (UE) 2017/746 (IVDR)", "IVDR"],
+  ["32024L1760", "Dyrektywa (UE) 2024/1760 (CSDDD)", "CSDDD|CS3D"],
+  ["32013R0575", "Rozporządzenie (UE) nr 575/2013 (CRR)", "CRR"],
+  ["32014L0065", "Dyrektywa 2014/65/UE (MiFID II)", "MiFID\\s?(?:II|2)"],
+  ["32014R0600", "Rozporządzenie (UE) nr 600/2014 (MiFIR)", "MiFIR"],
+  ["32014R0596", "Rozporządzenie (UE) nr 596/2014 (MAR)", "MAR"],
+  ["32012R0648", "Rozporządzenie (UE) nr 648/2012 (EMIR)", "EMIR"],
+  ["32015L2366", "Dyrektywa (UE) 2015/2366 (PSD2)", "PSD\\s?(?:2|II)"],
+  ["32023R1114", "Rozporządzenie (UE) 2023/1114 (MiCA)", "MiCA|MICA"],
+  ["32014L0059", "Dyrektywa 2014/59/UE (BRRD)", "BRRD"],
+  ["32009L0065", "Dyrektywa 2009/65/WE (UCITS)", "UCITS"],
+  ["32011L0061", "Dyrektywa 2011/61/UE (ZAFI)", "AIFMD|ZAFI"],
+  ["32023R0988", "Rozporządzenie (UE) 2023/988 (GPSR)", "GPSR"],
+  ["32019R1150", "Rozporządzenie (UE) 2019/1150 (P2B)", "P2B"],
+  ["32019L0790", "Dyrektywa (UE) 2019/790 (DSM)", "DSM"],
+  ["32005L0029", "Dyrektywa 2005/29/WE (UCPD)", "UCPD"],
+  ["32006R1907", "Rozporządzenie (WE) nr 1907/2006 (REACH)", "REACH"],
+  ["32008R1272", "Rozporządzenie (WE) nr 1272/2008 (CLP)", "CLP"],
+  ["32023R0956", "Rozporządzenie (UE) 2023/956 (CBAM)", "CBAM"],
+  ["32023R1115", "Rozporządzenie (UE) 2023/1115 (EUDR)", "EUDR"],
+  ["32019R2088", "Rozporządzenie (UE) 2019/2088 (SFDR)", "SFDR"],
+  ["32024R2847", "Rozporządzenie (UE) 2024/2847 (CRA)", "CRA"],
+  ["32013R0952", "Rozporządzenie (UE) nr 952/2013 (UKC)", "UKC"]
+];
+const CODE_PATTERNS = CODES.map(([celex, name, written]) => ({ celex, name, pattern: new RegExp(`(?<![\\p{L}\\d])(?:${written})(?![\\p{L}\\d])`, "u") }));
+
 // Treaties: their articles stand in Cellar under CELEX of their own (12016E107 is art. 107 TFUE), in the
 // consolidated wording of a year. "art. 19 TUE" was UNKNOWN_LEGAL_ACT before (LawBenchmark run, 2026-12-31).
 const TREATIES: Array<[letter: string, name: string, written: RegExp]> = [
@@ -54,23 +85,64 @@ export function euAct(reference: string): EuAct | null {
   const text = fold(reference);
   const celex = /\b([0-9]\d{4}[RLD]\d{4})\b/iu.exec(reference)?.[1]?.toUpperCase();
   if (celex && celex.startsWith("3")) return { celex, name: ALIASES.find(([id]) => id === celex)?.[1] ?? `CELEX ${celex}` };
+  // A treaty by its own CELEX ("12016E"): the plan names it so, and every article of the TFEU came back as an unknown act.
+  const treatyId = /(?<![\p{L}\d])1\d{4}([EMP])(?:\d{3})?(?![\p{L}\d])/u.exec(reference)?.[1];
+  if (treatyId) return { celex: `1${TREATY_YEAR}${treatyId}`, name: TREATIES.find(([letter]) => letter === treatyId)![1] };
   for (const [id, name, names] of ALIASES) {
     if (names.some((alias) => new RegExp(`(?<![\\p{L}\\d])${alias.replace(/[.*+?^$()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\d])`, "u").test(text))) return { celex: id, name };
   }
   const numbered = /(rozporządz\p{L}*|dyrektyw\p{L}*|decyzj\p{L}*)[^0-9]{0,80}?(?:\((?:ue|we|ewg|euratom)\)\s*)?(?:nr\s*)?(\d{2,4})\/(\d{1,4})(?:\/(?:ue|we|ewg))?/u.exec(text);
   if (!numbered) {
+    const code = CODE_PATTERNS.find(({ pattern }) => pattern.test(reference));
+    if (code) return { celex: code.celex, name: code.name };
     const treaty = TREATIES.find(([, , written]) => written.test(text));
     return treaty ? { celex: `1${TREATY_YEAR}${treaty[0]}`, name: treaty[1] } : null;
   }
   const type = numbered[1]!.startsWith("rozporządz") ? "R" : numbered[1]!.startsWith("dyrektyw") ? "L" : "D";
   const [first, second] = [numbered[2]!, numbered[3]!];
   // 2016/679 and 2008/48 (year first); nr 593/2008 and 1215/2012 (number first); 93/13 (two-digit year).
-  const yearFirst = first.length === 4 && Number(first) >= 1958 && !(second.length === 4 && Number(second) >= 1958);
+  // Two four-digit numbers: "2024/2853" has one that is no year yet, "2018/2001" two that could be. Number first is
+  // written with "nr" ("nr 1907/2006"); the other way round the directive on product liability was looked for as
+  // CELEX 32853L2024 and its articles stood unverified (own case set 2026-12-31).
+  const aYear = (value: string) => value.length === 4 && Number(value) >= 1958 && Number(value) <= new Date().getFullYear() + 1;
+  const yearFirst = aYear(first) && !(aYear(second) && /nr\s*$/u.test(text.slice(0, numbered.index + numbered[0].lastIndexOf(first))));
   const year = yearFirst ? Number(first) : second.length === 4 ? Number(second) : first.length === 2 ? 1900 + Number(first) : NaN;
   const number = yearFirst ? second : second.length === 4 ? first : second;
   if (!Number.isFinite(year) || year < 1958) return null;
   const id = `3${year}${type}${number.padStart(4, "0")}`;
   return { celex: id, name: ALIASES.find(([alias]) => alias === id)?.[1] ?? reference.trim().slice(0, 120) };
+}
+
+/** The act as an answer cites it: "RODO", "AI Act", "TFUE", "dyrektywy 2019/1937", "rozporządzenia nr 511/2014". */
+export function euActCited(act: EuAct): string {
+  const treaty = TREATY.exec(act.celex)?.[2] ?? /^1\d{4}([EMP])/u.exec(act.celex)?.[1];
+  if (treaty) return ({ E: "TFUE", M: "TUE", P: "KPP" } as Record<string, string>)[treaty]!;
+  const short = ALIASES.find(([id]) => id === act.celex)?.[1].match(/\((RODO|DSA|DMA|AI Act|NIS2|DGA|DORA|Data Act|eIDAS)\)$/u)?.[1]
+    ?? CODES.find(([id]) => id === act.celex)?.[1].match(/\(([^)]+)\)$/u)?.[1];
+  if (short) return short;
+  const id = /^3(\d{4})([RLD])0*(\d+)$/u.exec(act.celex);
+  if (!id) return act.name;
+  const [, year, type, number] = id as unknown as [string, string, string, string];
+  const shown = Number(year) < 1999 ? year.slice(2) : year;
+  if (type === "R") return Number(year) >= 2015 ? `rozporządzenia ${year}/${number}` : `rozporządzenia nr ${number}/${shown}`;
+  return `${type === "L" ? "dyrektywy" : "decyzji"} ${shown}/${number}`;
+}
+
+/** One act whatever its version: "02016R0679-20160504" and "32016R0679"; a treaty by its letter. */
+export function euActKey(value: string): string | null {
+  const act = /(?:^|CELEX:)[03](\d{4}[RLD]\d{4})/u.exec(value)?.[1];
+  return act ?? /(?:^|CELEX:)1\d{4}([EMP])/u.exec(value)?.[1] ?? null;
+}
+
+const EU_NAME_START = /^(?:rozporządze\p{L}*|dyrektyw\p{L}*|decyzj\p{L}*|(?:RODO|GDPR|DSA|DMA|DGA|DORA|NIS\s?2|eIDAS|AIA|(?:AI|Data)\s+Act|MDR|IVDR|CSDDD|CS3D|CRR|MiFID\s?(?:II|2)|MiFIR|MAR|EMIR|PSD\s?(?:2|II)|MiCA|BRRD|UCITS|AIFMD|ZAFI|GPSR|P2B|DSM|UCPD|REACH|CLP|CBAM|EUDR|SFDR|CRA|UKC|TFUE|TUE|TFEU|TEU|KPP|Rzym\s+II?|Bruksela\s+I\s+bis)(?![\p{L}\d])|Kart\p{L}*\s+praw\s+podstawowych|Traktat\p{L}*\s+o\s+)/iu;
+/** The EU act these words after an article begin with ("ust. 1 i 3 RODO", "lit. a dyrektywy 2019/1937 w zw. z RODO" is the directive). */
+export function euActAfter(after: string): EuAct | null {
+  const rest = after
+    .replace(/^(?:\s*(?:,|i|oraz|lub|albo|ani|[–-])?\s*(?:(?:§|ust\.?|pkt|lit\.?|zd\.?|akapit|tiret)\s*)?(?:\d+[a-z]?|[a-z])(?![\p{L}\d/]))*/u, "")
+    .replace(/^[\s*_„"(]+/u, "");
+  if (!EU_NAME_START.test(rest)) return null;
+  const numbered = /^(?:rozporządze|dyrektyw|decyzj)[^\d;]{0,120}?(?:nr\s*)?\d{2,4}\/\d{1,4}/iu.exec(rest)?.[0];
+  return euAct(numbered ?? rest.split(/[,;)]|\s(?:w\s+zw|oraz|ani)(?!\p{L})/u)[0]!.slice(0, 60));
 }
 
 const SPARQL = "https://publications.europa.eu/webapi/rdf/sparql";
@@ -86,11 +158,11 @@ export function setEuLawCopyDir(dir: string | null): void {
   copyDir = dir;
 }
 const copyFile = (name: string): string => path.join(copyDir!, name);
-async function readCopy(name: string): Promise<string | null> {
+export async function readCopy(name: string): Promise<string | null> {
   return copyDir ? fs.promises.readFile(copyFile(name), "utf8").catch(() => null) : null;
 }
 /** A copy that cannot be written (full disk) never stops the answer. */
-async function writeCopy(name: string, text: string): Promise<void> {
+export async function writeCopy(name: string, text: string): Promise<void> {
   if (!copyDir) return;
   const temporary = `${copyFile(name)}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
   try {
@@ -451,6 +523,9 @@ export async function verifyEuArticle(args: {
   today: string;
   now: string;
 }): Promise<EuVerification> {
+  // The record names its act: "art. 5" of the AI Act, asked for with act=AI Act, stood for art. 5 RODO of the same
+  // answer, and one read of a directive made RODO's article "unverified" (cases of 2026-12-31).
+  if (!euAct(args.claim)) args = { ...args, claim: `${args.claim.trim()} ${euActCited(args.act)}` };
   const article = /\bart(?:ykuł\p{L}*|\.)?\s*(\d+[a-z]*)/iu.exec(superscriptsAsCaret(args.claim))?.[1]?.toLowerCase() ?? null;
   const fetcher: EuFetch = (input, init) => args.fetcher(input, init);
   if (TREATY.test(args.act.celex)) return verifyTreatyArticle(args, article);

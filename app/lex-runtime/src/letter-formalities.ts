@@ -47,6 +47,10 @@ const ACTS_AS_COUNSEL = /(?:(?:działając|występując)\s+(?:\p{L}+\s+){0,3}(?:
 const CASE_NUMBER = /(?:sygn\p{L}*\.?\s*(?:akt)?|(?<!\p{L})akt\s+spraw)\s*:?\s*(?:⬛|\[|[IVXLC\d]|\p{Lu})/iu;
 const AMOUNT = /\d\s*(?:zł|PLN|EUR|euro)/iu;
 
+const ACTS_FOR_SELF = /(?:działa\p{L}*|występuj\p{L}*|wnos\p{L}*)\s+(?:w\s+)?(?:imieniu\s+(?:własnym|swoim)|własnym\s+imieniu|swoim\s+imieniu|osobiście|bez\s+pełnomocnika|samodzielnie)/iu;
+// The letters by which the other side of the claim answers it.
+const ANSWER_TITLE = /(?:(?:sprzeciw|zarzuty)\s+od\s+nakazu|sprzeciw\s+od\s+wyroku\s+zaoczn|odpowied\p{L}*\s+na\s+(?:\p{L}+\s+)?(?:pozew|poz|wniosek))(?!\p{L}*\s+wzajemn)/iu;
+const CLAIMANT = /^(?:powód|powod|wnioskodaw|wierzyciel)/iu;
 const ENTRY_TITLE = /(?:zgłoszeni\p{L}*|zawiadomieni\p{L}*\s+o\s+(?:udzieleniu|ustanowieniu)|wstąpieni\p{L}*|przystąpieni\p{L}*|interwencj\p{L}*|(?:sprzeciw|zarzuty)\s+od\s+nakazu|sprzeciw\s+od\s+wyroku\s+zaoczn|odpowied\p{L}*\s+na\s+(?:\p{L}+\s+)?(?:pozew|poz|wniosek|skargę(?!\s+kasac|\s+apel)))/iu;
 const LATER_TITLE = /(?:apelacj|zażaleni|skarg\p{L}*\s+kasacyjn|replik|przygotowawcz|dowodow|uzasadnieni|sprostowani|uzupełnieni|wypowiedzeni|cofnięci|odroczeni)/iu;
 const CRIME_REPORT = /zawiadomieni\p{L}*\s+o\s+(?:\p{L}+\s+){0,4}(?:przestęp|popełnieni|wykroczeni)|wnios\p{L}*\s+o\s+ściganie|(?:prywatny|subsydiarny)\s+akt\s+oskarżenia/iu;
@@ -121,6 +125,14 @@ function segments(header: string): Segment[] {
     out.push({ kind, label, text });
   });
   return out;
+}
+
+/** Whether the counsel at `index` stands under the claimant, or is named as the claimant's, in the defendant's own letter. */
+function opponentsCounsel(letter: Letter, parts: readonly Segment[], index: number): boolean {
+  if (!ANSWER_TITLE.test(letter.title)) return false;
+  const named = /pełnomocni\p{L}*\s+(powod|powód|pozwan|wnioskodaw|uczestni|wierzyciel|dłużni)/iu.exec(parts[index]!.text.slice(0, 160))?.[1];
+  const party = named ?? parts.slice(0, index).reverse().find((part) => part.kind === "PARTY")?.label ?? "";
+  return CLAIMANT.test(party.trim());
 }
 
 /** A place to sign, or a name standing alone, at the end of the letter or right above its attachments. */
@@ -285,8 +297,12 @@ export function letterFormalities(text: string): LetterFormalities | null {
 
   // The counsel: named in the header, in the letterhead above it, or acting for the party in the body.
   const attachments = letter.body.slice(Math.max(0, letter.body.search(/^załącznik/imu)));
-  const counselled = parts.some((part) => part.kind === "COUNSEL") || LICENSED.test(letter.above) || (ACTS_AS_COUNSEL.test(letter.body.slice(0, 1_200)) && LICENSED.test(letter.whole));
-  const counselPart = [letter.above, ...parts.filter((part) => part.kind === "COUNSEL").map((part) => part.text)].join("\n");
+  // Only the author's own counsel: a defendant who answers the claim himself names the claimant's attorney too, and owes no
+  // power of attorney for that one.
+  const ownCounsel = parts.filter((part, index) => part.kind === "COUNSEL" && !opponentsCounsel(letter, parts, index));
+  const opening = letter.body.slice(0, 1_200);
+  const counselled = !ACTS_FOR_SELF.test(opening) && (ownCounsel.length > 0 || LICENSED.test(letter.above) || (ACTS_AS_COUNSEL.test(opening) && LICENSED.test(letter.whole)));
+  const counselPart = [letter.above, ...ownCounsel.map((part) => part.text)].join("\n");
   const officeAddress = new RegExp(`(?:kancelari|adres\\p{L}*\\s+(?:pełnomocni|do\\s+doręczeń)|na\\s+adres)[^]{0,120}?(?:${ADDRESS.source})`, "iu");
   const licensed = LICENSED.test(`${counselPart}\n${letter.body.slice(0, 600)}\n${letter.body.slice(-500)}`);
   const firstOfCounsel = counselled && (stage !== "LATER" || /^załącznik[^]{0,600}pełnomocnictw/imu.test(attachments));

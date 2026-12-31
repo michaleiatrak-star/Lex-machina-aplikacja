@@ -68,6 +68,10 @@ export interface OcrEngine {
     // Called with the number of pages finished so far.
     onPage?: (done: number) => void
   ): Promise<OcrPageResult[]>;
+  /** Whether all these pages can be read at no cost to the user's computer (kept in the repository, prepared-ocr.ts). */
+  // Pages of this file (its SHA-256) are kept, all or those of its Polish text.
+  holdsFile?(sha256: string): boolean;
+  holdsPages?(data: Uint8Array, pages: number[]): boolean;
 }
 
 export type IngestedPage = {

@@ -1243,6 +1243,8 @@ export type SessionExecutionResponse = {
   workflowNotices?: string[];
   workflowLane?: WorkflowLane;
   // The letter skill hands the matter to the other one; the chat offers the switch.
+  // The step a user's correction opened again, run in this turn.
+  workflowRevision?: { workflow: string; checkpoint: string; label: string; reopened: string[] };
   skillSwitch?: import("./features/chat/skill-switch-offer.js").SkillSwitchOffer;
 };
 

@@ -382,10 +382,16 @@ function lastMatchEnd(pattern: RegExp, text: string): number {
 
 // Right after a quote, its source: "„wyraźnie w niej wymienione”, art. 41 ust. 2 pr. aut." is the
 // statute's wording although "Umowa" stands before it (contract test 2026-11-08).
-const STATUTE_RIGHT_AFTER = /^[\s)]*(?:⚠️\s*\[[^\]]*\]\s*)?[,;(–—-]?\s*(?:\(?\s*)?(?:art\.|§)\s*\d/u;
+// "… tylko pola „wyraźnie w niej wymienione”: art. 41 ust. 2 PrAut" as well (LawBenchmark run, 2026-12-31).
+const STATUTE_RIGHT_AFTER = /^[\s)]*(?:⚠️\s*\[[^\]]*\]\s*)?[,:;(–—-]?\s*(?:\(?\s*)?(?:art\.|§)\s*\d/u;
 
+// Right before a quote: a verb of saying or writing, or a colon, with at most a few words between.
+const SAID_BY_DOCUMENT = /(?:(?<![\p{L}])(?:twierdz|napisa|pisze|pisał|stwierdz|oświadcz|podał|podaje|podaną?|przyzna|zezna|wskaza|wskazuje|zapisa|zapisan|przewiduj|stanowi|brzmi|mówi|głosi|zawiera|cytuj|cytat|czytamy|żąda|wnosi|wnosił|zarzuc|odpowiedzia|odpisa)\p{L}*|:)(?:[\s,*_:]+\p{L}+){0,4}[\s,*_:]*$/iu;
+
+// "Najbardziej prawdopodobna obrona: „…”", and in a plan of a witness's examination "Zagrożenie: „Nie byłam upoważniona
+// do odbioru”": an answer foreseen, not one the files hold (own runs 2026-12-31).
 const ANTICIPATED_ARGUMENT =
-  /(?:(?:(?<![\p{L}])atak\p{L}*|(?<![\p{L}])kontrargument\p{L}*|(?<![\p{L}])zarzut\p{L}*\s+(?:możliw\p{L}*|spodziewan\p{L}*))(?:\s+(?:ze\s+strony\s+)?(?:pozwan\p{L}*|powod\p{L}*|powód|stron\p{L}*(?:\s+przeciwn\p{L}*)?|przeciwnik\p{L}*))?|(?<![\p{L}])moż\p{L}+\s+(?:podnieść|twierdzić|zarzucić|argumentować|odpowiedzieć)|(?<![\p{L}])spodziewan\p{L}*|(?<![\p{L}])antycyp\p{L}*|(?<![\p{L}])przewidywan\p{L}*\s+(?:zarzut|argument))/giu;
+  /(?:(?:(?<![\p{L}])atak\p{L}*|(?<![\p{L}])kontrargument\p{L}*|(?<![\p{L}])zarzut\p{L}*\s+(?:możliw\p{L}*|spodziewan\p{L}*))(?:\s+(?:ze\s+strony\s+)?(?:pozwan\p{L}*|powod\p{L}*|powód|stron\p{L}*(?:\s+przeciwn\p{L}*)?|przeciwnik\p{L}*))?|(?<![\p{L}])moż\p{L}+\s+(?:podnieść|twierdzić|zarzucić|argumentować|odpowiedzieć)|(?<![\p{L}])spodziewan\p{L}*|(?<![\p{L}])antycyp\p{L}*|(?<![\p{L}])(?:przewidywan|prawdopodobn|możliw|oczekiwan|hipotetyczn|potencjaln)\p{L}*\s+(?:zarzut|argument|obron|odpowied|reakcj|lini|wersj|wyjaśnieni|twierdzeni|tłumaczeni)\p{L}*|(?<![\p{L}])(?:zagrożeni[ea]|ryzyko)[*_]*\s*:)/giu;
 
 // A table's column of expected attacks or of the defence's own lines ("| Najmocniejszy atak |", "| Ścieżka |"):
 // its quotation marks hold the answer's own words, not the files' (live pleading 2026-12-22).
@@ -741,10 +747,15 @@ function linkUnmarkedQuotes(
       continue;
     }
     if (isFormula(quote) || !attributedToDocument(text, match.index, match.index + match[0].length)) continue;
+    // Without any case file only words said to be a document's own are its quote ("Pozwana w piśmie … twierdzi: „…”",
+    // "w umowie zapisano „…”"); a relief, a hypothetical clause or a term in quotation marks is the answer's
+    // ("Zakaz „wszelkich wypowiedzi o deweloperze” byłby nieproporcjonalny"; benchmark cases, 2026-12-31).
+    if (!entries.length && !SAID_BY_DOCUMENT.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
     // "przelewem na rachunek nr …, z tytułem „Zwrot pożyczki z 12.03.2026”": the title the payer is to write.
     if (/(?:\bz\s+tytułem|\btytu[łl]\p{L}*\s+(?:przelewu|wpłaty|płatności)|\bz\s+dopiskiem)\s*:?\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
     // "**Proponowane brzmienie tezy we wniosku dowodowym:** „na okoliczność…”": the answer's own proposal.
-    if (/(?<![\p{L}])proponowan\p{L}*\s+(?:brzmieni\p{L}*|treś\p{L}*|tez\p{L}*|zapis\p{L}*)[^\n„”.]{0,80}:[*_\s]*$/iu.test(text.slice(Math.max(0, match.index - 160), match.index))) continue;
+    // "Propozycja zapisu do pozwu:\n> „Powód kwestionuje karę…”" (live analysis 2026-12-31): the same, said with a noun.
+    if (/(?<![\p{L}])(?:proponowan\p{L}*|propozycj\p{L}*|projekt\p{L}*|sugerowan\p{L}*)\s+(?:brzmieni\p{L}*|treś\p{L}*|tez\p{L}*|zapis\p{L}*|zdani\p{L}*|formuł\p{L}*|sformułowani\p{L}*|żądani\p{L}*|wniosk\p{L}*|klauzul\p{L}*)(?!\p{L})(?!\s+(?:z|ze|we?)\s+(?:e-?mail|pi[sś]m|umow|protok|korespond|aneks|wezwani|not))[^\n„”.]{0,80}:[*_\s>]*$/iu.test(text.slice(Math.max(0, match.index - 160), match.index))) continue;
     // "zmień żądanie albo dopisz: „Wnoszę o wstrzymanie wykonania wyroku”": words the answer tells the user to write;
     // asked to give their source, the model spent a whole round on them (live letter 2026-12-27).
     if (/(?<![\p{L}])(?:dopisz|wpisz|dodaj|wstaw|napisz)(?:\s+(?:zdanie|punkt|wiersz|słowa|w\s+piśmie|w\s+pkt\s+\S+))?\s*:\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;

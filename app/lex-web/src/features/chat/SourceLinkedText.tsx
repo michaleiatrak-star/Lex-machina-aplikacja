@@ -17,18 +17,24 @@ function articleNumber(claim: string): string | null {
   return /art\. (\d+[a-z]*(?:\^\d+[a-z]*)?)/u.exec(provisionKey(claim))?.[1] ?? null;
 }
 
+const DOCKET_CLAIM = /^(?:wyrok|postanowienie|uchwała|sygn\.?|sprawa)?[^\n]{0,60}?\b[A-Z0-9][A-Za-z0-9]*(?:\s+[A-Za-z0-9]+){0,4}\s+\d+\/\d{2,4}\b[^\n]{0,40}$/u;
+
 // Opis linku VER: weryfikowany przepis zamiast adresu. Przy kilku przepisach
 // z tej samej strony wybiera ten powołany w tekście najbliżej przed znacznikiem.
 export function verifiedClaimLabel(url: string, before: string, sources: SourceClaim[]): string | null {
-  const claims = [...new Set(sources.filter((item) => item.url === url).map((item) => item.claim))];
-  if (claims.length <= 1) return claims[0] ?? null;
+  const all = [...new Set(sources.filter((item) => item.url === url).map((item) => item.claim))];
+  // A judgment's page holds its docket number and each passage quoted from it: the label is the number,
+  // never the passages (run of 2026-12-31: two whole quotations inside every mark of one judgment).
+  const dockets = all.filter((claim) => DOCKET_CLAIM.test(claim));
+  const claims = dockets.length ? dockets : all;
+  if (claims.length <= 1) return claims[0] && namesOtherArticles(before, claims[0]) ? null : claims[0] ? withoutOtherUnit(before, claims[0]) : null;
   const text = before.toLocaleLowerCase("pl");
   // The whole provision first (article with its superscript, §, ust., pkt): "art. 477^9 § 3"
   // is not "art. 477^9 § 1" from the same page (test 500, C03-016: the number alone matched both).
   const written = provisionKey(text);
   let exact: { claim: string; at: number; length: number } | null = null;
   for (const claim of claims) {
-    const key = provisionKey(/art\.\s*\d+[^\n]*?(?=\s+(?:\p{Lu}|u\.|ustaw|kodeks)|$)/iu.exec(claim)?.[0] ?? "");
+    const key = provisionKey(/[Aa]rt\.\s*\d+[^\n]*?(?=\s+(?:\p{Lu}|u\.|[Uu]staw|[Kk]odeks|rozporz|dyrekt|z\s)|$)/u.exec(claim)?.[0] ?? "");
     if (!key) continue;
     const at = lastProvision(written, key);
     if (at >= 0 && (!exact || at > exact.at || (at === exact.at && key.length > exact.length))) exact = { claim, at, length: key.length };
@@ -43,7 +49,36 @@ export function verifiedClaimLabel(url: string, before: string, sources: SourceC
     for (const found of written.matchAll(pattern)) at = found.index ?? at;
     if (at >= 0 && (!best || at > best.at)) best = { claim, at };
   }
-  return best?.claim ?? claims.join(", ");
+  if (best) return withoutOtherUnit(before, best.claim);
+  // Every provision read on that page of the journal is no label: the address is shown.
+  return claims.length > 2 || claims.every((claim) => namesOtherArticles(before, claim)) ? null : claims.join(", ");
+}
+
+// "art. 50 ust. 4 AI Act" at a source read as "art. 50 ust. 1 AI Act": the label names the article, not another unit.
+function withoutOtherUnit(before: string, claim: string): string {
+  const number = articleNumber(claim);
+  const unit = /^art\. \S+ ((?:§|ust\.) (\S+))/u.exec(provisionKey(claim));
+  if (!number || !unit) return claim;
+  const written = [...provisionKey(before).matchAll(new RegExp(`art\\. ${number.replace("^", "\\^")}(?![\\d^a-z])([^;.()]{0,60})`, "gu"))].map((match) => match[1]!);
+  const cited = written.filter((rest) => /^ (?:§|ust)/u.test(rest));
+  if (!cited.length || cited.length < written.length) return claim;
+  const same = new RegExp(`(?<![\\d^])${unit[2]!.replace("^", "\\^")}(?![\\d^a-z])`, "u");
+  if (provisionKey(before).includes(unit[1]!) || cited.some((rest) => same.test(rest))) return claim;
+  return claim.replace(/\s*(?:§|ust\.).*?(?=\s+(?:\p{Lu}|u\.|ustaw|kodeks|rozporz|dyrekt)|$)/u, "");
+}
+
+// The text cites articles, none of them the claim's ("art. 787¹ KPC" at a page read for art. 787): the source's address
+// is shown, not another provision's number.
+function namesOtherArticles(before: string, claim: string): boolean {
+  const number = articleNumber(claim);
+  if (!number) return false;
+  const written = [...provisionKey(before).matchAll(/art\. ([^;.()]{1,80})/gu)].map((match) => match[1]!);
+  if (!written.length) return false;
+  const own = new RegExp(`(?<![\\d^])${number.replace("^", "\\^")}(?![\\d^a-z])`, "u");
+  if (written.some((part) => own.test(part))) return false;
+  // "art. 780–790": a range holds it.
+  const value = Number.parseInt(number, 10);
+  return !written.some((part) => [...part.matchAll(/(\d+)\S{0,3}\s?[–-]\s?(\d+)/gu)].some((range) => Number(range[1]) <= value && value <= Number(range[2])));
 }
 
 const SUPERSCRIPT: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };

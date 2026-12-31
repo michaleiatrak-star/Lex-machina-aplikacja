@@ -222,12 +222,32 @@ describe("an objection to an order for payment", () => {
     expect(letter("56,60", "14 799,47", "14 890")).toEqual(["14 799,47 zł", "56,60 zł", "14 799,47 zł", "14 890 zł"]);
   });
 
+  it("recognises the rounding of a sum named elsewhere and a difference the line itself names, and no other sum", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    for (const key of ["14450Z", "4000Z", "292,87Z", "15,75P", "738Z"]) ledger.addFactAmount(key);
+    const open = (difference: string, rounded: string) => new FinalizationGate().evaluate([
+      "Odsetki (art. 481 k.c.): 4 000,00 zł × 15,75% × 27/365 = 46,60 zł od 11 kwietnia do 7 maja 2025 r.",
+      "Razem 14 789,47 zł.",
+      `| Wyrok częściowy: ${difference} zł | reszta ceny pomniejszona o 738,00 zł; odsetki od 1 sierpnia 2025 r. |`,
+      `Wartość sporu: po zaokrągleniu ${rounded} zł. Opłata podstawowa wynosi 750 zł: art. 13 ust. 1 ustawy o kosztach sądowych.`
+    ].join("\n"), ledger).findings.filter((item) => item.reference.kind === "amount" && item.status !== "VERIFIED").map((item) => item.reference.claim);
+    expect(open("13 712,00", "14 790")).toEqual(["750 zł"]);
+    expect(open("13 812,00", "14 890")).toEqual(["13 812,00 zł", "14 890 zł", "750 zł"]);
+  });
+
   it("adds no second journal address when the letter defines the act with its own", () => {
     const ledger = new VerificationLedger();
     ledger.add(article as never);
     const defined = "Zapłata przed terminem (art. 481 KC) nie zwalnia. Kodeks cywilny (Dz. U. z 2026 r. poz. 795 z późn. zm.; dalej: KC).";
     expect(addVerifiedJournalAddresses(defined, ledger).text).toBe(defined);
     expect(addVerifiedJournalAddresses("Odsetki (art. 481 KC).", ledger).text).toBe("Odsetki (art. 481 KC (Dz.U. 2026 poz. 795)).");
+  });
+
+  it("writes the address after the whole word when the act was checked under another ending", () => {
+    const ledger = new VerificationLedger();
+    ledger.add({ ...article, claim: "art. 71 ust. 2 Prawa budowlane", currentEli: "DU/2026/524" } as never);
+    expect(addVerifiedJournalAddresses("Zgłoszenie (art. 71 ust. 2 Prawa budowlanego).", ledger).text).toBe("Zgłoszenie (art. 71 ust. 2 Prawa budowlanego (Dz.U. 2026 poz. 524)).");
   });
 
   it("writes the address after the whole title of an act, never inside it", () => {

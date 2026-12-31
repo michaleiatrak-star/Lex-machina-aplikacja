@@ -1,3 +1,4 @@
+import type { VerificationRecord } from "./verification-ledger.js";
 import { citedSuperscripts } from "./superscripts.js";
 // Kotwica do jednostki redakcyjnej w oficjalnym tekście ELI: link źródła wskazuje
 // konkretny artykuł/§/ust./pkt, a nie sam akt. Reguły wyboru jednostki jak w
@@ -28,7 +29,7 @@ const TO_SUPERSCRIPT = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "�
  * „Artykuł 9 konwencji otrzymuje brzmienie”, „Artykuł 23 Konwencji zostaje zmieniony” w protokole to zdanie, nie nagłówek.
  */
 export function articleHeadingPattern(): RegExp {
-  return /(?:^|\n)\s*(?:Art\.\s*(?<num>\d+[a-z]{0,4})(?:\s*\[\s*(?<sup>\d+)\s*(?<supIn>[a-z]{0,4})\s*\]\s*(?<supAfter>[a-z]{0,4})|\s+(?<supSpaced>\d{1,3})(?<supSpacedLetters>[a-z]{0,4})(?=\s+\.))?\s*\.|Artykuł\s+(?<treaty>\d+[a-z]{0,4})\.?(?![ \t]+(?:\p{Ll}|(?:Konwencji|Umowy|Protoko[łl]u|Traktatu|Statutu|Karty|Porozumienia|Układu|Aktu|Regulaminu|Kodeksu|Załącznika)(?!\p{L})))|Art\.\s*(?<from>\d+)\s*[–—-]\s*(?<to>\d+)\s*\.)(?=\s)/gu;
+  return /(?:^|\n)\s*(?:Art\.\s*(?<num>\d+[a-z]{0,4})(?:\s*\[\s*(?<sup>\d+)\s*(?<supIn>[a-z]{0,4})\s*\]\s*(?<supAfter>[a-z]{0,4})|\s+(?<supSpaced>\d{1,3})(?<supSpacedLetters>[a-z]{0,4})(?=\s+\.))?\s*\.|Artykuł\s+(?<treaty>\d+[a-z]{0,4})(?:\.|[-–](?=[ \t]*\n))?(?![ \t]+(?:\p{Ll}|(?:Konwencji|Umowy|Protoko[łl]u|Traktatu|Statutu|Karty|Porozumienia|Układu|Aktu|Regulaminu|Kodeksu|Załącznika)(?!\p{L})))|Art\.\s*(?<from>\d+)\s*[–—-]\s*(?<to>\d+)\s*\.)(?=\s)/gu;
 }
 
 // Zakres dłuższy niż to jest raczej błędem odczytu niż jednym wpisem t.j.
@@ -280,4 +281,12 @@ export function verificationMarker(record: {
     record.retrieval === "RAG" ? ", ŹRÓDŁO: RAG (kopia t.j. z ELI)" : "",
     "]"
   ].join("");
+}
+
+/** The mark of a provision read in an official scan only ("Dz.U. 1990 poz. 439"): the reader sees where the text is and that it was read by machine. */
+export function scanAnchorMarker(record: Pick<VerificationRecord, "officialAnchor" | "substituteFor" | "sourceUrl"> | undefined): string | null {
+  if (!record?.officialAnchor || record.substituteFor) return null;
+  const eli = /\/eli\/acts\/(DU|MP)\/(\d{4})\/(\d+)/u.exec(record.sourceUrl ?? "");
+  const place = eli ? `${eli[1] === "MP" ? "M.P." : "Dz.U."} ${eli[2]} poz. ${eli[3]}` : "Dziennik Ustaw";
+  return `🟨 [KOTWICA-URZĘDOWA: ${place}, skan odczytany maszynowo; brzmienie porównaj z oryginałem]`;
 }

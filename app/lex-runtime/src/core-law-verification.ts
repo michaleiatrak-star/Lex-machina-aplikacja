@@ -1,3 +1,4 @@
+import { isTreatyEli, treatyArticleKept, treatyByName, treatyWithTwoNumberings } from "./treaty-names.js";
 import { actText, citedSuperscripts, withSuperscripts } from "./superscripts.js";
 import { amendedDivisions, articleChanges, type ArticleChange } from "./amendment-instructions.js";
 import type { CoreLawIndex } from "./core-law-index.js";
@@ -7,7 +8,8 @@ import { articleWording, futureDate, hasPendingWording } from "./core-law-footno
 import { anchoredUrl, normalizeArticleId } from "./source-anchor.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { markSuperscripts } from "./amended-divisions.js";
-import { amendmentMentionsArticle, amendmentPartFor, transitionalProvisions } from "./temporal-source-freshness.js";
+import { amendmentMentionsArticle,
+  amendmentNotRead, amendmentPartFor, transitionalProvisions } from "./temporal-source-freshness.js";
 import { claimedUnitState, superscriptsAsCaret } from "./legal-source-verifier.js";
 import { provisionExcerpt } from "./provision-excerpt.js";
 import {
@@ -143,6 +145,10 @@ export function resolveActByTitle(
   index: Pick<CoreLawIndex, "summaries"> & Partial<Pick<CoreLawIndex, "resolve">>,
   act: string
 ): string | null {
+  // One promulgation with two numberings (UN Charter, ICJ Statute): "art. 38" could be read in the other one.
+  if (treatyWithTwoNumberings(act)) return null;
+  const treaty = treatyByName(act);
+  if (treaty) return index.summaries().some((summary) => summary.eli === treaty.eli) ? treaty.eli : null;
   const whole = resolveTitleOnce(index, act);
   if (whole) return whole;
   // The words of the sentence after the act's name ("ustawy o ochronie praw lokatorów mówi o zwrocie",
@@ -235,19 +241,33 @@ function actKind(text: string): "STATUTE" | "REGULATION" | null {
   return /^(?:ustaw|kodeks|ordynacj)/iu.test(start) ? "STATUTE" : null;
 }
 
-function matchTitle(
-  index: Pick<CoreLawIndex, "summaries">,
+/** The acts of the maps and consolidated texts first; one without a consolidated text when none of them is named. */
+function matchTitle(index: Pick<CoreLawIndex, "summaries">, act: string, passed: string | null): string | null {
+  const all = index.summaries();
+  const first = matchAmong(all.filter((summary) => !summary.plain), act, passed);
+  if (first?.eli && first.query === 1) return first.eli;
+  const plain = matchAmong(all.filter((summary) => summary.plain), act, passed);
+  if (plain && (!first || plain.query > first.query)) return plain.eli;
+  return first?.eli ?? null;
+}
+
+function matchAmong(
+  summaries: ReturnType<CoreLawIndex["summaries"]>,
   act: string,
   passed: string | null
-): string | null {
+): { eli: string | null; query: number } | null {
   const wanted = titleStems(act);
   if (wanted.size === 0) return null;
   const kind = actKind(act);
   // An amending act ("o zmianie ustawy o podatku od towarów i usług") holds the words of the act it
   // amends: it is the answer only when the amendment is what is named.
   const amending = /zmian/iu.test(act);
-  const scored = index
-    .summaries()
+  // "Przepisy wprowadzające ustawę - Kodeks wyborczy" holds the code's whole name and is shorter than the title of its
+  // consolidated text: "Kodeksu wyborczego" named it instead of the code (own case set 2026-12-31).
+  const named = /^\s*(?:ustaw\p{L}*\s*[–—-]?\s*)?(kodeks|praw(?:o|a|u|em)(?![\p{L}])|ordynacj)/iu.exec(act)?.[1]?.toLocaleLowerCase("pl");
+  const lead = !named ? null : named === "kodeks" ? /(?<![\p{L}])kodeks/iu : named === "ordynacj" ? /(?<![\p{L}])ordynacj/iu : /(?<![\p{L}])praw(?:o|a|ie|em|ach)(?![\p{L}])/iu;
+  const introducing = /wprowadzając/iu.test(act);
+  const scored = summaries
     .filter((summary) => summary.title && summary.articleCount > 0)
     // "ustawa o podatku od towarów i usług" is not the regulation "w sprawie obniżonych stawek podatku od towarów i
     // usług", which holds the same words (contract run 2026-12-27: art. 106na looked for in the regulation).
@@ -263,6 +283,10 @@ function matchTitle(
     // "zmieniająca ustawę o zmianie ustawy - Kodeks karny" is an amending act too: "Kodeksu karnego"
     // resolved to DU/2025/1844 and art. 190a "was not" in it (2026-12-04).
     .filter((summary) => amending || !/^\s*\S+\s+z\s+dnia\s+.{1,40}?\d{4}\s*r\.\s*(?:o\s+zmianie|zmieniając\p{L}*)(?![\p{L}])/iu.test(summary.title!))
+    // A code is a code and a "Prawo …" says so in its title: "Kodeksu wyborczego" named "ustawa o bezpośrednim wyborze
+    // wójta", whose words have the same stem (own case set 2026-12-31).
+    .filter((summary) => !lead || lead.test(summary.title!))
+    .filter((summary) => introducing || !/(?<![\p{L}])przepisy\s+wprowadzając/iu.test(summary.title!))
     .map((summary) => {
       const title = titleStems(summary.title!);
       const shared = [...wanted].filter((stem) =>
@@ -278,8 +302,8 @@ function matchTitle(
     .sort((a, b) => b.query - a.query || b.title - a.title);
   const [best, second] = scored;
   if (!best) return null;
-  if (second && second.query === best.query && second.title === best.title) return null;
-  return best.eli;
+  if (second && second.query === best.query && second.title === best.title) return { eli: null, query: best.query };
+  return { eli: best.eli, query: best.query };
 }
 
 /**
@@ -309,7 +333,7 @@ export function postConsolidationImpact(
       record && record.textSource !== "ocr" && record.textSource !== "none"
         ? record.text ?? record.articleOrder.map((unit) => `Art. ${unit}. ${record.articles[unit] ?? ""}`).join("\n")
         : "";
-    const part = body.trim() ? markSuperscripts(amendmentPartFor(body, actTitle)) : "";
+    const part = body.trim() && !amendmentNotRead(body) ? markSuperscripts(amendmentPartFor(body, actTitle)) : "";
     let touches = part ? amendmentMentionsArticle(part, article) : null;
     // Its own points for the article; none when it names the article only inside a new wording.
     const own = touches === true ? articleChanges(part, article) : null;
@@ -374,6 +398,8 @@ export function verifyFromCoreLaw(args: {
   const byReference = args.index.resolve(args.act)?.eli ?? null;
   const eli = byReference ?? resolveActByTitle(args.index, args.act);
   if (!eli) return { decision: "DENY", reason: "UNKNOWN_LEGAL_ACT" };
+  // The promulgated text numbers this article otherwise than it is cited today (the ECHR after Protocol No. 11).
+  if (args.kind === "statute" && !treatyArticleKept(eli, args.claim)) return { decision: "DENY", reason: "CORE_LAW_TREATY_TEXT_REPLACED" };
   const summary = args.index.summary(eli);
   if (!summary) return { decision: "DENY", reason: "CORE_LAW_ACT_NOT_IN_MAP" };
   const record = args.index.currentRecord(eli);
@@ -400,7 +426,10 @@ export function verifyFromCoreLaw(args: {
     amendmentsChecked = impact.checked;
   }
   // Tekst z OCR skanu może mieć błędy odczytu: nie jest podstawą VERIFIED.
-  if (record.textSource === "ocr") {
+  // An act ELI holds only as a scan (an agreement, a statute without a consolidated text): no other official text can
+  // confirm it, so an article found in the reading gets 🟨, never ✅ (see scanAnchor below).
+  const scanOnly = record.textSource === "ocr" && args.kind === "statute" && (Boolean(summary.plain) || isTreatyEli(eli));
+  if (record.textSource === "ocr" && !scanOnly) {
     return { decision: "DENY", reason: "CORE_LAW_OCR_TEXT" };
   }
   // A newer t.j. or new amendments were found but not applied yet
@@ -543,7 +572,18 @@ export function verifyFromCoreLaw(args: {
   }
 
   const sourceAnchorUrl = anchoredUrl(record.sourceUrl, anchor);
-  const verificationRecord: VerificationRecord = evidence
+  // A misread scan may lose a unit or a word: what is not found in it is no proof against the citation.
+  if (scanOnly && !evidence) return { decision: "DENY", reason: "CORE_LAW_OCR_TEXT" };
+  const verificationRecord: VerificationRecord = scanOnly
+    ? {
+        ...base,
+        status: "UNVERIFIED",
+        officialAnchor: true,
+        ...(sourceAnchorUrl ? { sourceAnchorUrl } : {}),
+        fetchedAt: record.fetchedAt,
+        evidence: provisionExcerpt(actText(evidence!, record.footnotes, record.articles), args.claim, superscriptsAsCaret(args.claim), 4_000)
+      }
+    : evidence
     ? {
         ...base,
         status: "VERIFIED",

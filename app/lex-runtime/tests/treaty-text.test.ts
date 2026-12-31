@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreLawIndex, needsAnchorUpgrade, splitArticles } from "../src/core-law-index.js";
-import { findMszTreaty, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
+import { findMszTreaty, MSZ_SEARCH, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
 import { consecutiveHeadings, isTreaty, linesByColumn, polishPart, treatyHeading, polishTextWhole, foreignPage, translationProbes } from "../src/eli/treaty-text.js";
 
 const roots: string[] = [];
@@ -94,6 +94,23 @@ describe("MSZ treaty base", () => {
   });
 });
 
+describe("MSZ treaty base: its date differs from ELI's title", () => {
+  it("asks for the days around the date, the Dz.U. publication decides", async () => {
+    const asked: string[] = [];
+    const base = async (_url: string, init?: RequestInit) => {
+      const form = new URLSearchParams(String(init?.body));
+      asked.push(`${form.get("dataOD")} ${form.get("dataDO")}`);
+      return new Response(entry("1977/38/169", 15293) + entry("1977/38/167", 15291) + entry("1994/23/80", 15292));
+    };
+    const title = "Międzynarodowy Pakt Praw Obywatelskich i Politycznych otwarty do podpisu w Nowym Jorku dnia 19 grudnia 1966 r.";
+    expect((await findMszTreaty(base, { eli: "DU/1977/167", title }))?.url).toContain("iddok=15291");
+    expect(asked).toEqual(["12-12-1966 26-12-1966"]);
+    asked.length = 0;
+    expect(await findMszTreaty(base, { eli: "DU/1977/999", title: "Umowa sporządzona dnia 1 stycznia 1970 r." })).toBeNull();
+    expect(asked[0]).toBe("25-12-1969 08-01-1970");
+  });
+});
+
 describe("a treaty ELI does not publish", () => {
   const polishPage = (from: number) => [`Artykuł${from}`, "1. Przewoźnik odpowiada za całkowite lub częściowe zaginięcie towaru.", `Artyku ł ${from + 1}`, "Osoba uprawniona może żądać odszkodowania od przewoźnika."].join("\n");
   const foreignPage = ["Article 1", "The carrier shall be liable for the total loss of the goods.", "Article 2", "The person entitled to the goods may claim compensation."].join("\n");
@@ -133,7 +150,9 @@ describe("a treaty ELI does not publish", () => {
   it("a held copy with the announcement page only is asked for once in the MSZ base", () => {
     const held = { title: "Protokół zmieniający Konwencję", type: "Protokół", textSource: "pdf" as const, articleOrder: [], pages: 1 };
     expect(needsAnchorUpgrade(held)).toBe(true);
-    expect(needsAnchorUpgrade({ ...held, mszChecked: true })).toBe(false);
+    expect(needsAnchorUpgrade({ ...held, mszChecked: MSZ_SEARCH })).toBe(false);
+    // Asked the way of an earlier version, which looked for the title's date only.
+    expect(needsAnchorUpgrade({ ...held, mszChecked: true })).toBe(true);
     expect(needsAnchorUpgrade({ ...held, title: "Rozporządzenie", type: "Rozporządzenie" })).toBe(false);
   });
 

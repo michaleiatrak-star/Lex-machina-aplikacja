@@ -155,6 +155,12 @@ export function workflowProgress(result: SessionExecutionResponse): WorkflowProg
   return null;
 }
 
+/** The key of the closed-step count: each workflow of a case counts its own steps: the five steps
+ * of a finished chronology stopped the witness procedure after its first one (run of 2026-12-31). */
+export function closedStepsKey(caseId: string, progress: WorkflowProgress | null): string {
+  return `${caseId}|${progress?.workflow ?? ""}`;
+}
+
 export type AutoAdvanceDecision =
   | { advance: true; next: string; label: string; message: string; meta: string }
   | { advance: false; reason: "NO_WORKFLOW" | "COMPLETE" | "BLOCKED" | "NO_PROGRESS" | "WAITING_FOR_USER" | "LIMIT" };
@@ -214,7 +220,9 @@ export function autoAdvanceDecision(
   if (result.courtWorkflow?.awaitsDecision || result.orderedCaseWorkflow?.awaitsDecision) return { advance: false, reason: "WAITING_FOR_USER" };
   // STOP 2 (W2 closed): the draft's file is made from this turn, the chain goes on to W3.
   if (progress.serverBatch && result.processAuto?.stopped !== "LIMIT_REACHED" && result.processAuto?.stopped !== "STAGE_STOP") return { advance: false, reason: "BLOCKED" };
-  if (closedBefore !== null ? progress.closed <= closedBefore : progress.closed === 0) return { advance: false, reason: "NO_PROGRESS" };
+  // Fewer closed steps than before: the user's correction opened them again, and the step written anew is progress.
+  const revised = result.workflowRevision?.checkpoint;
+  if (progress.closed === 0 || (revised ? progress.next === revised : progress.closed === closedBefore)) return { advance: false, reason: "NO_PROGRESS" };
   if (stepsSoFar >= AUTO_ADVANCE_MAX_STEPS) return { advance: false, reason: "LIMIT" };
   const label = stepLabel(progress.next);
   return { advance: true, next: progress.next, label, message: AUTO_ADVANCE_MESSAGE, meta: `automatycznie · ${progress.workflow} · krok ${label}` };

@@ -20,8 +20,25 @@ export class PreparedOcr implements OcrEngine {
     private readonly engine: OcrEngine | null = null
   ) {}
 
+  private fileOf(data: Uint8Array): string {
+    return path.join(this.directory, `${createHash("sha256").update(data).digest("hex")}.json`);
+  }
+
+  holdsFile(sha256: string): boolean {
+    if (this.engine) return true;
+    return fs.existsSync(path.join(this.directory, `${sha256}.json`));
+  }
+
+  holdsPages(data: Uint8Array, pages: number[]): boolean {
+    if (this.engine) return true;
+    const file = this.fileOf(data);
+    if (!fs.existsSync(file)) return false;
+    const kept = JSON.parse(fs.readFileSync(file, "utf8")) as PreparedFile;
+    return pages.every((page) => Boolean(kept.pages[page]));
+  }
+
   async recognizePages(data: Uint8Array, pages: number[], onPage?: (done: number) => void): Promise<OcrPageResult[]> {
-    const file = path.join(this.directory, `${createHash("sha256").update(data).digest("hex")}.json`);
+    const file = this.fileOf(data);
     const kept: PreparedFile = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as PreparedFile) : { pages: {} };
     const missing = pages.filter((page) => !kept.pages[page]);
     if (missing.length) {

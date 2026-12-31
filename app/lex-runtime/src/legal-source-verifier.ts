@@ -10,6 +10,8 @@ import {
   type PdfTextExtractor
 } from "./pdf-text-extractor.js";
 import { provisionExcerpt } from "./provision-excerpt.js";
+import { repairGapHeadings } from "./gap-headings.js";
+import { annexStart, withoutQuotedHtmlUnits } from "./consolidated-text-body.js";
 import { articleWording, extractPageFootnotes } from "./core-law-footnotes.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import {
@@ -22,6 +24,7 @@ import type {
   VerificationKind,
   VerificationRecord
 } from "./verification-ledger.js";
+import { repairDzuPdfEncoding } from "./core-law-index.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
 
 
@@ -31,7 +34,7 @@ const PDF_TEXT_CACHE_MAX = 12;
 // A Dz.U. text in ELI (…/DU/<year>/<pos>/text.pdf) never changes once published: its extracted text
 // is kept on disk too (user 2026-12-03: "raz pobrany dokument z sieci używaj dalej"). The version
 // in the file name changes with the extraction rules, so an older extraction is not reused.
-const PDF_TEXT_DISK_VERSION = 1;
+const PDF_TEXT_DISK_VERSION = 3; // 2: damaged headings put right (gap-headings.ts); 3: letters of the 2000-2011 journals
 const PDF_TEXT_DISK_MAX = 400;
 type CachedPdfText = { body: string; pageTexts?: string[]; footnotes: Record<string, string> };
 let pdfTextDir: string | null = null;
@@ -237,7 +240,9 @@ export function withoutTrailingStructure(section: string): string {
 
 export function articleSection(
   claim: string,
-  body: string
+  body: string,
+  /** The article uncut: a change printed in another unit of a very long article must be seen too. */
+  whole = false
 ): string | null {
   const article = articleToken(claim);
   if (!article) return null;
@@ -285,15 +290,22 @@ export function articleSection(
     (match[0].startsWith("\n") ? 1 : 0);
   const afterHeading =
     match.index + match[0].length;
-  const nextHeading = /\n\s*Art\.?\s+\d+(?:\^\d+)?[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*(?=\s*(?:\.|§|$))/u.exec(
-    readable.slice(afterHeading)
-  );
-  const end = nextHeading
-    ? afterHeading + nextHeading.index
-    : readable.length;
+  let end = readable.length;
+  const headings = /\n\s*Art\.?\s+(\d+(?:\^\d+)?[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*)(?=\s*(?:\.|§|$))/gu;
+  headings.lastIndex = afterHeading;
+  for (let next = headings.exec(readable); next; next = headings.exec(readable)) {
+    // The article printed twice, today's wording and the later one (k.p. t.j. 2026/1245, art. 18^3e): its footnotes
+    // pair the two prints, so the section keeps both; without a footnote marker the first print alone, as before.
+    if (whole && next[1]!.toLocaleLowerCase("pl") === article && /^\s*Art\.?\s+\S+\s*\.?\s*\d{1,3} \)/u.test(readable.slice(start, next.index))) continue;
+    end = next.index;
+    break;
+  }
   const section = withoutTrailingStructure(readable.slice(start, end)).trim();
-  return section ? provisionExcerpt(section, claim, superscriptsAsCaret(claim), MAX_EVIDENCE_CHARS) : null;
+  if (!section) return null;
+  return whole ? section : cutToClaim(section, claim);
 }
+
+const cutToClaim = (text: string, claim: string) => provisionExcerpt(text, claim, superscriptsAsCaret(claim), MAX_EVIDENCE_CHARS);
 
 function normalizeOf(value: string): string {
   return value
@@ -395,13 +407,6 @@ function evidenceSnippet(
   kind: VerificationKind,
   body: string
 ): string | undefined {
-  if (kind === "statute") {
-    return articleSection(
-      claim,
-      body
-    ) ?? undefined;
-  }
-
   const normalizedBody = normalize(body);
   const needle =
     kind === "case"
@@ -480,6 +485,8 @@ export type StatuteWording = {
   evidence: string;
   pending: Array<{ from: string | null; text: string }>;
   unresolved: boolean;
+  /** Units ("5.", "§ 2.") that hold the undecided wordings; "" when they stand outside one. */
+  unresolvedIn: string[];
   repealed: boolean;
   footnotes: boolean;
 };
@@ -512,6 +519,7 @@ export function statuteWording(
         .slice(0, 2_000)
     })),
     unresolved: wording?.unresolved ?? false,
+    unresolvedIn: wording?.unresolvedIn ?? [],
     repealed: REPEALED_ARTICLE.test(evidence),
     footnotes: marked
   };
@@ -550,9 +558,9 @@ export function claimedUnitState(
       ? new RegExp(`(?:^|\\n|\\.\\s)§\\s*${escapeUnit(value)}\\s*\\.`, "u")
       : ust
         ? // Ust. 1 stands on the article's heading line ("Art. 83a. 1. Prawo…"), the next ones open a line.
-          new RegExp(`(?:^|\\n|\\bArt\\.\\s*\\d+[\\d\\[\\]^a-z ]{0,12}?\\.\\s*)${escapeUnit(value)}\\s*\\.\\s`, "u")
+          new RegExp(`(?:^|\\n|\\bArt\\.\\s*\\d+[\\d\\[\\]^a-z ]{0,12}?\\.\\s*|\\bArtykuł\\s*\\d+[a-z]*\\.?\\s+)(?:${escapeUnit(value)}\\s*\\.|\\(${escapeUnit(value)}\\))\\s`, "u")
         : new RegExp(`(?:^|\\n)${escapeUnit(value)}\\)\\s`, "u");
-  const anyOfKind = para ? /(?:^|\n|\.\s)§\s*\d/u : ust ? /\n\d+[a-z]*\.\s/u : /\n\d+[a-z]*\)\s/u;
+  const anyOfKind = para ? /(?:^|\n|\.\s)§\s*\d/u : ust ? /\n(?:\d+[a-z]*\.|\(\d+[a-z]*\))\s/u : /\n\d+[a-z]*\)\s/u;
   const found = at(label).exec(evidence);
   if (found) {
     const after = evidence.slice(found.index + found[0].length, found.index + found[0].length + 40);
@@ -568,6 +576,13 @@ export function claimedUnitState(
   // none shown is not proof the unit exists.
   const noUnitsAtAll = !/(?:^|\n|\.\s)§\s*\d|\n\d+[a-z]*[.)]\s/u.test(evidence) && !/\bArt\.\s*\d+[\d^a-z]*\.\s*1\.\s/u.test(evidence);
   return para || anyOfKind.test(evidence) || noUnitsAtAll ? { state: "MISSING" } : { state: "NOT_CHECKED" };
+}
+
+/** The claim names a § or ustęp and the undecided wordings all stand in other ones (art. 36a ust. 1, wordings in ust. 5). */
+export function claimOutside(claim: string, units: readonly string[]): boolean {
+  const named = /(?:§|\bust\.?)\s*(\d+[a-z]*)(?![\^\w])(?!\s*(?:[-–,]|i\b|oraz\b|lub\b))/u.exec(superscriptsAsCaret(claim))?.[1];
+  const plain = units.map((unit) => /^(?:§ )?(\d+[a-z]*)\s*\.$/u.exec(unit)?.[1]);
+  return Boolean(named) && units.length > 0 && plain.every((unit) => unit !== undefined && unit !== named);
 }
 
 /**
@@ -736,14 +751,17 @@ export class OfficialLegalSourceVerifier {
           await this.pdfTextExtractor.extract(
             bytes
           );
-        pageTexts = extracted.pageTexts;
+        // Journals of about 2000-2011 print with fonts of their own encoding ("dost´pie", "spo∏eczeƒstwa"): neither the
+        // act's title nor a quotation was found in them (the Rome Statute, the Aarhus Convention; own case set 2026-12-31).
+        pageTexts = extracted.pageTexts?.map(repairDzuPdfEncoding);
         if (pageTexts?.length) {
           // Footnotes off the page bottoms, kept for the wording choice (not in the provision).
           const split = extractPageFootnotes(pageTexts);
           footnotes = split.footnotes;
-          body = split.pages.filter(Boolean).join("\n").slice(0, MAX_SOURCE_CHARS);
+          pageTexts = repairGapHeadings(split.pages);
+          body = pageTexts.filter(Boolean).join("\n").slice(0, MAX_SOURCE_CHARS);
         } else {
-          body = extracted.text.slice(
+          body = repairDzuPdfEncoding(extracted.text).slice(
             0,
             MAX_SOURCE_CHARS
           );
@@ -804,6 +822,17 @@ export class OfficialLegalSourceVerifier {
       body,
       request.kind
     );
+    // Only the act's own articles: art. 6 and art. 8 of DU/2017/2278 were read from the transitional provisions the
+    // announcement quotes before the text (benchmark question P04, 2026-12-31), the PDF as well as the HTML.
+    if (request.kind === "statute" && host === "api.sejm.gov.pl") {
+      if (!pdfSource) body = withoutQuotedHtmlUnits(body);
+      const annex = annexStart(body);
+      if (annex > 0) {
+        body = body.slice(annex);
+        const page = pageTexts?.findIndex((text) => annexStart(text) >= 0) ?? -1;
+        if (page >= 0) pageTexts = pageTexts!.map((text, index) => (index < page ? "" : index === page ? text.slice(annexStart(text)) : text));
+      }
+    }
     // A Dz.U. reference is confirmed by the address of the text read: ELI DU/2023/725 is
     // "Dz.U. 2023 poz. 725" (the HTML of a consolidated text does not print its own position).
     const referenceMatched = matchesClaim(
@@ -817,17 +846,17 @@ export class OfficialLegalSourceVerifier {
     const fetchedAt = this.now();
     const sourceUrl = url.toString();
 
-    const snippet = evidenceSnippet(
-      request.claim,
-      request.kind,
-      body
-    );
+    const snippet =
+      request.kind === "statute"
+        ? articleSection(request.claim, body, true) ?? undefined
+        : evidenceSnippet(request.claim, request.kind, body);
     const wording =
       request.kind === "statute" && snippet
         ? statuteWording(snippet, footnotes, request.asOf ?? todayWarsaw(Date.parse(fetchedAt) || Date.now()))
         : null;
     const amended = request.articleChanges?.length && wording ? amendedWording(wording.evidence, request.articleChanges, request.claim) : null;
-    const read = amended?.evidence ?? wording?.evidence ?? snippet;
+    const chosen = amended?.evidence ?? wording?.evidence ?? snippet;
+    const read = chosen && request.kind === "statute" ? cutToClaim(chosen, request.claim) : chosen;
     const evidence = read && request.kind === "statute" ? actText(read, footnotes) : read;
     // Not verified: two wordings without a readable date, a repealed article, or a change not
     // in force printed in the text that its footnotes do not settle.
@@ -842,11 +871,11 @@ export class OfficialLegalSourceVerifier {
           ? "Ta jednostka jest w aktualnym tekście jednolitym uchylona."
           : unit?.state === "MISSING"
             ? "Artykuł w aktualnym tekście jednolitym nie ma tej jednostki."
-            : wording.unresolved
+            : wording.unresolved && !claimOutside(request.claim, wording.unresolvedIn)
         ? `Tekst jednolity${sourceJournal(sourceUrl)} drukuje kilka brzmień tej jednostki i z odnośników nie da się ustalić, które obowiązuje dziś; jeżeli to nie jest aktualny tekst jednolity aktu, sprawdź brzmienie w aktualnym.`
         : wording.repealed
           ? "Przepis jest w aktualnym tekście jednolitym uchylony."
-          : request.requireFootnoteWording && !wording.pending.length
+          : request.requireFootnoteWording && !wording.pending.length && !wording.unresolved
             ? "Tekst jednolity zawiera zmianę tego artykułu, która jeszcze nie obowiązuje, a jego odnośniki nie wskazują brzmienia obowiązującego dziś."
             : null;
 

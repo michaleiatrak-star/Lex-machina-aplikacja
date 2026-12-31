@@ -34,6 +34,10 @@ export type CheckBrowser = {
   /** The session's cookies (a Cookie header) set in the browser for its host. */
   setCookies(cookie: string): Promise<void>;
   reload(): Promise<void>;
+  /** The tab goes to another page of the same site. */
+  visit?(url: string): Promise<void>;
+  /** A script run in the shown page (null) or in its frame from another host (Word's web viewer in NIL's folder). */
+  evaluateIn?<T>(frameHost: string | null, expression: string): Promise<T>;
   alive(): boolean;
   close(): Promise<void>;
 };
@@ -300,6 +304,7 @@ export async function openCheckBrowser(url: string, host: string, headless: bool
     attached = (await browser.send<{ sessionId: string }>("Target.attachToTarget", { targetId: next, flatten: true })).sessionId;
     looked = next;
   };
+  let frameSession: { sessionId: string; contextId?: number } | null = null;
   const evaluate = async <T>(expression: string): Promise<T> => {
     const sessionId = await tab();
     try {
@@ -363,6 +368,64 @@ export async function openCheckBrowser(url: string, host: string, headless: bool
     },
     // Imperva's check sets its cookies and waits for the next visit of the page.
     reload: navigate,
+    async visit(target) {
+      if (!sameSite(target)) throw new Error("CHECK_BROWSER_OTHER_SITE");
+      const sessionId = await tab();
+      frameSession = null;
+      // A document's viewer draws its page as large as its window: a full page at twice the density, for OCR.
+      await browser.send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 1700, deviceScaleFactor: 2, mobile: false }, sessionId).catch(() => undefined);
+      await browser.send("Page.navigate", { url: target }, sessionId);
+      // The script of the next call must meet the new page, not the one being left.
+      for (let i = 0; i < 60; i += 1) {
+        await sleep(250);
+        const shown = await evaluate<{ href: string; ready: string }>("({ href: location.href, ready: document.readyState })").catch(() => null);
+        if (shown && shown.ready !== "loading" && shown.href.split("#")[0] === target.split("#")[0]) return;
+      }
+    },
+    async evaluateIn<T>(frameHost: string | null, expression: string) {
+      if (!frameHost) return evaluate<T>(expression);
+      const inFrame = (address: string) => {
+        try {
+          const name = new URL(address).hostname;
+          return name === frameHost || name.endsWith(`.${frameHost}`);
+        } catch {
+          return false;
+        }
+      };
+      if (!frameSession) {
+        for (let i = 0; i < 40 && !frameSession; i += 1) {
+          // Another site's frame is a target of its own; without site isolation it is a frame of the tab.
+          const { targetInfos = [] } = await browser.send<{ targetInfos?: Array<{ targetId: string; type: string; url: string }> }>("Target.getTargets", { filter: [{ type: "iframe" }] });
+          const target = targetInfos.find((item) => item.type === "iframe" && inFrame(item.url));
+          if (target) {
+            const { sessionId } = await browser.send<{ sessionId: string }>("Target.attachToTarget", { targetId: target.targetId, flatten: true });
+            frameSession = { sessionId };
+            break;
+          }
+          type Tree = { frame: { id: string; url: string }; childFrames?: Tree[] };
+          const sessionId = await tab();
+          const { frameTree } = await browser.send<{ frameTree: Tree }>("Page.getFrameTree", {}, sessionId);
+          const flat = (tree: Tree): Tree["frame"][] => [tree.frame, ...(tree.childFrames ?? []).flatMap(flat)];
+          const frame = flat(frameTree).find((item) => inFrame(item.url));
+          if (frame) {
+            const { executionContextId } = await browser.send<{ executionContextId: number }>("Page.createIsolatedWorld", { frameId: frame.id }, sessionId);
+            frameSession = { sessionId, contextId: executionContextId };
+            break;
+          }
+          await sleep(500);
+        }
+      }
+      if (!frameSession) throw new Error("CHECK_BROWSER_NO_FRAME");
+      const { sessionId, contextId } = frameSession;
+      const reply = await browser.send<{ result?: { value?: T }; exceptionDetails?: { text?: string } }>(
+        "Runtime.evaluate",
+        { expression, awaitPromise: true, returnByValue: true, ...(contextId === undefined ? {} : { contextId }) },
+        sessionId,
+        90_000
+      );
+      if (reply.exceptionDetails) throw new Error(`CHECK_BROWSER_SCRIPT ${reply.exceptionDetails.text ?? ""}`.trim());
+      return reply.result?.value as T;
+    },
     close
   };
 }

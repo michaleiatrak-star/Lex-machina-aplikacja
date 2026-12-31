@@ -120,7 +120,8 @@ export function plainMeta(meta: string): string {
 function stripStepIds(text: string): string {
   return text
     .replace(/\b(CP-[A-Za-z0-9-]+)\b(?! —)/g, (id) => CHECKPOINT_LABELS[id] ?? id)
-    .replace(/\b[A-Z][A-Z0-9]*(?:[-_][A-Z0-9]+)+ — /g, "")
+    .replace(/\b[A-Z][A-Z0-9]*(?:[-_][A-Z0-9][A-Za-z0-9]*)+ — /g, "")
+    .replace(/\b[A-Z][A-Z0-9]*(?:[-_][A-Z0-9][A-Za-z0-9.]*)+-(?=\p{Lu}\p{Ll})/gu, "")
     .replace(/\s*\([A-ZĄĆĘŁŃÓŚŹŻ0-9]+(?:[-_][A-ZĄĆĘŁŃÓŚŹŻ0-9]+)+\)/g, "");
 }
 
@@ -375,19 +376,57 @@ function withoutGateTables(lines: string[]): string[] {
   return out;
 }
 
+// The workflow's own checkpoints as a table ("| AU-F0 | ✅ … |", "| AU-STRIP | ✅ … |") under a finished contract (live
+// run 2026-12-31): what the application follows. A table with a step not done is shown.
+const CHECKPOINT_ROW = /^\s*\|\s*[*`]*(?:AU|CP|AD|SD|KM|RT|ST)-[A-Z0-9][A-Za-z0-9-]*[*`]*\s*\|/u;
+function withoutCheckpointTables(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (TABLE_ROW.test(lines[index]!) && /^\s*\|[\s:|-]+$/u.test(lines[index + 1] ?? "")) {
+      let end = index + 2;
+      while (end < lines.length && TABLE_ROW.test(lines[end]!)) end += 1;
+      const rows = lines.slice(index + 2, end);
+      if (rows.length > 2 && rows.every((row) => CHECKPOINT_ROW.test(row)) && !rows.some((row) => /⛔|❌|⚠️/u.test(row))) {
+        index = end - 1;
+        continue;
+      }
+    }
+    out.push(lines[index]!);
+  }
+  return out;
+}
+
+/** "## 8. Bramki" whose every line was a hidden control: a heading with nothing under it is left out as well. */
+const HASH_HEADING = /^\s*(#{1,6})\s+\S/u;
+function withoutEmptiedHeadings(shown: string[], written: string[]): string[] {
+  const empty = (lines: string[], at: number) => {
+    const level = HASH_HEADING.exec(lines[at]!)![1]!.length;
+    const next = lines.slice(at + 1).find((line) => line.trim() && !/^\s*-{3,}\s*$/u.test(line));
+    return next === undefined || (HASH_HEADING.exec(next)?.[1]?.length ?? 7) <= level;
+  };
+  return shown.filter((line, at) => {
+    if (!HASH_HEADING.test(line) || !empty(shown, at)) return true;
+    const before = written.indexOf(line);
+    return before < 0 || empty(written, before);
+  });
+}
+
 // "Sprawdziłem przepisy i rozporządzenia w ELI, podsumowuję wynik.": what the model does next, said to itself.
 const WORK_NOTE = /^\s*(?:Sprawdził[ae]m|Zweryfikował[ae]m|Odczytał[ae]m|Mam\s+(?:już\s+)?(?:komplet|wszystk))[^.\n]{0,160}?(?:podsumowuję|piszę|przygotowuję|przechodzę\s+do|formułuję|redaguję)[^.\n]{0,80}\.\s*$/u;
 
 export function withoutQualityGateLines(written: string): string {
-  const content = gatesOnOwnLines(written);
+  // "&nbsp;" alone on a line as the letter's spacing stood on the screen as six characters (live 2026-12-31).
+  const content = gatesOnOwnLines(written.replace(/^[ \t]*(?:&nbsp;[ \t]*)+$/gmu, "").replace(/&nbsp;/gu, "\u00a0"));
   const lines = content.split("\n");
-  const kept = withoutControlSections(plainRemGate(withoutGateTables(lines)))
+  const kept = withoutControlSections(plainRemGate(withoutCheckpointTables(withoutGateTables(lines))))
     .filter((line) => !WORK_NOTE.test(line))
     .map((line) => line.replace(/REJESTR KROKÓW \(ST-FINAL, potwierdzony przez aplikację\):/u, `${t("Stan pisma (sprawdzony przez aplikację)")}:`)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
-  const plain = kept.map(withoutToolNames);
+  const plain = withoutEmptiedHeadings(kept, lines).map(withoutToolNames);
   if (kept.length === lines.length) return plain.join("\n");
-  return `${plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n\n*Kontrola jakości odpowiedzi (bramki modułów) została wykonana.*`;
+  return plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
 }
+
+const EVIDENCE_MODES: Readonly<Record<string, string>> = { A: "analiza jednej strony", B: "dwustronny", C: "przygotowawczy" };
 
 /**
  * Step codes of the working path in a lawyer's words (report on 0.2.61, claim of 2026-12-24:
@@ -403,6 +442,14 @@ export function plainStepCodes(content: string): string {
     )
     .replace(/\[?\b(CP-[A-Za-z0-9-]*[A-Za-z0-9])\b\]?/gu, (code: string, id: string) => (CHECKPOINT_LABELS[id] ? `„${CHECKPOINT_LABELS[id]}”` : code))
     .replace(/\bRaport checkpointu\b/gu, "Podsumowanie kroku")
+    // The evidence skill's own modes and its completeness scan (live run 2026-12-31).
+    .replace(/\bMODE=[ABC](?:\+[ABC])*\s*\(([^()\n]+)\)/gu, "$1")
+    .replace(/\bMODE=[ABC]:\s*/gu, "")
+    .replace(/\bMODE=([ABC](?:\+[ABC])*)/gu, (_all, modes: string) => `„${modes.split("+").map((mode) => EVIDENCE_MODES[mode]).join(" + ")}”`)
+    .replace(/\bCHECKPOINT\s+SD-VER:\s*/gu, "Kontrola: ")
+    .replace(/\bSD-VER:\s*(?=skan\s+kompletności)/gu, "")
+    .replace(/\s*\(SD-VER\)/gu, "")
+    .replace(/\bSD-VER\b/gu, "kontroli kompletności")
     .replace(/\bCN-[123]\s+(?=(?:czasowy|podmiotowy|przedmiotowy)\b)/gu, "Zakres ")
     .replace(/\bBRAK-DOK\b/gu, "brakujące dokumenty");
 }
@@ -411,8 +458,13 @@ export function plainAnswerText(content: string): string {
   return plainStepCodes(cleanAnswerText(content));
 }
 
+// "Nie powołuję przepisów, dlatego bloki CN-GATE, WYJ-GATE i REM-GATE nie mają zastosowania.": the end of seven steps of
+// one chronology (live run 2026-12-31). The gates' names say nothing to the reader; the reason before them stays.
+const GATES_DO_NOT_APPLY =
+  /(?:(?<=[.!?]|^)([ \t]*)[^.,!?\n]{0,40}?|,\s*(?:dlatego|więc|zatem)\s+)(?:(?:blok|bramk)\p{L}*\s+)?(?:\p{Lu}{2,4}-GATE(?:\s*(?:,|i|oraz)\s*)?)+\s*nie\s+(?:mają|ma)\s+(?:tu(?:taj)?\s+)?zastosowania\s*\./gmu;
+
 function cleanAnswerText(content: string): string {
-  return withoutQualityGateLines(content)
+  return withoutQualityGateLines(content.replace(GATES_DO_NOT_APPLY, (_all, sentence?: string) => (sentence === undefined ? "." : "")))
     // The hash ties a judgment to its evidence for the application; to the reader it is noise in a copied note.
     .replace(/[ \t]*🔗\s*\[CASE-SUPPORT:[a-f0-9]{20}\]/giu, "")
     .replace(/✅\s*\[CASE-QUOTE:[a-f0-9]{20}\]/giu, "✅ [cytat zgodny z orzeczeniem]")
@@ -580,5 +632,5 @@ export function draftDisplayText(content: string, developer: boolean): string {
   const pending = content
     .replace(/✅\s*\[VER:[^\]\n]*\]/gu, "⏳ [weryfikacja w toku]")
     .replace(/✅/gu, "⏳");
-  return developer ? pending : withoutMarkdownMarks(plainStepCodes(withoutQualityGateLines(pending))).replace(/\n\n\*Kontrola jakości odpowiedzi \(bramki modułów\) została wykonana\.\*$/u, "");
+  return developer ? pending : withoutMarkdownMarks(plainStepCodes(withoutQualityGateLines(pending)));
 }
