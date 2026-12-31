@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { claimedUnitState, superscriptsAsCaret } from "./legal-source-verifier.js";
+import { provisionExcerpt } from "./provision-excerpt.js";
 import type { VerificationRecord } from "./verification-ledger.js";
 
 // EU law (regulations, directives) at its official source: the act by CELEX in Cellar, in force
@@ -31,6 +32,17 @@ const ALIASES: Array<[string, string, string[]]> = [
   ["32012R1215", "Rozporządzenie (UE) nr 1215/2012 (Bruksela I bis)", ["bruksela i bis", "brussels i bis"]]
 ];
 
+// Treaties: their articles stand in Cellar under CELEX of their own (12016E107 is art. 107 TFUE), in the
+// consolidated wording of a year. "art. 19 TUE" was UNKNOWN_LEGAL_ACT before (LawBenchmark run, 2026-12-31).
+const TREATIES: Array<[letter: string, name: string, written: RegExp]> = [
+  ["E", "Traktat o funkcjonowaniu Unii Europejskiej (TFUE)", /(?<![\p{L}\d])(?:tfue|tfeu|traktat\p{L}*\s+o\s+funkcjonowaniu\s+unii\s+europejskiej)(?![\p{L}\d])/u],
+  ["M", "Traktat o Unii Europejskiej (TUE)", /(?<![\p{L}\d])(?:tue|teu|traktat\p{L}*\s+o\s+unii\s+europejskiej)(?![\p{L}\d])/u],
+  ["P", "Karta praw podstawowych Unii Europejskiej (KPP)", /(?<![\p{L}\d])(?:kpp|kart\p{L}*\s+praw\s+podstawowych)(?![\p{L}\d])/u]
+];
+/** The newest consolidated treaties published when this was written; Cellar is asked for a newer one. */
+const TREATY_YEAR = "2016";
+const TREATY = /^1(\d{4})([EMP])$/u;
+
 const fold = (value: string) => value.toLocaleLowerCase("pl").replace(/\s+/gu, " ").trim();
 
 /**
@@ -46,7 +58,10 @@ export function euAct(reference: string): EuAct | null {
     if (names.some((alias) => new RegExp(`(?<![\\p{L}\\d])${alias.replace(/[.*+?^$()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\d])`, "u").test(text))) return { celex: id, name };
   }
   const numbered = /(rozporządz\p{L}*|dyrektyw\p{L}*|decyzj\p{L}*)[^0-9]{0,80}?(?:\((?:ue|we|ewg|euratom)\)\s*)?(?:nr\s*)?(\d{2,4})\/(\d{1,4})(?:\/(?:ue|we|ewg))?/u.exec(text);
-  if (!numbered) return null;
+  if (!numbered) {
+    const treaty = TREATIES.find(([, , written]) => written.test(text));
+    return treaty ? { celex: `1${TREATY_YEAR}${treaty[0]}`, name: treaty[1] } : null;
+  }
   const type = numbered[1]!.startsWith("rozporządz") ? "R" : numbered[1]!.startsWith("dyrektyw") ? "L" : "D";
   const [first, second] = [numbered[2]!, numbered[3]!];
   // 2016/679 and 2008/48 (year first); nr 593/2008 and 1215/2012 (number first); 93/13 (two-digit year).
@@ -254,7 +269,7 @@ function articleByTitle(html: string, article: string): string | null {
   const start = titles[index]!.index!;
   const next = titles[index + 1]?.index ?? html.length;
   const annex = html.slice(start, next).search(/<p\b[^>]*class="(?:title-annex-1|doc-ti|oj-doc-ti)"/u);
-  return readable(html.slice(start, annex > 0 ? start + annex : next)).slice(0, 12_000);
+  return readable(html.slice(start, annex > 0 ? start + annex : next));
 }
 
 export function euArticle(html: string, article: string): string | null {
@@ -265,7 +280,7 @@ export function euArticle(html: string, article: string): string | null {
   tags.lastIndex = start;
   for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
     depth += tag[0].startsWith("</") ? -1 : 1;
-    if (depth === 0) return readable(html.slice(start, tag.index + tag[0].length)).slice(0, 12_000);
+    if (depth === 0) return readable(html.slice(start, tag.index + tag[0].length));
   }
   return null;
 }
@@ -321,6 +336,98 @@ function actText(fetcher: EuFetch, version: string): Promise<string> {
   return text;
 }
 
+const EVIDENCE_LIMIT = 12_000;
+/**
+ * The header and the article, cut to the limit around the cited unit: art. 3 AI Act (68 definitions) ended
+ * at pkt 44, so a right definition from pkt 60 was called unconfirmed (LawBenchmark run, 2026-12-31).
+ */
+function evidenceOf(header: string, article: string, claim: string): string {
+  const caret = superscriptsAsCaret(claim).replace(/\bust\.?\s*(\d)/gu, "ust. $1");
+  return `${header}\n${provisionExcerpt(article, claim, caret, Math.max(2_000, EVIDENCE_LIMIT - header.length - 1))}`;
+}
+
+const isMissingText = (error: unknown): boolean => error instanceof Error && error.message === "CELLAR_TEXT_HTTP_404";
+
+/**
+ * The newest version Cellar holds a text of. A consolidated version may be listed without its text
+ * (02016L0943-20160615: 404, the act as published: 200): an earlier version or the published act is read,
+ * and the amendments after THAT version are checked as always.
+ */
+async function newestReadableVersion(fetcher: EuFetch, versions: string[]): Promise<{ version: string; html: string; withoutText: string[] }> {
+  const withoutText: string[] = [];
+  for (const version of versions) {
+    try {
+      return { version, html: await actText(fetcher, version), withoutText };
+    } catch (error) {
+      if (!isMissingText(error) || version === versions.at(-1)) throw error;
+      withoutText.push(version);
+    }
+  }
+  throw new Error("CELLAR_TEXT_HTTP_404");
+}
+
+/** The cited article of a founding treaty or the Charter, from the newest consolidated wording. */
+async function verifyTreatyArticle(
+  args: { fetcher: EuFetch; claim: string; act: EuAct; toolCallId: string; now: string },
+  article: string | null
+): Promise<EuVerification> {
+  const [, , letter] = TREATY.exec(args.act.celex)!;
+  let year = TREATY_YEAR;
+  let newerChecked = true;
+  try {
+    const rows = await sparql(
+      args.fetcher,
+      `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(REGEX(STR(?c), "^1[0-9]{4}${letter}/TXT$")) } ORDER BY DESC(?c) LIMIT 5`
+    );
+    const newest = rows.map((row) => /^1(\d{4})[EMP]\/TXT$/u.exec(row.c?.value ?? "")?.[1]).filter((value): value is string => Boolean(value)).sort().at(-1);
+    if (newest && newest > year) year = newest;
+    if (!newest) newerChecked = false;
+  } catch {
+    newerChecked = false;
+  }
+  const number = /^(\d+)([a-z]*)$/u.exec(article ?? "");
+  const version = number ? `1${year}${letter}${number[1]!.padStart(3, "0")}${number[2]!.toUpperCase()}` : `1${year}${letter}/TXT`;
+  const record = (status: "VERIFIED" | "UNVERIFIED", evidence: string): EuVerification => ({
+    record: {
+      claim: args.claim,
+      kind: "statute",
+      status,
+      evidence,
+      sourceUrl: `https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:${version}`,
+      sourceTier: "R1",
+      fetchedAt: args.now,
+      toolCallId: args.toolCallId,
+      verificationMethod: "web_fetch",
+      sourceFormat: "TEXT"
+    },
+    act: args.act,
+    version,
+    applicationRule: null,
+    laterVersions: [],
+    amendmentsAfter: []
+  });
+  if (!number) return record("UNVERIFIED", "Powołanie nie wskazuje artykułu.");
+  let html: string;
+  try {
+    html = await actText(args.fetcher, version);
+  } catch (error) {
+    if (!isMissingText(error)) throw error;
+    return record("UNVERIFIED", `${args.act.name}, wersja skonsolidowana ${year}: Cellar nie ma artykułu ${article}.`);
+  }
+  // The page holds this one article: from its heading, without the journal's running head.
+  const page = readable(html);
+  const heading = new RegExp(`Artykuł\\s+${article}(?![\\p{L}\\d])`, "iu").exec(page);
+  if (!heading) return record("UNVERIFIED", `W tekście ${version} nie ma artykułu ${article}.`);
+  const text = page.slice(heading.index);
+  if (claimedUnitState(args.claim.replace(/\bust\.?\s*(\d)/u, "ust. $1"), text, []).state === "MISSING") {
+    return record("UNVERIFIED", `Artykuł ${article} nie ma powołanej jednostki.\n${text.slice(0, 600)}`);
+  }
+  const header = `[${args.act.name}, wersja skonsolidowana ${year} (${version}, EUR-Lex/Cellar); tekst skonsolidowany ma charakter dokumentacyjny.]` +
+    (newerChecked ? "" : "\n[Nie sprawdzono, czy jest nowsza wersja skonsolidowana (Cellar nie odpowiedział).]");
+  return record("VERIFIED", evidenceOf(header, text, args.claim));
+}
+
 export type EuVerification = {
   record: VerificationRecord;
   act: EuAct;
@@ -342,15 +449,18 @@ export async function verifyEuArticle(args: {
 }): Promise<EuVerification> {
   const article = /\bart(?:ykuł\p{L}*|\.)?\s*(\d+[a-z]*)/iu.exec(superscriptsAsCaret(args.claim))?.[1]?.toLowerCase() ?? null;
   const fetcher: EuFetch = (input, init) => args.fetcher(input, init);
+  if (TREATY.test(args.act.celex)) return verifyTreatyArticle(args, article);
   const state = await euActState(fetcher, args.act.celex);
   const applicable = (state?.consolidated ?? []).filter((version) => version.date <= args.today);
-  const version = applicable.at(-1)?.celex ?? args.act.celex;
+  let version = applicable.at(-1)?.celex ?? args.act.celex;
   const laterVersions = (state?.consolidated ?? []).filter((item) => item.date > args.today).map((item) => item.celex);
-  const sourceUrl = `https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:${version}`;
+  const sourceUrl = () => `https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:${version}`;
   const base = {
     claim: args.claim,
     kind: "statute" as const,
-    sourceUrl,
+    get sourceUrl() {
+      return sourceUrl();
+    },
     sourceTier: "R1" as const,
     fetchedAt: args.now,
     toolCallId: args.toolCallId,
@@ -380,7 +490,9 @@ export async function verifyEuArticle(args: {
   const repealLabel = (items: EuRepeal[]) => items.map((item) => `${item.celex}${item.from ? ` od ${item.from}` : ""}`).join(", ");
   const repealed = (repeals ?? []).filter((item) => !item.from || item.from <= args.today);
   const repealAhead = (repeals ?? []).filter((item) => item.from && item.from > args.today);
-  const html = await actText(args.fetcher, version);
+  const read = await newestReadableVersion(args.fetcher, [...applicable.map((item) => item.celex).reverse().slice(0, 3), args.act.celex]);
+  const { html, withoutText } = read;
+  version = read.version;
   const text = euArticle(html, article);
   if (!text) return unverified(`W tekście ${version} nie ma artykułu ${article}.`);
   if (repealed.length) {
@@ -424,6 +536,7 @@ export async function verifyEuArticle(args: {
   }
   const savedState = SAVED_STATE_USED.get(fetcher);
   const notes = [
+    withoutText.length ? `[Cellar nie ma tekstu wersji ${withoutText.join(", ")}; podano ${version}. Zmiany po tej wersji sprawdzono, sprostowań nie.]` : "",
     savedState ? `[Cellar teraz nie odpowiada: obowiązywanie i zmiany aktu sprawdzono ostatnio ${savedState.slice(0, 10)}; podaj tę datę w odpowiedzi.]` : "",
     untouched.length ? `[Zmiany po wersji ${version} w mocy: ${untouched.map(label).join(", ")}; ich tekst nie wymienia art. ${article}.]` : "",
     pending.length ? `[Zmiany wchodzące w życie później: ${pending.map(label).join(", ")}; brzmienie art. ${article} może się zmienić.]` : "",
@@ -433,9 +546,9 @@ export async function verifyEuArticle(args: {
   ].filter(Boolean).join("\n");
   const header = (version.startsWith("0")
     ? `[Wersja skonsolidowana ${version} (EUR-Lex/Cellar); tekst skonsolidowany ma charakter dokumentacyjny, wiążący jest tekst w Dz.U. UE.]`
-    : `[Tekst ogłoszony ${version} (EUR-Lex/Cellar); brak wersji skonsolidowanej na ten dzień.]`) + (notes ? `\n${notes}` : "");
+    : `[Tekst ogłoszony ${version} (EUR-Lex/Cellar); ${withoutText.length ? "wersja skonsolidowana bez tekstu w Cellar" : "brak wersji skonsolidowanej na ten dzień"}.]`) + (notes ? `\n${notes}` : "");
   return {
-    record: { ...base, status: "VERIFIED", evidence: `${header}\n${text}`.slice(0, 12_000) },
+    record: { ...base, status: "VERIFIED", evidence: evidenceOf(header, text, args.claim) },
     act: args.act,
     version,
     applicationRule: euApplicationRule(html),

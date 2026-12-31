@@ -17,7 +17,10 @@ export const SN_REPERTORIES: ReadonlySet<string> = new Set([
   // Izba Karna, Wojskowa, Odpowiedzialności Zawodowej (II KZ 1/22, III KS 2/21, WZ 1/20, ZO 5/22).
   "KZ", "KS", "WZ", "WK", "ZO", "ZZ", "ZP",
   // Former Izba Administracyjna, Pracy i Ubezpieczeń Społecznych (III RN 71/00, III ARN 44/94, III AZP 3/82).
-  "RN", "ARN", "AZP"
+  "RN", "ARN", "AZP",
+  // Before the present names: Izba Cywilna (III CK 124/05, II CKN 28/97, III CKU 5/96, III CRN 12/95, II CR 5/80),
+  // Izba Karna (IV KKN 88/00, V KRN 3/95), Izba Pracy (I PKN 40/98, I PRN 7/95, II UKN 11/99, II URN 2/95).
+  "CK", "CKN", "CKU", "CRN", "CR", "KKN", "KRN", "PKN", "PRN", "UKN", "URN"
 ]);
 // Izba Kontroli Nadzwyczajnej writes its repertories in mixed case ("I NSNc 5/21").
 const SN_MIXED_CASE = /^NSN(?:c|k|p|u|zp)$/u;
