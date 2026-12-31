@@ -6,7 +6,7 @@
 //
 // Each address was read in ELI (2026-12-31). Left out on purpose, so they stay unverified instead of verified in a
 // wrong text: names several agreements share ("Konwencja wiedeńska", "Konwencja haska", "Konwencja genewska"), the UN
-// Charter and the ICJ Statute (one promulgation, two numberings), agreements whose promulgated text was later replaced
+// Charter (one promulgation with the ICJ Statute, two numberings), agreements whose promulgated text was later replaced
 // (COTIF 1980, the European Patent Convention of 1973).
 
 export type TreatyName = {
@@ -23,6 +23,8 @@ export type TreatyName = {
 
 const CONVENTION = String.raw`konwencj\p{L}*\s+`;
 const UN = String.raw`(?:(?:narodów\s+zjednoczonych|nz|onz)\s+)?`;
+// "artykułów KPM o …", "projektu artykułów Komisji Prawa Międzynarodowego o …", "Projekt KPM o …"
+const ILC = String.raw`(?:(?:projekt\p{L}*\s+)?artykuł\p{L}*|projekt\p{L}*)\s+(?:(?:KPM|komisji\s+prawa\s+międzynarodowego)\s+)?`;
 const pattern = (source: string): RegExp => new RegExp(`^(?:${source})(?![\\p{L}\\d])`, "iu");
 
 export const TREATIES: readonly TreatyName[] = [
@@ -69,12 +71,19 @@ export const TREATIES: readonly TreatyName[] = [
   { eli: "DU/1978/24", name: "Konwencji ramsarskiej", short: [], words: pattern(`${CONVENTION}ramsarsk\\p{L}*`) },
   { eli: "DU/1995/88", name: "Konwencji bazylejskiej", short: [], words: pattern(`${CONVENTION}bazylejsk\\p{L}*`) },
   { eli: "DU/2000/970", name: "Traktatu Północnoatlantyckiego", short: [], words: pattern("traktat\\p{L}*\\s+(?:północnoatlantycki\\p{L}*|waszyngtońsk\\p{L}*)") },
-  { eli: "DU/1974/106", name: "Konwencji UNESCO z 1970 r.", short: [], words: pattern(`${CONVENTION}unesco\\s+z\\s+1970(?:\\s+r\\.)?|${CONVENTION}dotycząc\\p{L}*\\s+środków\\s+zmierzających\\s+do\\s+zakazu\\s+i\\s+zapobiegani\\p{L}*\\s+nielegalnemu\\s+przywozowi`) }
+  { eli: "DU/1974/106", name: "Konwencji UNESCO z 1970 r.", short: [], words: pattern(`${CONVENTION}unesco\\s+z\\s+1970(?:\\s+r\\.)?|${CONVENTION}dotycząc\\p{L}*\\s+środków\\s+zmierzających\\s+do\\s+zakazu\\s+i\\s+zapobiegani\\p{L}*\\s+nielegalnemu\\s+przywozowi`) },
+  // Texts of the UN that no journal of laws promulgates (un-text-verifier.ts), read at the UN's or the Court's own page.
+  { eli: "UN/ARSIWA", name: "ARSIWA", short: ["ARSIWA"], words: pattern(`${ILC}o\\s+odpowiedzialności\\s+(?:międzynarodowej\\s+)?państw`) },
+  { eli: "UN/ARIO", name: "ARIO", short: ["ARIO", "DARIO"], words: pattern(`${ILC}o\\s+odpowiedzialności\\s+(?:międzynarodowej\\s+)?organizacji\\s+międzynarodowych`) },
+  { eli: "UN/ADP", name: "artykułów KPM o ochronie dyplomatycznej", short: [], words: pattern(`${ILC}o\\s+ochronie\\s+dyplomatycznej`) },
+  { eli: "UN/PREVENTION", name: "artykułów KPM o zapobieganiu szkodom transgranicznym", short: [], words: pattern(`${ILC}o\\s+zapobieganiu\\s+(?:szkod\\p{L}*\\s+transgraniczn\\p{L}*|transgraniczn\\p{L}*\\s+szkod\\p{L}*)`) },
+  { eli: "UN/UNDRIP", name: "UNDRIP", short: ["UNDRIP"], words: pattern(`deklaracj\\p{L}*\\s+${UN}(?:o|w\\s+sprawie)\\s+praw\\p{L}*\\s+ludów\\s+(?:tubylczych|rdzennych)`) },
+  { eli: "UN/ICJ-STATUTE", name: "Statutu MTS", short: [], words: pattern("statut\\p{L}*\\s+(?:MTS|międzynarodowego\\s+trybunału\\s+sprawiedliwości)") }
 ];
 
 const SHORT = new Map(TREATIES.flatMap((treaty) => treaty.short.map((name) => [name, treaty] as const)));
-/** Statute of the International Court of Justice and the UN Charter: one promulgation with two numberings of articles. */
-const TWO_NUMBERINGS = /^(?:statut\p{L}*\s+(?:MTS|międzynarodowego\s+trybunału\s+sprawiedliwości)|kart\p{L}*\s+(?:NZ|ONZ|narodów\s+zjednoczonych))(?![\p{L}\d])/iu;
+/** The UN Charter is promulgated with the Statute of the International Court of Justice: one address, two numberings. */
+const TWO_NUMBERINGS = /^kart\p{L}*\s+(?:NZ|ONZ|narodów\s+zjednoczonych)(?![\p{L}\d])/iu;
 
 /** The agreement named at the very start of `text` with the words that name it; null when none is. */
 export function treatyAt(text: string): { treaty: TreatyName; written: string } | null {
@@ -84,7 +93,7 @@ export function treatyAt(text: string): { treaty: TreatyName; written: string } 
   const known = word ? SHORT.get(word) : undefined;
   if (known) return { treaty: known, written: text.slice(0, lead + word!.length) };
   // Cheap test first: this runs after every article of an answer.
-  if (!/^(?:konwencj|statut|rzymsk|międzynarodow|europejsk|ramow|układ|traktat|porozumieni|protok)/iu.test(own)) return null;
+  if (!/^(?:artykuł|projekt|deklaracj|konwencj|statut|rzymsk|międzynarodow|europejsk|ramow|układ|traktat|porozumieni|protok)/iu.test(own)) return null;
   for (const treaty of TREATIES) {
     const found = treaty.words.exec(own);
     if (found) return { treaty, written: text.slice(0, lead + found[0].length) };
@@ -141,17 +150,31 @@ const MARK = /^\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/u;
 const REST_OF_UNIT = /^(?:\s*(?:,|i|oraz|lub|albo|[–-])?\s*(?:(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d])|\d+[a-z]?(?![\p{L}\d.])))*/u;
 
 /**
+ * An abbreviation set before what it stands for: "„SR” oznacza …", "SR – …", "SR = …", "SR: …", "| SR | …" (a table read
+ * from the screen has tabs). A dash needs a space on each side, a colon one after it.
+ */
+export const ABBREVIATION_FIRST =
+  /(?<![\p{L}\d./-])[„"“*_]*(\p{Lu}[\p{L}]{0,6}\p{Lu}\d?)[”"“*_]*(?:\s+(?:oznacza|to)\s+|\s+[–—-]\s+|\s*=\s*|:\s+|[ ]*[|\t][ ]*)[„"“*_]*(?=[\p{L}])/gu;
+
+/**
  * Abbreviations a text gives an agreement itself: "Statut Rzymski (SR)", "Układ o przestrzeni kosmicznej z 1967 r.
- * (dalej: OST)", "Konwencja o prawie morza, dalej: KPM". One given to two agreements names neither.
+ * (dalej: OST)", "Konwencja o prawie morza, dalej: KPM", and the other way round, in a sentence, a list or a table of
+ * abbreviations: "„SR” oznacza Statut Rzymski", "OST – Układ o przestrzeni kosmicznej", "| RA | Umowa o ratowaniu … |"
+ * (an answer on international criminal law cited 38 articles of "SR", none of them read; own case set 2026-12-31). One
+ * given to two agreements names neither.
  */
 export function definedTreatyAbbreviations(text: string): Map<string, TreatyName> {
   const found = new Map<string, Set<TreatyName>>();
-  for (const start of text.matchAll(/(?<![\p{L}])(?:konwencj|statut|rzymsk|międzynarodow|europejsk|ramow|układ|traktat|porozumieni|protok)/giu)) {
+  for (const start of text.matchAll(/(?<![\p{L}])(?:projekt|artykułó|deklaracj|konwencj|statut|rzymsk|międzynarodow|europejsk|ramow|układ|traktat|porozumieni|protok)/giu)) {
     const named = treatyAt(text.slice(start.index, start.index + 260));
     if (!named) continue;
     const rest = text.slice(start.index + named.written.length, start.index + named.written.length + 160);
     const short = /^[^().;:|\n]{0,90}?\s*(?:\((?:[^()\n]{0,60}[;,]\s*)?(?:dalej\s*(?:jako|zwan\p{L}*)?\s*[:–-]?\s*)?|,?\s*[–-]?\s*dalej\s*(?:jako|zwan\p{L}*)?\s*[:–-]?\s*)[„"“]?(\p{Lu}{2,8})(?![\p{L}\d])/u.exec(rest)?.[1];
     if (short) found.set(short, (found.get(short) ?? new Set()).add(named.treaty));
+  }
+  for (const start of text.matchAll(ABBREVIATION_FIRST)) {
+    const named = treatyAt(text.slice(start.index + start[0].length, start.index + start[0].length + 260));
+    if (named) found.set(start[1]!, (found.get(start[1]!) ?? new Set()).add(named.treaty));
   }
   return new Map([...found].filter(([, treaties]) => treaties.size === 1).map(([short, treaties]) => [short, [...treaties][0]!]));
 }

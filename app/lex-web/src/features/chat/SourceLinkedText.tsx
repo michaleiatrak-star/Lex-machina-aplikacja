@@ -50,7 +50,8 @@ export function verifiedClaimLabel(url: string, before: string, sources: SourceC
     if (at >= 0 && (!best || at > best.at)) best = { claim, at };
   }
   if (best) return withoutOtherUnit(before, best.claim);
-  return (claims.every((claim) => namesOtherArticles(before, claim)) ? null : claims.join(", "));
+  // Every provision read on that page of the journal is no label: the address is shown.
+  return claims.length > 2 || claims.every((claim) => namesOtherArticles(before, claim)) ? null : claims.join(", ");
 }
 
 // "art. 50 ust. 4 AI Act" at a source read as "art. 50 ust. 1 AI Act": the label names the article, not another unit.

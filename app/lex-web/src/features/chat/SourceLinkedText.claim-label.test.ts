@@ -49,3 +49,12 @@ describe("verifiedClaimLabel: orzeczenie z cytatami", () => {
     expect(verifiedClaimLabel(url, "2. Wyrok z 6.10.2010, II CSK 180/10 ✅ ", sources)).toBe("sygn. II CSK 180/10");
   });
 });
+
+describe("verifiedClaimLabel: znacznik w osobnej kolumnie tabeli", () => {
+  const read = ["art. 115 KC", "art. 117 KC", "art. 118 KC", "art. 120 KC"].map((claim) => ({ claim, url: PAGE }));
+  it("nazywa przepis z wiersza, nie wszystkie przepisy z tej strony dziennika", () => {
+    expect(verifiedClaimLabel(PAGE, "art. 118 KC ✅ ", read)).toBe("art. 118 KC");
+    expect(verifiedClaimLabel(PAGE, "art. 117¹ KC ✅ ", read)).toBeNull();
+    expect(verifiedClaimLabel(PAGE, "✅ ", read)).toBeNull();
+  });
+});

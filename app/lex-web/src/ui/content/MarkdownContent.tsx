@@ -214,7 +214,8 @@ export function MarkdownContent({ content, renderText }: { content: string; rend
                       <tr key={rowIndex}>
                         {row.map((cell, cellIndex) => (
                           <td key={cellIndex} style={block.align[cellIndex] ? { textAlign: block.align[cellIndex]! } : undefined}>
-                            {inline(cell, renderText, `${key}-${rowIndex}-${cellIndex}`)}
+                            {/* A mark in its own column belongs to the provision named earlier in the row. */}
+                            {inline(cell, renderText, `${key}-${rowIndex}-${cellIndex}`, cellIndex ? `${row.slice(0, cellIndex).join(" ")} ` : "")}
                           </td>
                         ))}
                       </tr>

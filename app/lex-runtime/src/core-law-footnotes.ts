@@ -128,7 +128,7 @@ export function stripTrailingHeadings(text: string): string {
 }
 
 // Znacznik przyklejony do numeru ustępu/paragrafu na początku wiersza („2. 2) W sprawach…”).
-const LABEL_MARKER = /(?<=^(?:§ \d+[a-z]*(?:\s*\[\s*\d+[a-z]*\s*\])?|\d+[a-z]*|Art\.\s*\d+[a-z]*(?:\s*\[\s*\d+[a-z]*\s*\][a-z]*|\s+\d{1,3}[a-z]*)?)\s*\.\s*)(\d{1,3})\)(?=\s+(?:\p{Lu}|\d+[a-z]*\.\s|§))/gmu;
+const LABEL_MARKER = /(?<=^(?:§ \d+[a-z]*(?:\^\d+[a-z]*|\s*\[\s*\d+[a-z]*\s*\])?|\d+[a-z]*|Art\.\s*\d+[a-z]*(?:\s*\[\s*\d+[a-z]*\s*\][a-z]*|\s+\d{1,3}[a-z]*)?)\s*\.\s*)(\d{1,3})\)(?=\s+(?:\p{Lu}|\d+[a-z]*\.\s|§))/gmu;
 
 // Punkt drukowany ze spacją przed nawiasem („12 ) (uchylony)”, O.p. t.j. 2026/622 art. 3) ma postać
 // znacznika odnośnika; przy istniejącym odnośniku 12 numer punktu znikał z treści. Etykieta, gdy
@@ -219,10 +219,11 @@ export type ArticleWording = {
 // odnośnika „25 )” albo — przy ustępie i paragrafie — „2)” przed tekstem od wielkiej litery
 // („2. 2) W sprawach…”, u.k.s.c. art. 13); punkt zaczyna się małą literą („2. 1) pierwszy”).
 // Nagłówek artykułu („Art. 3b.”, „Art. 479 [45] .”) — artykuł drukowany w t.j. kilka razy.
-const ARTICLE_LABEL = String.raw`Art\.\s*\d+[a-z]*(?:\s*\[\s*\d+[a-z]*\s*\]\s*[a-z]*|\s+\d{1,3}[a-z]*(?=\s+\.))?\s*\.`;
-const UNIT_LABEL = new RegExp(String.raw`^(${ARTICLE_LABEL}|§ \d+[a-z]*(?:\s*\[\s*\d+[a-z]*\s*\]|\s+\d{1,2}(?=\s*\.))?\s*\.|\d+[a-z]*\.(?=\s)|\d+[a-z]*\)|[a-z]{1,2}\))`, "u");
-const UNIT_LINE = new RegExp(String.raw`^(${ARTICLE_LABEL}|§ \d+[a-z]*(?:\s*\[\s*\d+[a-z]*\s*\]|\s+\d{1,2}(?=\s*\.))?\s*\.|\d+[a-z]*\.(?=\s)|\d+[a-z]*\)|[a-z]{1,2}\))\s*(?:(\d{1,3}) \)|(?<=[.]\s*)(\d{1,3})\)(?=\s+\p{Lu}))`, "u");
-const FIRST_UNIT_IN_HEADING = new RegExp(String.raw`^(${ARTICLE_LABEL})\s+(?=§ \d+[a-z]*(?:\s*\[\s*\d+[a-z]*\s*\])?\s*\.|\d+[a-z]*\.\s)`, "u");
+// „Art. 18^3e.”: numer z indeksem górnym w zapisie odczytu na żywo (superscriptsAsCaret).
+const ARTICLE_LABEL = String.raw`Art\.\s*\d+[a-z]*(?:\^\d+[a-z]*|\s*\[\s*\d+[a-z]*\s*\]\s*[a-z]*|\s+\d{1,3}[a-z]*(?=\s+\.))?\s*\.`;
+const UNIT_LABEL = new RegExp(String.raw`^(${ARTICLE_LABEL}|§ \d+[a-z]*(?:\^\d+[a-z]*|\s*\[\s*\d+[a-z]*\s*\]|\s+\d{1,2}(?=\s*\.))?\s*\.|\d+[a-z]*\.(?=\s)|\d+[a-z]*\)|[a-z]{1,2}\))`, "u");
+const UNIT_LINE = new RegExp(String.raw`^(${ARTICLE_LABEL}|§ \d+[a-z]*(?:\^\d+[a-z]*|\s*\[\s*\d+[a-z]*\s*\]|\s+\d{1,2}(?=\s*\.))?\s*\.|\d+[a-z]*\.(?=\s)|\d+[a-z]*\)|[a-z]{1,2}\))\s*(?:(\d{1,3}) \)|(?<=[.]\s*)(\d{1,3})\)(?=\s+\p{Lu}))`, "u");
+const FIRST_UNIT_IN_HEADING = new RegExp(String.raw`^(${ARTICLE_LABEL})\s+(?=§ \d+[a-z]*(?:\^\d+[a-z]*|\s*\[\s*\d+[a-z]*\s*\])?\s*\.|\d+[a-z]*\.\s)`, "u");
 // Poziom jednostki: wyższa (mniejszy numer) kończy zakres niższej.
 function unitLevel(label: string): number {
   if (label.startsWith("Art")) return -1;

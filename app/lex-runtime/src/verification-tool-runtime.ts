@@ -63,6 +63,8 @@ import { SubstituteSourceError, verifySubstituteSources, type ConsolidatedIdenti
 import type { CoreLawUseCheck } from "./core-law-index.js";
 import { describeEliAct } from "./eli-act-descriptor.js";
 import { euAct, verifyEuArticle } from "./eu-law-verifier.js";
+import { unText, verifyUnArticle, type UnText } from "./un-text-verifier.js";
+import { treatyByName } from "./treaty-names.js";
 import { TAX_CODES, type Tax } from "./interpretation-subject.js";
 import {
   scanAnchorMarker,
@@ -1910,6 +1912,37 @@ export class LegalVerificationToolRuntime {
     }
   }
 
+  /** A text of the UN no journal of laws promulgates (ARSIWA, UNDRIP, the ICJ Statute): read at its own page. */
+  private async verifyUn(toolCallId: string, claim: string, item: UnText): Promise<string> {
+    const audit = (decision: "ALLOW" | "DENY", reason: string) =>
+      this.resolverAudit.push({ sequence: this.resolverAudit.length + 1, tool: TOOL_NAME, capability: "network", decision, reason });
+    try {
+      const record = await verifyUnArticle({ fetcher: this.eliFetch, claim, item, toolCallId, now: new Date().toISOString() });
+      this.ledger.add(record);
+      const verified = record.status === "VERIFIED";
+      audit(verified ? "ALLOW" : "DENY", `UN_TEXT:${item.key}`);
+      return JSON.stringify({
+        claim,
+        status: record.status,
+        act: { title: item.title },
+        sourceUrl: item.url,
+        evidence: record.evidence,
+        marker: verified ? verificationMarker(record) : "⚠️ [NIEWERYFIKOWANE]",
+        instruction: verified
+          ? "Copy the marker verbatim onto the same line as this exact reference. " + STATUS_CONSISTENCY_INSTRUCTION + " The text is English: give its sense in Polish or call a quotation your own translation. Say whether it binds (a declaration or the ILC's articles are no treaty)."
+          : "Do not present this reference as verified; if it must be mentioned, use the unverified marker."
+      });
+    } catch (error) {
+      audit("DENY", `UN_TEXT_UNAVAILABLE:${item.key}`);
+      return JSON.stringify({
+        status: "DENIED",
+        error: "UN_SOURCE_UNAVAILABLE",
+        detail: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+        instruction: "The UN text could not be read now: put ⚠️ [NIEWERYFIKOWANE] next to the reference and say the source was unavailable."
+      });
+    }
+  }
+
   /** Interest counted by the application; every sum of the result is a sourced figure of this turn. */
   private async countInterestCall(call: NormalizedToolCall): Promise<string> {
     const audit = (decision: "ALLOW" | "DENY", reason: string) =>
@@ -2784,6 +2817,11 @@ export class LegalVerificationToolRuntime {
           }
           results.push({ tool_use_id: call.id, content: JSON.stringify({ status: "DENIED", error: "OFFLINE_MODE", localCopy: local.denied, note: OFFLINE_NOTE, ...temporal }) });
         }
+        continue;
+      }
+      const un = unText(treatyByName(actInput)?.eli ?? actInput);
+      if (un && typeof call.input.claim === "string") {
+        results.push({ tool_use_id: call.id, content: await this.verifyUn(call.id, call.input.claim, un) });
         continue;
       }
       const eu = euAct(actInput || (typeof call.input.claim === "string" ? call.input.claim : ""));

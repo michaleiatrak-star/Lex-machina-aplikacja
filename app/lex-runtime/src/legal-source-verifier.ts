@@ -24,6 +24,7 @@ import type {
   VerificationKind,
   VerificationRecord
 } from "./verification-ledger.js";
+import { repairDzuPdfEncoding } from "./core-law-index.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
 
 
@@ -33,7 +34,7 @@ const PDF_TEXT_CACHE_MAX = 12;
 // A Dz.U. text in ELI (…/DU/<year>/<pos>/text.pdf) never changes once published: its extracted text
 // is kept on disk too (user 2026-12-03: "raz pobrany dokument z sieci używaj dalej"). The version
 // in the file name changes with the extraction rules, so an older extraction is not reused.
-const PDF_TEXT_DISK_VERSION = 2; // 2: damaged headings put right (gap-headings.ts)
+const PDF_TEXT_DISK_VERSION = 3; // 2: damaged headings put right (gap-headings.ts); 3: letters of the 2000-2011 journals
 const PDF_TEXT_DISK_MAX = 400;
 type CachedPdfText = { body: string; pageTexts?: string[]; footnotes: Record<string, string> };
 let pdfTextDir: string | null = null;
@@ -289,12 +290,16 @@ export function articleSection(
     (match[0].startsWith("\n") ? 1 : 0);
   const afterHeading =
     match.index + match[0].length;
-  const nextHeading = /\n\s*Art\.?\s+\d+(?:\^\d+)?[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*(?=\s*(?:\.|§|$))/u.exec(
-    readable.slice(afterHeading)
-  );
-  const end = nextHeading
-    ? afterHeading + nextHeading.index
-    : readable.length;
+  let end = readable.length;
+  const headings = /\n\s*Art\.?\s+(\d+(?:\^\d+)?[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*)(?=\s*(?:\.|§|$))/gu;
+  headings.lastIndex = afterHeading;
+  for (let next = headings.exec(readable); next; next = headings.exec(readable)) {
+    // The article printed twice, today's wording and the later one (k.p. t.j. 2026/1245, art. 18^3e): its footnotes
+    // pair the two prints, so the section keeps both; without a footnote marker the first print alone, as before.
+    if (whole && next[1]!.toLocaleLowerCase("pl") === article && /^\s*Art\.?\s+\S+\s*\.?\s*\d{1,3} \)/u.test(readable.slice(start, next.index))) continue;
+    end = next.index;
+    break;
+  }
   const section = withoutTrailingStructure(readable.slice(start, end)).trim();
   if (!section) return null;
   return whole ? section : cutToClaim(section, claim);
@@ -746,7 +751,9 @@ export class OfficialLegalSourceVerifier {
           await this.pdfTextExtractor.extract(
             bytes
           );
-        pageTexts = extracted.pageTexts;
+        // Journals of about 2000-2011 print with fonts of their own encoding ("dost´pie", "spo∏eczeƒstwa"): neither the
+        // act's title nor a quotation was found in them (the Rome Statute, the Aarhus Convention; own case set 2026-12-31).
+        pageTexts = extracted.pageTexts?.map(repairDzuPdfEncoding);
         if (pageTexts?.length) {
           // Footnotes off the page bottoms, kept for the wording choice (not in the provision).
           const split = extractPageFootnotes(pageTexts);
@@ -754,7 +761,7 @@ export class OfficialLegalSourceVerifier {
           pageTexts = repairGapHeadings(split.pages);
           body = pageTexts.filter(Boolean).join("\n").slice(0, MAX_SOURCE_CHARS);
         } else {
-          body = extracted.text.slice(
+          body = repairDzuPdfEncoding(extracted.text).slice(
             0,
             MAX_SOURCE_CHARS
           );

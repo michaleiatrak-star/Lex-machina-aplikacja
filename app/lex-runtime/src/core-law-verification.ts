@@ -8,7 +8,8 @@ import { articleWording, futureDate, hasPendingWording } from "./core-law-footno
 import { anchoredUrl, normalizeArticleId } from "./source-anchor.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { markSuperscripts } from "./amended-divisions.js";
-import { amendmentMentionsArticle, amendmentPartFor, transitionalProvisions } from "./temporal-source-freshness.js";
+import { amendmentMentionsArticle,
+  amendmentNotRead, amendmentPartFor, transitionalProvisions } from "./temporal-source-freshness.js";
 import { claimedUnitState, superscriptsAsCaret } from "./legal-source-verifier.js";
 import { provisionExcerpt } from "./provision-excerpt.js";
 import {
@@ -261,6 +262,11 @@ function matchAmong(
   // An amending act ("o zmianie ustawy o podatku od towarów i usług") holds the words of the act it
   // amends: it is the answer only when the amendment is what is named.
   const amending = /zmian/iu.test(act);
+  // "Przepisy wprowadzające ustawę - Kodeks wyborczy" holds the code's whole name and is shorter than the title of its
+  // consolidated text: "Kodeksu wyborczego" named it instead of the code (own case set 2026-12-31).
+  const named = /^\s*(?:ustaw\p{L}*\s*[–—-]?\s*)?(kodeks|praw(?:o|a|u|em)(?![\p{L}])|ordynacj)/iu.exec(act)?.[1]?.toLocaleLowerCase("pl");
+  const lead = !named ? null : named === "kodeks" ? /(?<![\p{L}])kodeks/iu : named === "ordynacj" ? /(?<![\p{L}])ordynacj/iu : /(?<![\p{L}])praw(?:o|a|ie|em|ach)(?![\p{L}])/iu;
+  const introducing = /wprowadzając/iu.test(act);
   const scored = summaries
     .filter((summary) => summary.title && summary.articleCount > 0)
     // "ustawa o podatku od towarów i usług" is not the regulation "w sprawie obniżonych stawek podatku od towarów i
@@ -277,6 +283,10 @@ function matchAmong(
     // "zmieniająca ustawę o zmianie ustawy - Kodeks karny" is an amending act too: "Kodeksu karnego"
     // resolved to DU/2025/1844 and art. 190a "was not" in it (2026-12-04).
     .filter((summary) => amending || !/^\s*\S+\s+z\s+dnia\s+.{1,40}?\d{4}\s*r\.\s*(?:o\s+zmianie|zmieniając\p{L}*)(?![\p{L}])/iu.test(summary.title!))
+    // A code is a code and a "Prawo …" says so in its title: "Kodeksu wyborczego" named "ustawa o bezpośrednim wyborze
+    // wójta", whose words have the same stem (own case set 2026-12-31).
+    .filter((summary) => !lead || lead.test(summary.title!))
+    .filter((summary) => introducing || !/(?<![\p{L}])przepisy\s+wprowadzając/iu.test(summary.title!))
     .map((summary) => {
       const title = titleStems(summary.title!);
       const shared = [...wanted].filter((stem) =>
@@ -323,7 +333,7 @@ export function postConsolidationImpact(
       record && record.textSource !== "ocr" && record.textSource !== "none"
         ? record.text ?? record.articleOrder.map((unit) => `Art. ${unit}. ${record.articles[unit] ?? ""}`).join("\n")
         : "";
-    const part = body.trim() ? markSuperscripts(amendmentPartFor(body, actTitle)) : "";
+    const part = body.trim() && !amendmentNotRead(body) ? markSuperscripts(amendmentPartFor(body, actTitle)) : "";
     let touches = part ? amendmentMentionsArticle(part, article) : null;
     // Its own points for the article; none when it names the article only inside a new wording.
     const own = touches === true ? articleChanges(part, article) : null;

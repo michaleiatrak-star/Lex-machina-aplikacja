@@ -186,3 +186,15 @@ describe("the journal number before a verification mark", () => {
     for (const right of [`art. 556 KC (Dz.U. 2026 poz. 795) ${link}`, `ustawa (Dz.U. 2022 poz. 1360) zmieniła art. 556 KC ${link}`]) expect(withVerifiedPublisher(right)).toBe(right);
   });
 });
+
+describe("data uzasadnienia w źródle to nie data wyroku", () => {
+  const reasons = () => [{ date: "2019-02-27", kind: "uzasadnienie" }];
+  it("wcześniejsza data wyroku nie jest błędem", () => {
+    expect(caseDateFindings("wyrok Sądu Rejonowego z 5 lutego 2019 r., I C 1656/18", reasons, "2026-12-31")).toEqual([]);
+  });
+  it("data po uzasadnieniu, o lata wcześniejsza albo inna niż data samego wyroku nadal jest błędem", () => {
+    expect(caseDateFindings("wyrok z 5 marca 2019 r., I C 1656/18", reasons, "2026-12-31")).toHaveLength(1);
+    expect(caseDateFindings("wyrok z 5 stycznia 2018 r., I C 1656/18", reasons, "2026-12-31")).toHaveLength(1);
+    expect(caseDateFindings("wyrok z 5 lutego 2019 r., I C 1656/18", () => [{ date: "2019-02-27", kind: "wyrok" }], "2026-12-31")).toHaveLength(1);
+  });
+});

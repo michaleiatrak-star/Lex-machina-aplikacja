@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
 import { setSnRepositoryRetryDelays } from "./case-law-verifier.js";
 import { searchLocalDatabase } from "./case-law-search.js";
@@ -9,6 +9,8 @@ import { searchLocalDatabase } from "./case-law-search.js";
 setSnRepositoryRetryDelays([0, 0]);
 import { DISCIPLINARY_NOT_PUBLISHED, DISCIPLINARY_SEEDS, SyncContext, disciplinarySeedAdapter, knfSearchUrl, runAdapter, snAdapter, sourceBodies, spAdapter, spSearchUrl, wsdAdapter, type SyncFetch } from "./case-law-sync.js";
 
+// No system browser in the tests.
+vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-sync-")));
 const now = () => new Date("2026-01-03T12:00:00Z");
 
@@ -417,7 +419,7 @@ describe("NIL: PDF z podglądu przez OCR", () => {
     try {
       const first = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
       expect(first.waiting).toBeUndefined();
-      expect(nilAdapter.progress(db)).toMatch(/PDF czekające na okno NIL w aplikacji komputerowej 1/u);
+      expect(nilAdapter.progress(db)).toMatch(/wykaz pobrany .*w kolejce do odczytu 1/u);
       // The desktop window serves the viewer's pages: two pages, then the document ends.
       const nil = "naczelnaizbalekarska.sharepoint.com";
       pages.windowPageRequests(nil);
@@ -432,8 +434,8 @@ describe("NIL: PDF z podglądu przez OCR", () => {
       clearInterval(serving);
       expect(second.stored).toBe(1);
       expect(seen).toEqual([1, 2]);
-      expect(nilAdapter.progress(db)).toMatch(/odczytane z podglądu przez OCR 1/u);
-      expect(nilAdapter.progress(db)).not.toMatch(/czekające/u);
+      expect(nilAdapter.progress(db)).toMatch(/pobrane w całości .*przez OCR 1 z 1/u);
+      expect(nilAdapter.progress(db)).not.toMatch(/w kolejce/u);
     } finally {
       setCaseLawImageOcr(null);
     }

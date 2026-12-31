@@ -1848,6 +1848,9 @@ export class CoreLawIndex {
       const text = nameForms(label).text;
       return text.startsWith(name) && /^\s*(?:$|[(—–\-:,+]|art\b)/u.test(text.slice(name.length));
     };
+    const abbreviation = !code && /^\p{Lu}{2,8}$/u.test(trimmed)
+      ? new RegExp(`^(?:Ustawa\\s+(?:o\\s+)?)?${trimmed}\\s*(?:$|[—–\\-:,+(]|art(?![\\p{L}]))|\\(${trimmed}\\)\\s*(?:$|[—–:-])`, "u")
+      : null;
     const words = (name: string) => nameForms(name).words;
     const wantedWords = words(named.replace(/\./g, ""));
     // An act joined after a check but never downloaded names nothing: "KC" led to the code's older t.j.
@@ -1871,6 +1874,9 @@ export class CoreLawIndex {
         }
         const names = raw.map((name) => nameForms(name).compact);
         const exact = names.some((name) => name === wanted);
+        // An abbreviation is an act only where a label gives it as the act's own ("UPP — o prawach pacjenta …", "Ustawa o
+        // VAT", "… (UPEA)"): "MDR" and "SN" mentioned in a label named the VAT act and the act on the common courts.
+        if (abbreviation) return { ref, score: exact ? 2 : raw.some((name) => abbreviation.test(name)) ? 1.5 : 0 };
         // Whole words only: a fragment of a word names nothing.
         const partial = !exact && wantedWords.trim().length > 0 && raw.some((name) => words(name).includes(wantedWords));
         // The name opening a label ("PIT — o podatku dochodowym…", "Ustawa o PIT — …") is that act's name;

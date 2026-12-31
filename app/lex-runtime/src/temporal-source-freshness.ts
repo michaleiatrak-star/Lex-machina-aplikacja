@@ -1,3 +1,4 @@
+import { repairDzuPdfEncoding } from "./core-law-index.js";
 import { markSuperscripts, wholeDivisionChanged } from "./amended-divisions.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { ARTICLE_LEAD } from "./legal-act-abbreviations.js";
@@ -549,8 +550,9 @@ async function fetchAmendmentBody(
             await response.arrayBuffer()
           )
         );
+      // Amendments printed with the fonts of 2000-2011: their unit names were not read either.
       rawText =
-        extracted.text;
+        repairDzuPdfEncoding(extracted.text);
     } catch {
       return null;
     }
@@ -575,10 +577,11 @@ function normalizedAmendmentText(rawText: string): string {
 const ARTICLE_UNIT =
   "\\d+(?:\\^\\d+)?[a-ząćęłńóśźż]*";
 // "art. 10", "art. 10–15", "art. 10 do 15", "art. 10, 11 i 12"; po "§", "ust.", "pkt"
-// kolejne liczby to jednostki niższego rzędu, więc wyliczenie się kończy.
+// kolejne liczby to jednostki niższego rzędu, więc wyliczenie się kończy. Poprawki do umów
+// międzynarodowych piszą "artykuł 8" (Dz.U. 2018 poz. 1753): bez tego nowela wyglądała na nietykającą przepisu.
 const ARTICLE_GROUP =
   new RegExp(
-    `\\bart\\.?\\s*(${ARTICLE_UNIT}(?:\\s*(?:[–—-]|,|\\bi\\b|\\boraz\\b|\\bdo\\b)\\s*${ARTICLE_UNIT})*)(?![\\p{L}\\d])`,
+    `\\bart(?:yku\\p{L}*|\\.)?\\s*(${ARTICLE_UNIT}(?:\\s*(?:[–—-]|,|\\bi\\b|\\boraz\\b|\\bdo\\b)\\s*${ARTICLE_UNIT})*)(?![\\p{L}\\d])`,
     "giu"
   );
 const ARTICLE_GROUP_PART =
@@ -697,6 +700,14 @@ export function amendmentPartFor(body: string, actTitle: string | undefined): st
   return own.length ? own.join("\n") : body;
 }
 
+/**
+ * An amendment whose text names no unit at all was not read: the amendment of the Aarhus Convention (Dz.U. 2025 poz. 600)
+ * is five scanned pages between a printed cover and a printed end, and it passed as one that touches no article.
+ */
+export function amendmentNotRead(body: string): boolean {
+  return !/(?<!\p{L})(?:art(?:\.|yku\p{L}*)|§|ust\.|pkt)\s*\d/iu.test(body);
+}
+
 /** No certain "untouched": the article is named, or a whole division is repealed or replaced (it names no article). */
 export function amendmentMayTouchArticle(part: string, article: string): boolean {
   return amendmentMentionsArticle(markSuperscripts(part), article) !== false || wholeDivisionChanged(part);
@@ -771,6 +782,7 @@ async function futureAmendmentsMayApplyToArticle(
           const part = body === null ? "" : amendmentPartFor(body, actTitle);
           const uncertain =
             body === null ||
+            amendmentNotRead(body) ||
             (
               amendmentMayTouchArticle(part, article) &&
               amendmentHasEntryIntoForceExceptions(body) &&
@@ -838,7 +850,7 @@ async function effectiveAmendmentsTouchArticle(
         async (decision) => {
           const body = await amendmentBody(fetcher, pdfTextExtractor, decision.eli);
           const part = body === null ? "" : amendmentPartFor(body, actTitle);
-          const touches = body === null ? null : amendmentMentionsArticle(part, article);
+          const touches = body === null || amendmentNotRead(body) ? null : amendmentMentionsArticle(part, article);
           const notYet = touches === true && Boolean(today) && partNotYetInForce(decision, part, today!);
           // The amendment's own points for the article: a new wording, a unit changed, a repeal;
           // none when the article is named only inside another article's new wording.

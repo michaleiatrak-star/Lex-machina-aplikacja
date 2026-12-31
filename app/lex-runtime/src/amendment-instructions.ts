@@ -76,6 +76,19 @@ const head = (point: string) => point.replace(/„[^]*?”/gu, "„…”");
 // "647^1" also as the PDF prints it without the superscript ("6471").
 const articleRe = (article: string) => article.replace(/\^/gu, "\\^?");
 
+const TREATY_ARTICLE = /(?<!\p{L})artyku\p{L}*\s+\d/iu;
+// Words before "artykuł N" that only refer to it.
+const REFERS_TO = /(?:zgodnie\s+z|(?:określon|wskazan|opisan|wymienion|przewidzian)\p{L}*\s+w|mowa\s+w|stosowani\p{L}*|w\s+rozumieniu)\s*$/iu;
+/**
+ * Amendments to a treaty have no points of a Polish amending act ("Uchyla się artykuł 5 ust. 2. Następującą treść dodaje
+ * się po artykule 8"). The article is untouched only when every place naming it merely refers to it; any other place
+ * leaves the change uncertain.
+ */
+function treatyArticleOnlyCited(line: string, article: string): boolean {
+  const groups = [...line.matchAll(/(?<!\p{L})art(?:yku\p{L}*|\.)\s*\d+[^;:.()\p{Lu}]{0,60}/giu)];
+  return groups.every((group) => amendmentMentionsArticle(group[0].toLocaleLowerCase("pl"), article) === false || REFERS_TO.test(line.slice(Math.max(0, group.index - 40), group.index)));
+}
+
 /**
  * The changes an amending part (the act's unit amending this act, cased) makes to the article.
  * null when the part cannot be read with certainty (unbalanced quotes); [] when no point of
@@ -84,6 +97,7 @@ const articleRe = (article: string) => article.replace(/\^/gu, "\\^?");
 export function articleChanges(part: string, article: string): ArticleChange[] | null {
   const line = amendmentTextLine(part);
   const intro = /wprowadza się następujące zmiany:\s*/iu.exec(line);
+  if (!intro && !/\bw ustawie\b/iu.test(line) && TREATY_ARTICLE.test(line)) return treatyArticleOnlyCited(line, article) ? [] : null;
   const points = intro ? topLevelPoints(line.slice(intro.index + intro[0].length)) : [untilNextUnit(line.replace(/^.*?\bw ustawie\b[^„]*?\)+\s*/iu, ""))];
   if (!points) return null;
   const changes: ArticleChange[] = [];

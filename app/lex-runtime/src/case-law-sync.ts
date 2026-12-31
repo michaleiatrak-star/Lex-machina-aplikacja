@@ -13,6 +13,8 @@ import type { ImageOcrEngine } from "./image-ingestion.js";
 import type { OcrEngine } from "./document-ingestion.js";
 import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
+import { openCheckBrowser, type CheckBrowser } from "./eli/check-browser.js";
+import { readViewerDocument, readingText, type ViewerBrowser, type ViewerReading } from "./nil-viewer.js";
 import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
 import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
 import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
@@ -2225,35 +2227,75 @@ const NIL_FOLDERS: Array<[string, string]> = [["NSL", "Naczelny Sąd Lekarski"],
 export const NIL_WAITING = "link do folderu NIL nie odpowiada; otwórz folder w oknie aplikacji (Baza orzeczeń → „Otwórz folder NIL”), pobieranie wznowi się samo na Twojej sesji";
 
 type NilFile = { Name: string; ServerRelativeUrl: string; TimeLastModified?: string; UniqueId?: string };
-// The view-only folder: PDFs still to be read from the viewer, Word files left without text, PDFs read.
-type NilViewOnly = { pending?: string[]; docs?: number; read?: number };
-const NIL_OCR_MAX_PAGES = 150;
+/**
+ * The view-only folder. `complete`: the files read with every page; `pending`: those still to be read; `gaps`: those whose
+ * missing pages the viewer refused NIL_TRIES times. A state without `complete` comes from before 2026-12-31, when Word files
+ * were never tried and a reading cut short in the window passed for the whole ruling: its files are read again.
+ */
+type NilViewOnly = { complete?: string[]; pending?: string[]; gaps?: string[]; tries?: Record<string, number> };
+const NIL_OCR_MAX_PAGES = 400;
+const NIL_TRIES = 3;
+type NilPages = { total: number; pages: Record<string, string> };
+const nilPagesKey = (file: NilFile): string => `NIL:PAGES:${file.UniqueId}`;
 
 /**
- * The text of a view-only PDF read from NIL's own viewer in the application's window: page by page
- * as a picture of what the user sees there, then OCR (user 2026-12-02: "rób zrzuty i OCR"). Null
- * without the desktop window or OCR; the ruling then waits for them.
+ * The text of a view-only ruling as NIL's own viewer shows it: every page as a picture of what the user sees there, then
+ * OCR (user 2026-12-02: "rób zrzuty i OCR"). The pages are read in the background by the installation's Edge or Chrome,
+ * PDF and Word alike; without one, a PDF is read in the application's window. The pages read are kept, so an interrupted
+ * ruling goes on from where it stopped. Null when nothing could be read now.
  */
-async function nilViewerText(ctx: SyncContext, file: NilFile): Promise<string | null> {
-  const ocr = caseLawImageOcr();
-  if (!ocr || !file.UniqueId || !/\.pdf$/iu.test(file.Name) || !windowPresent(NIL_HOST)) return null;
-  const viewer = `${NIL_SITE}/_layouts/15/embed.aspx?UniqueId=${file.UniqueId}`;
-  const pages: string[] = [];
-  try {
-    for (let page = 1; page <= NIL_OCR_MAX_PAGES; page += 1) {
-      ctx.requests += 1;
-      const shot = await requestWindowPage(NIL_HOST, viewer, 180_000, page);
-      if (shot.status !== 200 || !/^image\/png/u.test(shot.contentType)) break;
-      pages.push((await ocr.recognizeImage(shot.body, "image/png")).text);
-      const total = Number(/pages=(\d+)/u.exec(shot.contentType)?.[1] ?? 0);
-      if (total && page >= total) break;
+function nilViewer(ctx: SyncContext): { read(file: NilFile): Promise<ViewerReading | null>; close(): Promise<void> } {
+  let browser: CheckBrowser | null | undefined;
+  // Documents in a row the viewer did not open: the browser is then of no use in this run.
+  let unopened = 0;
+  const viewerBrowser = async (): Promise<ViewerBrowser | null> => {
+    if (browser === undefined) {
+      browser = await openCheckBrowser(NIL_SHARE_LINK, NIL_HOST, true).catch(() => null);
+      // The share link gives the browser its guest session: it is through once the folder's page is shown.
+      for (let i = 0; browser && i < 40; i += 1) {
+        const shown = await browser.evaluateIn?.<string>(null, "location.pathname").catch(() => "");
+        if (shown?.startsWith("/sites/POS")) break;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
     }
-  } catch {
-    // The window was closed or a page did not come: the ruling waits for the next run.
-    return null;
-  }
-  const text = squeeze(pages.join("\n"));
-  return text.length > 40 ? text : null;
+    return browser?.visit && browser.evaluateIn && browser.alive() && unopened < 3 ? (browser as ViewerBrowser) : null;
+  };
+  return {
+    async read(file) {
+      const ocr = caseLawImageOcr();
+      const kind = /\.pdf$/iu.test(file.Name) ? "pdf" as const : /\.docx?$/iu.test(file.Name) ? "word" as const : null;
+      if (!ocr || !file.UniqueId || !kind) return null;
+      const viewer = `${NIL_SITE}/_layouts/15/embed.aspx?UniqueId=${file.UniqueId}`;
+      const recognize = async (image: Uint8Array) => (await ocr.recognizeImage(image, "image/png")).text;
+      const kept = ctx.db.state<NilPages>(nilPagesKey(file));
+      const known: ViewerReading = { total: kept?.total ?? 0, pages: new Map(Object.entries(kept?.pages ?? {}).map(([page, text]) => [Number(page), text])) };
+      const keep = (reading: ViewerReading) => ctx.db.saveState(nilPagesKey(file), { total: reading.total, pages: Object.fromEntries(reading.pages) } satisfies NilPages);
+      const own = await viewerBrowser();
+      if (own) {
+        const reading = await readViewerDocument(own, viewer, kind, recognize, { maxPages: NIL_OCR_MAX_PAGES, known, onPage: (now) => { ctx.requests += 1; keep(now); } }).catch(() => null);
+        unopened = reading?.total ? 0 : unopened + 1;
+        return reading?.total ? reading : null;
+      }
+      if (kind !== "pdf" || !windowPresent(NIL_HOST)) return null;
+      const reading: ViewerReading = { total: known.total, pages: new Map(known.pages) };
+      try {
+        for (let page = 1; page <= NIL_OCR_MAX_PAGES && (!reading.total || page <= reading.total); page += 1) {
+          ctx.requests += 1;
+          const shot = await requestWindowPage(NIL_HOST, viewer, 180_000, page);
+          if (shot.status !== 200 || !/^image\/png/u.test(shot.contentType)) break;
+          reading.total = Number(/pages=(\d+)/u.exec(shot.contentType)?.[1] ?? 0) || reading.total;
+          if (!reading.pages.has(page)) reading.pages.set(page, await recognize(shot.body));
+          keep(reading);
+        }
+      } catch {
+        // The window was closed or a page did not come: the pages read so far are kept for the next run.
+      }
+      return reading.total ? reading : null;
+    },
+    async close() {
+      await browser?.close().catch(() => undefined);
+    }
+  };
 }
 
 export const nilAdapter: SyncAdapter = {
@@ -2262,13 +2304,18 @@ export const nilAdapter: SyncAdapter = {
   progress: (db) => {
     const waiting = db.state<{ at: string }>("NIL:waiting");
     const state = db.state<{ completedAt: string | null }>("NIL");
-    const base = state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? "pełne pobieranie w toku" : "nie rozpoczęto";
     const viewOnly = db.state<NilViewOnly>("NIL:VIEWONLY");
+    const complete = viewOnly?.complete?.length ?? 0;
     const pending = viewOnly?.pending?.length ?? 0;
+    const gaps = viewOnly?.gaps?.length ?? 0;
+    // The list of the folder is not its rulings: with texts still to be read the source is not "whole".
+    const base = state?.completedAt
+      ? `${pending ? "wykaz pobrany" : "pobrane w całości"} (${state.completedAt.slice(0, 10)}); dociąganie nowych`
+      : state ? "pełne pobieranie w toku" : "nie rozpoczęto";
     const blocked = viewOnly
-      ? `; folder NIL tylko do podglądu (bez pobierania): odczytane z podglądu przez OCR ${viewOnly.read ?? 0}`
-        + (pending ? `, PDF czekające na okno NIL w aplikacji komputerowej ${pending}` : "")
-        + (viewOnly.docs ? `, DOCX/DOC bez treści ${viewOnly.docs} (podgląd Word Online nie daje się odczytać; w bazie nazwa i odnośnik)` : "")
+      ? `; folder NIL tylko do podglądu (bez pobierania): treść odczytana z podglądu przez OCR ${complete + gaps} z ${complete + gaps + pending}`
+        + (pending ? `, w kolejce do odczytu ${pending}` : "")
+        + (gaps ? `, w tym z brakującymi stronami ${gaps} (brak zaznaczony w treści)` : "")
       : "";
     return (waiting ? `${base}; ${NIL_WAITING}` : base) + blocked;
   },
@@ -2288,7 +2335,13 @@ export const nilAdapter: SyncAdapter = {
     if (!guest && !session) return wait();
     const headers = { ...(session ?? {}), accept: "application/json;odata=nometadata" };
     const state: NilViewOnly = ctx.db.state<NilViewOnly>("NIL:VIEWONLY") ?? {};
+    const complete = new Set(state.complete ?? []);
     const pending = new Set(state.pending ?? []);
+    const gaps = new Set(state.gaps ?? []);
+    const tries = { ...(state.tries ?? {}) };
+    const viewOnlyFolder = ctx.db.state<NilViewOnly>("NIL:VIEWONLY") !== null;
+    const saveViewOnly = () => ctx.db.saveState("NIL:VIEWONLY", { complete: [...complete], pending: [...pending], gaps: [...gaps], tries } satisfies NilViewOnly);
+    const viewer = nilViewer(ctx);
     try {
       // The whole folders with their subfolders (courts, years): the portal has no search, so the
       // catalogue is read folder by folder (user 2026-11-30: only the top folders were read).
@@ -2303,14 +2356,18 @@ export const nilAdapter: SyncAdapter = {
         }
         const list = await ctx.get(`${NIL_SITE}/_api/web/GetFolderByServerRelativeUrl('${encoded}')/Files?$select=Name,ServerRelativeUrl,TimeLastModified,UniqueId&$top=5000`, { headers });
         const files = ((list ? await list.json() : {}) as { value?: NilFile[] }).value ?? [];
+        // Everything held but not read whole waits in the queue, also when this run ends before its turn.
+        if (viewOnlyFolder) {
+          for (const { ServerRelativeUrl: id } of files) if (!complete.has(id) && !gaps.has(id) && ctx.db.has("NIL", id)) pending.add(id);
+          saveViewOnly();
+        }
         for (const file of files) {
           if (!ctx.open) return;
           const held = ctx.db.has("NIL", file.ServerRelativeUrl);
           if (held && !pending.has(file.ServerRelativeUrl)) continue;
           // The folder is shared "view only, block download" (live check 2026-12-02: listing 200, every
-          // download path E_ACCESSDENIED, no OpenItems right). A PDF is read from the viewer in the
-          // application's window (pictures of its pages, OCR); a Word file (Word Online, another site)
-          // is held with its name, date and viewer link.
+          // download path E_ACCESSDENIED, no OpenItems right). The ruling is read from NIL's viewer
+          // (pictures of its pages, OCR); until then it is held with its name, date and viewer link.
           let bytes: Uint8Array | null = null;
           let viewOnly = held;
           if (!held) {
@@ -2325,14 +2382,23 @@ export const nilAdapter: SyncAdapter = {
           const isPdf = !!bytes && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
           let text = !bytes ? "" : isPdf ? await pdfText(ctx, bytes, { maxPages: LONG_SCAN_MAX_PAGES, again: false }).catch(unlessDeferred) : /\.docx$/iu.test(file.Name) ? docxText(bytes) : "";
           if (viewOnly) {
-            const read = await nilViewerText(ctx, file);
-            if (read) {
-              text = read;
-              pending.delete(file.ServerRelativeUrl);
-              state.read = (state.read ?? 0) + 1;
-            } else if (/\.pdf$/iu.test(file.Name)) pending.add(file.ServerRelativeUrl);
-            else if (!held) state.docs = (state.docs ?? 0) + 1;
-            ctx.db.saveState("NIL:VIEWONLY", { ...state, pending: [...pending] });
+            const id = file.ServerRelativeUrl;
+            const reading = await viewer.read(file);
+            const read = reading ? readingText(reading) : null;
+            const whole = !!read?.complete;
+            if (read && !whole) tries[id] = (tries[id] ?? 0) + 1;
+            const givenUp = !whole && (tries[id] ?? 0) >= NIL_TRIES;
+            // A ruling with a page missing is held with the gap named in its place, and never over an earlier text.
+            if (read && reading!.pages.size && (whole || givenUp || !ctx.db.cardOf("NIL", id)?.textSha256)) text = squeeze(read.text);
+            pending.delete(id);
+            if (whole) complete.add(id);
+            else if (givenUp) gaps.add(id);
+            else pending.add(id);
+            if (whole || givenUp) {
+              delete tries[id];
+              ctx.db.saveState(nilPagesKey(file), null);
+            }
+            saveViewOnly();
           }
           const name = file.Name.replace(/\.(pdf|docx?)$/iu, "");
           const card: Card = {
@@ -2352,6 +2418,8 @@ export const nilAdapter: SyncAdapter = {
       // The session ran out or lacks rights to the files: wait for the user's window again.
       if (/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) return wait();
       throw error;
+    } finally {
+      await viewer.close();
     }
   }
 };

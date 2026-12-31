@@ -19,13 +19,14 @@ export interface PdfTextExtractor {
   ): Promise<PdfTextExtractionResult>;
 }
 
+// An international agreement with its foreign texts: DU/2003/708 has 16.6 MB, and its articles stood unverified.
 export const DEFAULT_PDF_MAX_BYTES =
-  16 * 1024 * 1024;
+  64 * 1024 * 1024;
 
 const DEFAULT_LIMITS: PdfTextLimits = {
   maxBytes: DEFAULT_PDF_MAX_BYTES,
-  maxPages: 600,
-  maxTextChars: 6_000_000
+  maxPages: 2_000,
+  maxTextChars: 24_000_000
 };
 
 export class PdfTextExtractionError extends Error {

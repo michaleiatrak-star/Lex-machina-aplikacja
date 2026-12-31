@@ -1,10 +1,11 @@
-import { definedTreatyAbbreviations, treatyAfter, treatyAt, type TreatyName } from "./treaty-names.js";
+import { ABBREVIATION_FIRST, definedTreatyAbbreviations, treatyAfter, treatyAt, type TreatyName } from "./treaty-names.js";
 import { citedSuperscripts } from "./superscripts.js";
 import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
-import { euAct, euActAfter, euActKey } from "./eu-law-verifier.js";
+import { actWrittenAfter } from "./gate-i-auto-verification.js";
+import { euAct, euActAfter, euActCited, euActKey } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { digitsForWords, daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { digitsForWords, daysProductKeys, elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenDates, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { scanAnchorMarker, verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -249,7 +250,20 @@ function codeTitleAfter(reference: DetectedLegalReference): string | null {
  * article carries elsewhere in the answer, else the only act of the answer.
  * Never across another act named in words ("art. 4 ustawy o …").
  */
+// "art. 4 ust. 1 ustawy z dnia 26 maja 1982 r." at the end of a line, "– Prawo o adwokaturze" on the next: the act's
+// name is broken by the line, as in the closing note of every analysis (kazusy 2026-12-31).
+const DATE_ENDS_LINE = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*ustawy\s+z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s*$/u;
+const NAME_BEGINS_LINE = /^\s*(?:[–—-]\s*((?:Prawo|Kodeks|Ordynacja)\s[^().,;:|\n]{3,80}?)|(o\s+[^().,;:|\n]{6,200}?))(?=\s*(?:[().,;:|]|$|\s(?:ani|i|oraz|lub)\s+(?:art|§)))/u;
+function nameOnNextLine(reference: DetectedLegalReference, lines: readonly string[]): string | null {
+  const written = reference.span ?? reference.claim;
+  const at = reference.lineText.lastIndexOf(written);
+  if (at < 0 || !DATE_ENDS_LINE.test(reference.lineText.slice(at + written.length).replace(STATUS_MARKERS, ""))) return null;
+  const name = NAME_BEGINS_LINE.exec(lines[reference.line] ?? "");
+  return name ? name[1] ?? `ustawy ${name[2]}` : null;
+}
+
 function resolveActs(references: DetectedLegalReference[], text: string): DetectedLegalReference[] {
+  const lines = text.split(/\r?\n/u);
   const actsByUnit = new Map<string, Set<string>>();
   for (const reference of references) {
     const act = reference.kind === "statute" ? ACT_SUFFIX.exec(reference.claim)?.[1]?.toUpperCase() : undefined;
@@ -263,10 +277,13 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
   const shortTitles = definedShortTitles(text);
   const referredTo = referredAct(text);
   const agreements = definedTreatyAbbreviations(text);
-  return references.map((reference) => {
+  const fundamentalRights = /(?<![\p{L}])(?:kart\p{L}*\s+praw\s+podstawowych|KPP)(?![\p{L}])/iu.test(text);
+  return withActNamedElsewhere(references.map((reference) => {
     if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return reference;
     // "art. 31 ust. 3 lit. c KWPT", "art. 33 Statutu Rzymskiego": the agreement is a part of the claim, so article 31 of
     // another act read in the same answer never stands for it.
+    const continued = nameOnNextLine(reference, lines);
+    if (continued) return { ...reference, claim: `${reference.claim} ${continued.trim()}`, span: reference.span ?? reference.claim };
     const agreement = agreementCited(reference, agreements);
     if (agreement) return { ...reference, claim: `${reference.claim} ${agreement}`, span: reference.span ?? reference.claim };
     // "art. 41¹ Kodeksu pracy" on the line is KP, not another act (live C13-019: art. 177 of the same
@@ -275,8 +292,17 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     if (titled) return { ...reference, claim: `${reference.claim} ${titled}`, span: reference.span ?? reference.claim };
     const written = reference.span ?? reference.claim;
     const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
+    // "PPSA art. 52 § 3 i art. 16 KPA": the act set before the article is its own; the code after the list is art. 16's.
+    const closing = found && !ACT_JUST_BEFORE.test(reference.lineText.slice(0, found.index)) ? codeClosingList(reference.lineText.slice(found.index + found[0].length)) : null;
+    const underParagraphs = (code: string) => CODE_ACT.test(code) && /^art\.?\s*\S+\s+ust(?:\.|\s)/iu.test(written);
+    if (closing && !underParagraphs(closing)) return { ...reference, claim: `${reference.claim} ${closing}`, span: written };
+    if (found && fundamentalRights && CHARTER_ALONE.test(reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, ""))) {
+      return { ...reference, claim: `${reference.claim} KPP`, span: written };
+    }
     // The abbreviation the text itself defines says which act it is, a dotted one ("art. 10 u.p.n.o.") as well.
-    const abbreviation = found ? citedAbbreviation(reference.lineText.slice(found.index + found[0].length)) : null;
+    // … also one that closes a list ("art. 8 i 9 UFR").
+    const following = found ? reference.lineText.slice(found.index + found[0].length) : "";
+    const abbreviation = found ? citedAbbreviation(following) ?? citedAbbreviation(following.replace(LISTED_ARTICLES, "")) : null;
     const defined = abbreviation
       ? abbreviations.get(abbreviation)
       : found && ACT_NAMED_STATUTE.test(reference.lineText.slice(found.index + found[0].length)) ? abbreviations.get("ustawa") : undefined;
@@ -297,7 +323,8 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     // "ustawy o przeciwdziałaniu … handlowych (dalej: UTH)", then "art. 7 UTH": that statute, and an
     // abbreviation the text does not explain is no other act's article either (live test 2026-12-22:
     // art. 7 KC's wording stood at "art. 7 UTH").
-    if (abbreviation) return reference;
+    // Its name stays with the article, so the same number of another act is another provision.
+    if (abbreviation) return actMapAbbreviation(abbreviation, reference, found!) ?? reference;
     const unit = reference.claim.replace(/\s+/g, " ").toLocaleLowerCase("pl");
     // "sprzeczne z art. 6 ust. 4 i nie wiąże (art. 58 § 1 i § 3 k.c.)": the k.c. is art. 58's own
     // (C12-018 verified art. 6 ust. 4 of the tenants' act as art. 6 KC). The line's act counts when
@@ -320,9 +347,57 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
             ? [...answerActs][0]
             : undefined;
     if (!act) return reference;
+    // The codes are divided into paragraphs: "art. 18 ust. 1" is no article of KC (live notice 2026-12-31, where the
+    // tenants' provision carried "art. 18 ust. 1 KC" in its mark).
+    if (underParagraphs(act)) return reference;
     const holder = actHoldingArticle(reference.claim, act, text, oracleCache);
     return { ...reference, claim: `${reference.claim} ${holder ?? act}`, span: reference.span ?? reference.claim };
+  }));
+}
+
+/** An act's abbreviation right before the article, with nothing between ("PPSA art. 52"). */
+export const ACT_JUST_BEFORE = /(?<!(?<![\p{L}])art\.\s*\d+[a-z]*(?:\^\d+[a-z]*)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+)*\s)(?<![\p{L}])(\p{Lu}{2,8}|(?:\p{Ll}{1,3}\.\s?){2,8})\s+$/u;
+
+/** The code closing a list of numbers that starts with this article: "art. 114, 119 i 122 KP" is KP for each of them. */
+export function codeClosingList(after: string): string | null {
+  const code = LIST_CLOSED_BY.exec(compactActAbbreviations(after.replace(STATUS_MARKERS, "")))?.[1];
+  return code ? code.toUpperCase() : null;
+}
+const LIST_CLOSED_BY = /^(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*(?:\s*(?:,|i|oraz|lub|albo|ani|[–-])\s*(?:art\.\s*|§\s*|ust\.\s*|pkt\s*)?\d+[a-z]?(?:\^\d+[a-z]?)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*)+\s+(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP|KKS|KKW|PPSA)(?![\p{L}\d])/u;
+// "Art. 47 Karty" in a text that speaks of the Charter of Fundamental Rights; the Teacher's Charter and the UN's are others.
+const CHARTER_ALONE = /^(?:\s*(?:ust\.|zd\.)\s*\d+)*\s*Karty(?!\s+(?:Nauczyciela|Narodów|NZ|ONZ|Praw|Polaka|Dużej|Europejskiej|Samorządu|\p{Lu}))(?![\p{L}])/u;
+
+/**
+ * "art. 12 ust. 3" alone, where the text cites the same unit elsewhere with its act: that act, when it is the only one.
+ * The automatic check already read it as such, and the finished answer still showed it unverified.
+ */
+function withActNamedElsewhere(references: DetectedLegalReference[]): DetectedLegalReference[] {
+  const unit = (reference: DetectedLegalReference) => (reference.span ?? reference.claim).replace(/\s+/gu, " ").toLocaleLowerCase("pl");
+  const acts = new Map<string, Set<string>>();
+  for (const reference of references) {
+    if (reference.kind !== "statute") continue;
+    const act = reference.span ? reference.claim.slice(reference.span.length).trim() : ACT_SUFFIX.exec(reference.claim)?.[1] ?? actWrittenAfter(reference);
+    if (!act) continue;
+    const key = reference.span ? unit(reference) : unit(reference).replace(new RegExp(`\\s+${escapeRegExp(act.toLocaleLowerCase("pl"))}$`, "u"), "");
+    acts.set(key, (acts.get(key) ?? new Set()).add(act));
+  }
+  return references.map((reference) => {
+    if (reference.kind !== "statute" || reference.span || ACT_SUFFIX.test(reference.claim) || !/\s(?:ust|§|pkt|lit)/iu.test(reference.claim)) return reference;
+    // Only a citation that names no act of its own, in any form.
+    const at = reference.lineText.indexOf(reference.claim);
+    const own = at < 0 ? "x" : reference.lineText.slice(at + reference.claim.length).replace(STATUS_MARKERS, "").replace(/\[[^\]\n]*\]/gu, "");
+    if (!/^\s*(?:$|[).;:,]|[–—-]\s)/u.test(own) || /^\s*,?\s*\d/u.test(own)) return reference;
+    const found = [...(acts.get(unit(reference)) ?? [])].sort((a, b) => a.length - b.length);
+    if (!found[0] || !found.every((act) => act.startsWith(found[0]!))) return reference;
+    return { ...reference, claim: `${reference.claim} ${found[0]}`, span: reference.claim };
   });
+}
+
+/** "art. 82 UFR" with the abbreviation in the claim, when the article stands right before it in capitals. */
+function actMapAbbreviation(key: string, reference: DetectedLegalReference, found: RegExpExecArray): DetectedLegalReference | null {
+  const written = ABBREVIATION_AFTER.exec(reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, ""))?.[1];
+  if (!written || !/^\p{Lu}+$/u.test(written) || abbreviationKey(written) !== key) return null;
+  return { ...reference, claim: `${reference.claim} ${written}`, span: reference.span ?? reference.claim };
 }
 
 function agreementCited(reference: DetectedLegalReference, defined: Map<string, TreatyName>): string | null {
@@ -340,7 +415,7 @@ function agreementCited(reference: DetectedLegalReference, defined: Map<string, 
 // Also in the bracket of the journal: "(Dz. U. z 2023 r. poz. 1790; dalej: u.p.n.o.)" (demand of 2026-12-26: art. 10
 // of the act, read and verified, stood marked ⚠️ and blocked the file).
 const ABBREVIATION_DEFINED =
-  /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:[^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}[;,]\s*(?=dalej|zwan))?(?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?([^()„”"“\s]{2,12})[”"“]?\)/giu;
+  /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:[^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}[;,]\s*(?=dalej|zwan))?(?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?(?:ustawa\s+(?=\p{Lu}{2}))?([^()„”"“\s]{2,12})[”"“]?\)/giu;
 // The same without a bracket: "(art. 82 ustawy o fundacji rodzinnej, dalej: UFR)" (own case set 2026-12-31: every later
 // "art. 8 UFR" stood as unverified).
 const ABBREVIATION_DEFINED_INLINE =
@@ -349,7 +424,8 @@ const ABBREVIATION_DEFINED_INLINE =
 const ABBREVIATION_LISTED =
   /(?<![\p{L}\d.])(\p{Lu}[\p{L}]{1,7}|(?:\p{L}{1,3}\.\s?){2,8})\s*(?:[–—-]|=)\s*ustaw(?:a|y|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().,;:\n]{6,200}?)\s*(?=[().,;:\n]|$)/gmu;
 // The abbreviation right after an article: "art. 7 UTH", "art. 7 u.t.h."; a heading in capitals is none.
-const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{2,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
+// "art. 54 ustawy AML" as well: the word before it adds nothing.
+const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(?:ustawy\s+(?=\p{Lu}{2}))?(\p{Lu}{2,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
 // "art. 10 ust. 1 pkt 2 ustawy" and no name after it.
 const ACT_NAMED_STATUTE = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*ustawy(?!\p{L})(?!\s*(?:\(|[–—-]|(?:z|o|Prawo|Kodeks|Ordynacja)(?![\p{L}])))/u;
 const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|mn|cyt|dz|dzu|ver|eli|isap|sn|nsa|wsa|tsue|tk|etpc|saos|sa|so|sr|ue|we|rp)$/u;
@@ -358,7 +434,7 @@ const abbreviationKey = (value: string): string => value.replace(/[.\s]/gu, "").
 // "ustawy z dnia 8 marca 2013 r. o przeciwdziałaniu …": the act's full name, up to the bracket or the end of the phrase.
 const ACT_IN_FULL = /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?(\d{1,2}\s+\p{L}+\s+\d{4})\s*r?\.?\s+)?(o\s+[^().,;:|\n]{6,200}?)\s*(?=[().,;:|\n]|$|\s(?:i|oraz|lub|a\s+także|w\s+z\p{L}+)\s+(?:art|§|ustaw|Kodeks))/gu;
 // After an article (and its units): "tej ustawy", "tejże ustawy", or the act by its date alone.
-const ACT_REFERRED = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(?:(?:tej(?:że)?|powołanej|wskazanej)\s+ustawy(?!\s+(?:z\s|o\s))|ustawy\s+z\s+(?:dnia\s+)?(\d{1,2}\s+\p{L}+\s+\d{4})(?!\s*(?:r\b\.?\s*)?(?:o|Prawo|Kodeks|Ordynacja|[–—-])(?![\p{L}])))/u;
+const ACT_REFERRED = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}])|\s*(?:,|i|oraz|lub)\s*\d+[a-z]?(?![\p{L}\d]))*\s*(?:(?:(?:tej(?:że)?|powołanej|wskazanej)\s+ustawy(?!\s+(?:z\s|o\s))|(?:wyżej\s+|ww\.\s*)(?:powołanej|wskazanej|wymienionej|przywołanej|cytowanej)\s+ustawy|ustawy\s+(?:powołanej|wskazanej|wymienionej|przywołanej|cytowanej)\s+(?:(na\s+(?:wstępie|początku))|wyżej|powyżej))|ustawy\s+z\s+(?:dnia\s+)?(\d{1,2}\s+\p{L}+\s+\d{4})(?!\s*(?:r\b\.?\s*)?(?:o|Prawo|Kodeks|Ordynacja|[–—-])(?![\p{L}])))/u;
 
 /**
  * The act a letter names once in full and then "tej ustawy" or by its date: the one named last above, or the only one
@@ -376,8 +452,10 @@ function referredAct(text: string): (line: number, at: number, own: string) => s
     const found = ACT_REFERRED.exec(own);
     if (!found) return null;
     const position = (starts[line - 1] ?? 0) + at;
-    if (found[1]) {
-      const titles = new Set(named.filter((item) => item.date === found[1]!.replace(/\s+/gu, " ")).map((item) => item.title));
+    // "ustawy powołanej na wstępie": the act the letter names first (notice of termination, live 2026-12-31).
+    if (found[1]) return named[0] && named[0].at < position ? `ustawy ${named[0].title}` : null;
+    if (found[2]) {
+      const titles = new Set(named.filter((item) => item.date === found[2]!.replace(/\s+/gu, " ")).map((item) => item.title));
       // "… handlowych" and "… handlowych przysługuje": one act, its name with the words that follow it in a sentence.
       const [shortest] = [...titles].sort((a, b) => a.length - b.length);
       return shortest && [...titles].every((title) => title.startsWith(shortest)) ? `ustawy ${shortest}` : null;
@@ -434,8 +512,33 @@ function definedAbbreviations(text: string): Map<string, string> {
     const key = abbreviationKey(short!);
     if (/\p{Lu}{2}|\p{L}\.\s?\p{L}/u.test(short!) && !defined.has(key)) defined.set(key, `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`);
   }
+  // The abbreviation first, whatever stands between: "„UFR” oznacza ustawę o fundacji rodzinnej", "| UFR | ustawa o … |".
+  for (const found of text.matchAll(ABBREVIATION_FIRST)) {
+    const key = abbreviationKey(found[1]!);
+    if (defined.has(key) || actsIn(found[1]!).size > 0) continue;
+    const meant = text.slice(found.index + found[0].length, found.index + found[0].length + 300);
+    const title = STATUTE_MEANT.exec(meant)?.[1];
+    // "PB – Prawo budowlane; PW – Prawo wodne": codes and laws named without the word "ustawa".
+    const law = title ? null : LAW_MEANT.exec(meant)?.[1];
+    if (law) {
+      defined.set(key, law.replace(/[*_]/gu, "").replace(/\s+/gu, " ").trim());
+      continue;
+    }
+    const eu = title ? null : euActAfter(meant);
+    if (title) defined.set(key, `ustawy ${title.replace(/[*_]/gu, "").replace(/\s+/gu, " ").trim()}`);
+    else if (eu && !euAct(found[1]!)) defined.set(key, euActCited(eu));
+  }
+  // An EU act shortened by the answer: "rozporządzenie (UE) 2015/1589 (dalej: RP)".
+  for (const [, act, short] of text.matchAll(EU_ABBREVIATION_DEFINED)) {
+    const eu = euActAfter(act!);
+    if (eu && !defined.has(abbreviationKey(short!)) && !euAct(short!)) defined.set(abbreviationKey(short!), euActCited(eu));
+  }
   return defined;
 }
+
+const LAW_MEANT = /^(?:ustaw\p{L}*\s*[–—-]\s*)?((?:Praw(?:o|a|em)|Kodeks\p{L}{0,3}|Ordynacj\p{L}{1,2})\s+[^().,;:|\t\n]{4,80}?)\s*(?=[().,;:|\t\n]|$)/u;
+const STATUTE_MEANT = /^ustaw(?:a|y|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().,;:|\t\n]{6,200}?)\s*(?=[().,;:|\t\n]|$)/u;
+const EU_ABBREVIATION_DEFINED = /(?<![\p{L}])((?:rozporządzeni|dyrektyw|decyzj)\p{L}*[^().;:|\n]{0,40}?(?:\([^()\n]{2,8}\)\s*)?(?:nr\s*)?\d{2,4}\/\d{1,4}(?:\/\p{Lu}{2,3})?)[^().;:|\n]{0,160}?(?:\(|,\s*)(?:dalej\s*(?:jako|zwan\p{L}*)?\s*[:–-]?\s*)[„"“]?(\p{Lu}[\p{L}]{0,6}\p{Lu})(?![\p{L}\d])/gu;
 
 /** The abbreviation written right after an article, unless a known code's or an ordinary one ("m.in."). */
 // The term a demand sets its addressee is its sender's choice: "wezwanie do zapłaty z terminem 7 dni" got ⚠️
@@ -803,7 +906,7 @@ export function detectLegalReferences(text: string): DetectedLegalReference[] {
     }
   });
 
-  return withListedUnits(resolveActs(references, text));
+  return withListedArticles(withListedUnits(resolveActs(references, text)));
 }
 
 // "art. 85 § 2 i 3 KP", "art. 6 ust. 1, 3 i 4 ustawy o …": the further units of the enumeration. A number followed by a
@@ -828,6 +931,8 @@ function withListedUnits(references: DetectedLegalReference[]): DetectedLegalRef
     for (let at = reference.lineText.indexOf(written); at >= 0; at = reference.lineText.indexOf(written, at + written.length)) {
       const listed = LISTED_UNITS.exec(reference.lineText.slice(at + written.length))?.[1];
       for (const [number] of listed?.matchAll(/\d+[a-z]?/giu) ?? []) {
+        // "art. 638 § 1, 508 KC": no article has a § 508, so the number is an article of its own.
+        if (aboveUnits(claimed[1]!, number!)) break;
         const claim = `${claimed[1]}${number}${claimed[2]}`;
         const key = `${reference.line}|${comparableClaim(claim)}`;
         if (seen.has(key)) continue;
@@ -838,6 +943,62 @@ function withListedUnits(references: DetectedLegalReference[]): DetectedLegalRef
     return [reference, ...further];
   });
 }
+
+// "art. 47 i 41 KPP", "art. 7 i 8 EKPC": the agreement, the EU act or the statute named right after the list.
+function actClosingList(reference: DetectedLegalReference, rest: string): string | null {
+  const named = reference.span ? reference.claim.slice(reference.span.length).trim() : "";
+  const treaty = treatyAfter(rest);
+  if (treaty) return named === treaty.name ? named : null;
+  const eu = euActAfter(rest);
+  if (eu) return !named || euAct(named)?.celex === eu.celex ? euActCited(eu) : null;
+  // "art. 12 i 13 ustawy o prawach konsumenta", and "art. 8 i 9 UFR" where the text says what UFR is.
+  if (/^ustawy\s+o\s/u.test(named) && citedAbbreviation(rest)) return named;
+  const statute = STATUTE_CLOSING.exec(rest.replace(STATUS_MARKERS, ""))?.[1]?.replace(/[*_]/gu, "").replace(/\s+/gu, " ").trim();
+  return statute ? `ustawy ${statute}` : null;
+}
+const STATUTE_CLOSING = /^\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.?|roku)?\s+)?(o\s+[^().,;:|\n]{4,200}?)\s*(?=[().,;:|\n]|$|\s(?:i|oraz|lub|a\s+także|w\s+z\p{L}+)\s+(?:art|§|ustaw|Kodeks))/u;
+
+const aboveUnits = (unit: string, number: string): boolean => Number.parseInt(number, 10) > (/§\s*$/u.test(unit) ? 30 : 100);
+
+/**
+ * "art. 415, 444 § 1, 445 i 448 KC": every article of a list one code closes. Only the first one was read, so the others
+ * stood under its ✅ unchecked (found in a live objection to a payment order 2026-12-31).
+ */
+function withListedArticles(references: DetectedLegalReference[]): DetectedLegalReference[] {
+  const seen = new Set(references.map((reference) => `${reference.line}|${comparableClaim(reference.claim)}`));
+  return references.flatMap((reference) => {
+    if (reference.kind !== "statute") return [reference];
+    const code = ACT_SUFFIX.exec(reference.claim)?.[1];
+    const written = reference.span ?? reference.claim.replace(ACT_SUFFIX, "").trim();
+    if (!/^art/iu.test(written)) return [reference];
+    const at = reference.lineText.indexOf(written);
+    if (at < 0) return [reference];
+    const after = reference.lineText.slice(at + written.length);
+    const list = LISTED_ARTICLES.exec(after)?.[0] ?? "";
+    if (!list) return [reference];
+    const act = code ? (codeClosingList(after) === code.toUpperCase() ? code : null) : actClosingList(reference, after.slice(list.length));
+    if (!act) return [reference];
+    // A bare number after a unit goes on with the units ("art. 22 § 1, 2 i 3 KP"), unless no unit has it.
+    let unit = /(§|ust\.|pkt)\s*[\da-z]+$/iu.exec(written)?.[1] ?? "";
+    const further: DetectedLegalReference[] = [];
+    for (const item of list.matchAll(/(,|i|oraz|lub|albo|ani|[–-])\s*(art\.\s*|§\s*|ust\.\s*|pkt\s*)?(\d+[a-z]?(?:\^\d+[a-z]?)?)((?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*)/giu)) {
+      const [, joint, kind = "", number = "", units = ""] = item;
+      if (/^art/iu.test(kind)) break;
+      const ownUnits = units.trim();
+      if (/^(?:§|ust|pkt)/iu.test(kind) || (unit && !ownUnits && !aboveUnits(`${unit} `, number))) continue;
+      unit = /(§|ust\.|pkt)\s*[\da-z]+$/iu.exec(ownUnits)?.[1] ?? "";
+      // The two ends of a range ("art. 118–120 KC"); the articles between them are cited as a group.
+      if (/[–-]/u.test(joint!) && ownUnits) break;
+      const claim = `art. ${number}${ownUnits ? ` ${ownUnits}` : ""} ${act}`;
+      const key = `${reference.line}|${comparableClaim(claim)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      further.push({ ...reference, claim, span: written });
+    }
+    return [reference, ...further];
+  });
+}
+const LISTED_ARTICLES = /^(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*(?:\s*(?:,|i|oraz|lub|albo|ani|[–-])\s*(?:art\.\s*|§\s*|ust\.\s*|pkt\s*)?\d+[a-z]?(?:\^\d+[a-z]?)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*)+/u;
 
 /** A provision named only inside a court's words the gate has word for word ("art. 3581 § 3 k.c.", the copy's lost
  * superscript): the court's citation, not the answer's. A mark written into it broke the quotation (live 2026-12-29). */
@@ -1659,6 +1820,7 @@ export class FinalizationGate {
     const limitationTerms = ledger.all().filter((record) => record.kind === "statute" && record.status === "VERIFIED" && !record.asOf && /termin\s+przedawnienia\s+wynosi/iu.test(record.evidence ?? ""));
     const interestNotices = ledger.all().filter((record) => record.status === "VERIFIED" && /^M\.\s?P\./u.test(record.claim) && /wysokości\s+odsetek/iu.test(record.evidence ?? ""));
     const elapsed = elapsedMonths(text);
+    const caseDays = daysBetweenDates(text);
     const elapsedToday = elapsedMonths(`${text}\n${new Date().toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", year: "numeric" })}`);
     // A sum one paragraph calculates ("4 000,00 zł × 15,75% × 27/365 = 46,60 zł") is the same sum in the demand and in
     // the value of the dispute, alone and in the total (small claim 2026-12-26: marked there as unconfirmed).
@@ -1723,6 +1885,8 @@ export class FinalizationGate {
         if (elapsed.has(`~${amount.key}`) && /(?:prawie|blisko|niemal|około)\s+$/iu.test(lineText.slice(0, amount.start))) continue;
         // "Istotne odstępy: 15 dni … i 3 miesiące od terminu do dziś": the time between the case's dates, not a term.
         if (elapsed.has(amount.key) && /odstęp|interwał|upłynęł|minęł/iu.test(lineText.slice(0, amount.start)) && /^\**\s+(?:od|między)\s/iu.test(lineText.slice(amount.end))) continue;
+        // "Koniec terminu 14.12.2026, 7 dni spóźnienia": the days between two dates the case gives, a delay and no term.
+        if (caseDays.has(amount.key) && /^\**\s+(?:spóźnieni|opóźnieni|zwłoki)/iu.test(lineText.slice(amount.end))) continue;
         if (ownTerms && draftedTerms.has(amount.key)) continue;
         // The sentence around the value: a statute named in the next one says nothing about it.
         const before = lineText.slice(0, amount.start).split(/(?<=[.;?!])\s+(?=[\p{Lu}*])/u).at(-1)!;
@@ -1770,7 +1934,7 @@ export class FinalizationGate {
         } else {
           const finding: FinalizationFinding = { reference, status: "UNVERIFIED_NOT_MARKED" };
           findings.push(finding);
-          if (!ownProvision && REPEATED_TERM.test(amount.text)) repeats.push({ key: amount.key, finding });
+          if (!ownProvision && (REPEATED_TERM.test(amount.text) || (amount.key.endsWith("Z") && /opłat/iu.test(sentence)))) repeats.push({ key: amount.key, finding });
         }
       }
     });

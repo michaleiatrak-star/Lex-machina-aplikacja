@@ -3,9 +3,11 @@ import { caretSuperscripts } from "./superscripts.js";
 import { quoteEvidenceHash } from "./case-law-verifier.js";
 import { courtOfSignature } from "./court-of-signature.js";
 import { compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { euAct } from "./eu-law-verifier.js";
+import { euAct, euActAfter, euActCited } from "./eu-law-verifier.js";
 import { POLISH_DATE_SOURCE, polishDateToIso } from "./event-date-check.js";
-import { citedAbbreviation,
+import { ACT_JUST_BEFORE,
+  citedAbbreviation,
+  codeClosingList,
   caseSignatureRecord,
   detectLegalReferences,
   type DetectedLegalReference
@@ -22,7 +24,7 @@ import {
 } from "./verification-ledger.js";
 
 const ACT_ALIAS =
-  /\b(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP)\b/giu;
+  /\b(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|KKS|KKW|PPSA|PZP)\b/giu;
 const SUPREME_COURT =
   /\b(?:SN|SĄD\s+NAJWYŻSZY|SĄDU\s+NAJWYŻSZEGO)\b/iu;
 const CASE_SIGNATURE =
@@ -242,20 +244,41 @@ function uniqueActAlias(
   const own = after
     .replace(/\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/gu, "")
     .split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!
-    .split(/\)|;|\.\s+(?=\p{Lu})/u)[0]!
+    .split(CITATION_END)[0]!
     .slice(0, 160)
     // The rest of the unit chain is the same act's ("art. 327 § 1 zd. 2 KPK", "art. 307 § 1 i 2 KPK",
     // "art. 6 ust. 1 i 4 OchrLok", "Art. 91, 90 i 93 Prawa o adwokaturze").
     .replace(UNIT_CHAIN_REST, "")
     // A quotation closed right after the article ("w art. 190a” Kodeksu karnego").
-    .replace(/^\s*[”"’»]+/u, " ");
+    .replace(/^\s*[”"’»]+/u, " ")
+    .replace(SAME_ACT_NAMED, " ");
   // "art. 10 tej ustawy": the act named last before it on the line (an explicit anaphor only).
   if (ANAPHOR.test(own) && found) {
     const named = lastActNamedIn(line.slice(0, found.index));
     if (named) return named;
   }
+  // "art. 7 i art. 77 KPA oraz EKPC art. 6": the code closing this article's own list, not an act named further on.
+  if (borrowed && claimAliases.length === 1 && found && codeClosingList(after) === claimAliases[0]) return claimAliases[0]!;
   const ownAct = namedActIn(own);
+  // The final gate wrote the act's full name into the claim ("art. 54 ustawy AML", with "dalej: ustawa AML" above; the
+  // name on the next line): the line itself names none.
+  if (reference.span && (!ownAct || ownAct === OTHER_ACT_NAMED)) {
+    // A further article of a list has the first one's place ("art. 41 KPP" of "art. 47 i 41 KPP").
+    const title = reference.claim.startsWith(reference.span)
+      ? reference.claim.slice(reference.span.length).trim()
+      : reference.claim.replace(/^art\.\s*\S+(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\da-z]+(?![\p{L}\d]))*\s*/iu, "");
+    // "Art. 47 Karty" where the text speaks of the Charter: "KPP".
+    const written = /\s/u.test(title) || euAct(title) ? namedActIn(title) : null;
+    if (written && written !== OTHER_ACT_NAMED) return written;
+  }
   if (ownAct) return ownAct === OTHER_ACT_NAMED ? null : ownAct;
+  // "k.p.a. art. 7 i art. 77 KPA oraz EKPC art. 6": the act written right before the article is its act, not one that
+  // closes a list further on nor the only other one on the line.
+  const lead = found ? ACT_JUST_BEFORE.exec(line.slice(0, found.index))?.[1]?.trim() : undefined;
+  if (lead) {
+    const leadAct = aliases(compactActAbbreviations(lead))[0] ?? treatyAt(lead)?.treaty.eli ?? euAct(lead)?.celex;
+    if (leadAct) return leadAct;
+  }
   // "sprzeczne z art. 6 ust. 4 i nie wiąże (art. 58 § 1 i § 3 k.c.)": the k.c. is art. 58's, the
   // art. 6 is the tenants' act of the line above (C12-018 verified it as art. 6 KC). The line's act
   // is taken only in an enumeration ("art. 5 i art. 6 KC") or when it stands before the article.
@@ -271,7 +294,9 @@ function uniqueActAlias(
   // One it does explain ("dalej: UKSC") stands in the claim as the statute's title (finalization-gate).
   if (citedAbbreviation(after)) {
     const titled = reference.span ? namedActIn(reference.claim.slice(reference.span.length)) : null;
-    return titled === OTHER_ACT_NAMED ? null : titled;
+    // An abbreviation in use that the text does not explain ("art. 67t ust. 3 UPP"): the act the map gives it to, as
+    // with "OchrLok" above. The act index names none for one it does not know.
+    return titled === OTHER_ACT_NAMED ? null : titled ?? citedAbbreviation(after)!.toLocaleUpperCase("pl");
   }
   const before = found ? line.slice(0, found.index) : "";
   // The act set before its articles: "OchrLok (art. 6, 8a, 10, 11)", "(u.o.p.l., art. 6, 11, 19f)",
@@ -301,6 +326,11 @@ function uniqueActAlias(
 // The units after the article's own span that belong to the same citation.
 // "$" is OCR's "§" in a quoted document ("art. 190a $ 1 Kodeksu karnego").
 const UNIT_CHAIN_REST = /^(?:\s*(?:zd\.|zdanie)\s*\d+|\s*(?:,|i|oraz|lub|[–-])\s*(?:(?:§|\$|ust\.|pkt|lit\.|zd\.)\s*)?\d+[\p{L}]?(?![\p{L}\d.])|\s*(?:§|\$|ust\.|pkt|lit\.)\s*\d+[\p{L}]?(?![\p{L}\d])|\s*lit\.?\s*\p{Ll}{1,2}\)?(?:\s*(?:,|i|oraz|lub|[–-])\s*(?:lit\.?\s*)?\p{Ll}(?![\p{L}\d]))*(?![\p{L}\d]))+/u;
+// A bracket, a semicolon or the end of the sentence closes a citation, not the bracket of an EU act's own name: every
+// "art. 50 ust. 4 rozporządzenia (UE) 2024/1689" was cut at "rozporządzenia (UE" and stood unverified (kazusy 2026-12-31).
+const CITATION_END = /(?<!\((?:UE|WE|EWG|Euratom|EU|EC|UE,\s*Euratom|WE,\s*Euratom)\s*)\)|;|\.\s+(?=\p{Lu})/u;
+// "art. 79 ust. 1 tej samej ustawy o prawie autorskim": the name follows, so the words before it say nothing.
+const SAME_ACT_NAMED = /^\s*(?:tej|tego|tejże|tegoż)\s+(?:sam(?:ej|ego)\s+)?(?=(?:ustawy|rozporządzenia|dyrektywy)\s+(?:z\s+dnia|o\s|\(|\d))/iu;
 const ANAPHOR = /^\s*(?:tej|tejże|tego|tegoż|ww\.|wyżej\s+wymienionej|powołanej)\s+(?:ustawy|kodeksu|rozporządzenia|aktu)(?![\p{L}])/iu;
 const ARTICLE_CITATION = /(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}]?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}]+)*/giu;
 
@@ -315,6 +345,18 @@ function lastActNamedIn(text: string): string | null {
     if (codes.length > 1) return null;
   }
   return null;
+}
+
+/** The act the citation itself names right after its units, in words or as an EU act; null when it names none. */
+export function actWrittenAfter(reference: DetectedLegalReference): string | null {
+  const written = reference.span ?? reference.claim;
+  const at = reference.lineText.indexOf(written);
+  if (at < 0) return null;
+  const own = reference.lineText.slice(at + written.length).replace(STATUS_MARKER, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.split(CITATION_END)[0]!.slice(0, 160).replace(UNIT_CHAIN_REST, "");
+  const eu = euActAfter(own);
+  if (eu) return euActCited(eu);
+  const act = NAMED_ACT_LEAD.test(own) ? namedActIn(own) : null;
+  return act && act !== OTHER_ACT_NAMED ? act : null;
 }
 
 /** The act standing right before "(art. …" or ", art. …", alone in its segment of the line. */
@@ -380,7 +422,7 @@ function actTextAfterEnumeration(after: string): string {
   const rest = after
     .replace(STATUS_MARKER, "")
     .replace(/^(?:\s*(?:,|i|oraz|lub|albo|a także|[–-]|w\s+zw\.?\s*z|w\s+związku\s+z)?\s*art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*(?:\s*(?:ust\.|§|pkt|lit\.|zd\.)\s*[\d\p{L}]+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*)*)+/iu, "");
-  return rest.split(/\)|;|\.\s+(?=\p{Lu})/u)[0]!.slice(0, 160);
+  return rest.split(CITATION_END)[0]!.slice(0, 160);
 }
 
 // "art. 95n pkt 1 Prawa o adwokaturze i odpowiednio art. 306 KPK": an act "Prawo …" in words is

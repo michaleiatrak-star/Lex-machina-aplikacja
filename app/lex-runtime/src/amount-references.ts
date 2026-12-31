@@ -421,6 +421,20 @@ export function daysProductKeys(lineText: string, facts: readonly string[]): str
   });
 }
 
+/** The days between any two full dates of the text ("21.12.2026" and "14.12.2026": "7D"), at most a year apart. */
+export function daysBetweenDates(text: string): Set<string> {
+  const written = numericDates(text);
+  const days = [...new Set([...written.matchAll(/(?<![\d.,§])(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)/gu)]
+    .filter((match) => Number(match[2]) >= 1 && Number(match[2]) <= 12 && Number(match[1]) >= 1 && Number(match[1]) <= 31)
+    .map((match) => Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1]))))].slice(0, 200);
+  const keys = new Set<string>();
+  days.forEach((from, index) => days.slice(index + 1).forEach((to) => {
+    const between = Math.round(Math.abs(to - from) / DAY_MS);
+    if (between <= 366) keys.add(`${between}D`);
+  }));
+  return keys;
+}
+
 /** Whole months between two dates the text itself gives: "minęło ponad 20 miesięcy" is their arithmetic, not a statutory term. */
 export function elapsedMonths(text: string): Set<string> {
   const written = numericDates(text);

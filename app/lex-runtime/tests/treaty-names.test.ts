@@ -17,8 +17,8 @@ describe("international agreements by the names in use", () => {
     expect(treatyByName("konwencji stambulskiej")?.eli).toBe("DU/2015/961");
     expect(treatyByName("Układu o przestrzeni kosmicznej z 1967 r.")?.eli).toBe("DU/1968/82");
     // Names several agreements share, and a statute of a company.
-    for (const shared of ["Konwencji wiedeńskiej", "Konwencji haskiej", "Konwencji genewskiej", "Statutu spółki", "Statutu MTS", "umowy", "Konwencji ICSID"]) expect(treatyByName(shared)).toBeNull();
-    expect(treatyWithTwoNumberings("Statutu MTS")).toBe(true);
+    for (const shared of ["Konwencji wiedeńskiej", "Konwencji haskiej", "Konwencji genewskiej", "Statutu spółki", "umowy", "Konwencji ICSID"]) expect(treatyByName(shared)).toBeNull();
+    expect(treatyWithTwoNumberings("Karty NZ")).toBe(true);
   });
 
   it("sends the article to the agreement, also in a list and by the text's own abbreviation", () => {

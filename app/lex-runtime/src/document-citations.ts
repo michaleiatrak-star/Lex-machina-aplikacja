@@ -388,8 +388,10 @@ const STATUTE_RIGHT_AFTER = /^[\s)]*(?:⚠️\s*\[[^\]]*\]\s*)?[,:;(–—-]?\s*
 // Right before a quote: a verb of saying or writing, or a colon, with at most a few words between.
 const SAID_BY_DOCUMENT = /(?:(?<![\p{L}])(?:twierdz|napisa|pisze|pisał|stwierdz|oświadcz|podał|podaje|podaną?|przyzna|zezna|wskaza|wskazuje|zapisa|zapisan|przewiduj|stanowi|brzmi|mówi|głosi|zawiera|cytuj|cytat|czytamy|żąda|wnosi|wnosił|zarzuc|odpowiedzia|odpisa)\p{L}*|:)(?:[\s,*_:]+\p{L}+){0,4}[\s,*_:]*$/iu;
 
+// "Najbardziej prawdopodobna obrona: „…”", and in a plan of a witness's examination "Zagrożenie: „Nie byłam upoważniona
+// do odbioru”": an answer foreseen, not one the files hold (own runs 2026-12-31).
 const ANTICIPATED_ARGUMENT =
-  /(?:(?:(?<![\p{L}])atak\p{L}*|(?<![\p{L}])kontrargument\p{L}*|(?<![\p{L}])zarzut\p{L}*\s+(?:możliw\p{L}*|spodziewan\p{L}*))(?:\s+(?:ze\s+strony\s+)?(?:pozwan\p{L}*|powod\p{L}*|powód|stron\p{L}*(?:\s+przeciwn\p{L}*)?|przeciwnik\p{L}*))?|(?<![\p{L}])moż\p{L}+\s+(?:podnieść|twierdzić|zarzucić|argumentować|odpowiedzieć)|(?<![\p{L}])spodziewan\p{L}*|(?<![\p{L}])antycyp\p{L}*|(?<![\p{L}])przewidywan\p{L}*\s+(?:zarzut|argument))/giu;
+  /(?:(?:(?<![\p{L}])atak\p{L}*|(?<![\p{L}])kontrargument\p{L}*|(?<![\p{L}])zarzut\p{L}*\s+(?:możliw\p{L}*|spodziewan\p{L}*))(?:\s+(?:ze\s+strony\s+)?(?:pozwan\p{L}*|powod\p{L}*|powód|stron\p{L}*(?:\s+przeciwn\p{L}*)?|przeciwnik\p{L}*))?|(?<![\p{L}])moż\p{L}+\s+(?:podnieść|twierdzić|zarzucić|argumentować|odpowiedzieć)|(?<![\p{L}])spodziewan\p{L}*|(?<![\p{L}])antycyp\p{L}*|(?<![\p{L}])(?:przewidywan|prawdopodobn|możliw|oczekiwan|hipotetyczn|potencjaln)\p{L}*\s+(?:zarzut|argument|obron|odpowied|reakcj|lini|wersj|wyjaśnieni|twierdzeni|tłumaczeni)\p{L}*|(?<![\p{L}])(?:zagrożeni[ea]|ryzyko)[*_]*\s*:)/giu;
 
 // A table's column of expected attacks or of the defence's own lines ("| Najmocniejszy atak |", "| Ścieżka |"):
 // its quotation marks hold the answer's own words, not the files' (live pleading 2026-12-22).

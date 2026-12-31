@@ -32,3 +32,16 @@ describe("akt po tytule w kopii ELI", () => {
     expect(resolveActByTitle(index, "ustawy z 11.03.2004 r. o podatku od towarów i usług")).toBe("DU/2026/1263");
   });
 });
+
+it("a code is matched to the code, not to the act that introduces it nor to one of the same stem", () => {
+  const act = (eli: string, title: string) => ({ eli, title, status: "obowiązujący", articleCount: 10 });
+  const index = {
+    summaries: () => [
+      act("DU/2011/113", "Ustawa z dnia 5 stycznia 2011 r. - Przepisy wprowadzające ustawę - Kodeks wyborczy"),
+      act("DU/2002/984", "Ustawa z dnia 20 czerwca 2002 r. o bezpośrednim wyborze wójta, burmistrza i prezydenta miasta"),
+      act("DU/2025/365", "Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 5 marca 2025 r. w sprawie ogłoszenia jednolitego tekstu ustawy - Kodeks wyborczy")
+    ]
+  } as unknown as Parameters<typeof resolveActByTitle>[0];
+  expect(resolveActByTitle(index, "Kodeksu wyborczego")).toBe("DU/2025/365");
+  expect(resolveActByTitle(index, "Przepisy wprowadzające ustawę Kodeks wyborczy")).toBe("DU/2011/113");
+});

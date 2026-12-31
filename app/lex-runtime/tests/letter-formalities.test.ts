@@ -249,3 +249,41 @@ describe("an employer's notice", () => {
   });
   it("an employee's notice needs neither", () => expect(data("WYPOWIEDZENIE UMOWY O PRACĘ\n\nWypowiadam umowę o pracę zawartą 1 marca 2020 r.\n\nAnna Próbna")).toBeNull());
 });
+
+describe("pełnomocnik przeciwnika nie jest pełnomocnikiem autora pisma", () => {
+  const objection = (opening: string, own = "") => `Zmyślowo, dnia 30 grudnia 2026 r.
+
+Sąd Rejonowy w Zmyślowie
+I Wydział Cywilny
+ul. Sądowa 1, 00-001 Zmyślowo
+
+**Powód:**
+Fikcja sp. z o.o.
+ul. Polna 2, 00-002 Zmyślowo
+reprezentowana przez: adw. Jana Testowego, ul. Boczna 3, 00-003 Zmyślowo
+
+**Pozwany:**
+Adam Próbny
+ul. Leśna 4, 00-004 Zmyślowo
+${own}
+Sygn. akt I Nc 1/26
+
+# SPRZECIW OD NAKAZU ZAPŁATY
+
+${opening} wnoszę sprzeciw od nakazu zapłaty.
+
+Adam Próbny
+
+Załączniki:
+1. Odpis sprzeciwu z załącznikami.`;
+  const power = expect.stringMatching(/pełnomocnictw/iu);
+
+  it("pozwany działa sam: bez wymagania pełnomocnictwa", () => {
+    expect(data(objection("Działając w imieniu własnym,"))).not.toContainEqual(power);
+    expect(data(objection("Jako pozwany"))).not.toContainEqual(power);
+  });
+
+  it("pozwany z własnym pełnomocnikiem: brak pełnomocnictwa jest wskazany", () => {
+    expect(data(objection("Działając w imieniu pozwanego,", "reprezentowany przez: adw. Ewę Testową, ul. Inna 5, 00-005 Zmyślowo\n"))).toContainEqual(power);
+  });
+});
