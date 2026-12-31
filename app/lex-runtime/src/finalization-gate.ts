@@ -349,8 +349,8 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     if (!act) return reference;
     // The codes are divided into paragraphs: "art. 18 ust. 1" is no article of KC (live notice 2026-12-31, where the
     // tenants' provision carried "art. 18 ust. 1 KC" in its mark).
-    if (underParagraphs(act)) return reference;
     const holder = actHoldingArticle(reference.claim, act, text, oracleCache);
+    if (!holder && underParagraphs(act)) return reference;
     return { ...reference, claim: `${reference.claim} ${holder ?? act}`, span: reference.span ?? reference.claim };
   }));
 }
@@ -681,6 +681,8 @@ export function addVerifiedJournalAddresses(text: string, ledger: VerificationLe
       act = [...journalByAct.keys()].find((name) => !ACT_SUFFIX.test(` ${name}`) && after.toLocaleLowerCase("pl").startsWith(` ${actLabel(name).toLocaleLowerCase("pl")}`));
       if (act) {
         end = at + reference.claim.length + 1 + actLabel(act).length;
+        // Nor inside a word: the claim checked was "Prawa budowlane", the answer has "Prawa budowlanego" (contract 2026-12-31).
+        end += /^\p{L}*/u.exec(lineText.slice(end))![0].length;
         // Never inside a title: "ustawy o prawie autorskim (Dz.U. 2025 poz. 24) i prawach pokrewnych" (contracts 2026-12-27).
         const rest = lineText.slice(end);
         const title = TITLE_REST.exec(rest);
@@ -1503,26 +1505,41 @@ function mapLabelRecord(ledger: VerificationLedger, reference: DetectedLegalRefe
  * this, so a read provision was reported as unconfirmed (benchmark cases P04, PL-02 and PL-03, 2026-12-31).
  */
 function abbreviatedActRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
-  if (reference.kind !== "statute" || reference.claim.trim().replace(CLAIM_UNITS, "") !== "") return undefined;
+  if (reference.kind !== "statute") return undefined;
+  const tail = reference.claim.trim().replace(CLAIM_UNITS, "");
   const written = reference.span ?? reference.claim;
   const at = reference.lineText.indexOf(written);
   const abbreviation = at < 0 ? null : citedAbbreviation(reference.lineText.slice(at + written.length));
   const article = /^art\.?\s*\d+[a-z]*(?:\^?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?/iu.exec(reference.claim.trim())?.[0];
-  if (!abbreviation || !article) return undefined;
+  // The abbreviation the text does not explain is a part of the claim ("art. 7 UTH"); any other act there is found by its name.
+  if (!abbreviation || !article || (tail && abbreviationKey(tail) !== abbreviation)) return undefined;
+  const claimed = reference.claim.trim().slice(0, reference.claim.trim().length - tail.length).trim();
   const euCelex = euAct(abbreviation)?.celex;
-  const units = comparableClaim(reference.claim.trim().slice(article.length));
+  const units = comparableClaim(claimed.slice(article.length));
   const number = escapeRegExp(comparableClaim(article).replace(/^art\s*/u, ""));
-  return ledger.all().filter((record) => {
+  const found = ledger.all().filter((record) => {
     if (record.kind !== "statute" || record.status !== "VERIFIED" || record.asOf || ledger.latest(record.claim)?.status !== "VERIFIED") return false;
-    const act = record.claim.trim().replace(CLAIM_UNITS, "");
+    // "art. 7 ustawy o …": the units end before "ustawy", which their pattern takes for "ust." with a letter.
+    const unitsBefore = record.claim.trim().replace(/\s+ustaw\p{L}*\s.*$/iu, "");
+    const act = unitsBefore === record.claim.trim() ? record.claim.trim().replace(CLAIM_UNITS, "") : record.claim.trim().slice(unitsBefore.length).trim();
     const readUnits = comparableClaim(record.claim.trim().slice(0, record.claim.trim().length - act.length));
     if (!act || !`${readUnits} `.startsWith(`${comparableClaim(article)} `)) return false;
-    if (abbreviationKey(act) !== abbreviation && titleInitials(comparableClaim(act)) !== abbreviation && !(euCelex && euAct(act)?.celex === euCelex)) return false;
+    if (abbreviationKey(act) !== abbreviation && titleInitials(comparableClaim(act)) !== abbreviation && !(tail && lettersBeginWords(abbreviation, act.toLocaleLowerCase("pl"))) && !(euCelex && euAct(act)?.celex === euCelex)) return false;
     const read = readUnits.slice(comparableClaim(article).length).trim();
     if (read === units) return true;
     const whole = !read || new RegExp(`^\\s*art\\.\\s*${number}(?![\\d\\p{L}^])`, "iu").test(record.evidence ?? "");
-    return Boolean(units && record.evidence) && (whole || units.startsWith(`${read} `)) && evidenceHasUnits(record.evidence!, reference.claim.trim().slice(article.length));
-  }).at(-1);
+    return Boolean(units && record.evidence) && (whole || units.startsWith(`${read} `)) && evidenceHasUnits(record.evidence!, claimed.slice(article.length));
+  });
+  // Letters that fit two acts say nothing about which one is meant.
+  if (tail && new Set(found.map((record) => (record.sourceUrl ?? "").replace(/#.*$/u, ""))).size > 1) return undefined;
+  return found.at(-1);
+}
+
+/** The letters begin the title's words in their order: "UTH" is the act on "… w transakcjach handlowych". */
+function lettersBeginWords(abbreviation: string, title: string): boolean {
+  const letters = [...abbreviation];
+  for (const word of title.split(" ")) if (letters.length && word.startsWith(letters[0]!)) letters.shift();
+  return letters.length === 0;
 }
 
 // "korekta art. 331 → 33¹ KC": the article before the arrow is the one corrected away, not a claim
@@ -1562,10 +1579,7 @@ function otherActAbbreviated(reference: DetectedLegalReference, record: Verifica
   if (euCelex && euAct(record.claim)?.celex === euCelex) return false;
   const act = comparableClaim(record.claim).split(" ").filter((word) => !/^(?:art|ust|pkt|lit|zd)$|\d|§/u.test(word)).join(" ");
   if (abbreviationKey(act).includes(abbreviation)) return false;
-  // The letters begin the title's words in their order: "UTH" is the act on "… w transakcjach handlowych".
-  const letters = [...abbreviation];
-  for (const word of `${act} ${record.actDescriptor?.title?.toLocaleLowerCase("pl") ?? ""}`.split(" ")) if (letters.length && word.startsWith(letters[0]!)) letters.shift();
-  return letters.length > 0;
+  return !lettersBeginWords(abbreviation, `${act} ${record.actDescriptor?.title?.toLocaleLowerCase("pl") ?? ""}`);
 }
 
 export class FinalizationGate {
@@ -1894,6 +1908,8 @@ export class FinalizationGate {
         // "Koniec terminu 14.12.2026, 7 dni spóźnienia": the days between two dates the case gives, a delay and no term.
         if (caseDays.has(amount.key) && /^\**\s+(?:spóźnieni|opóźnieni|zwłoki)/iu.test(lineText.slice(amount.end))) continue;
         if (ownTerms && draftedTerms.has(amount.key)) continue;
+        // "Kaucja wraca w 60 dni" in the notes under a proposed contract that has that very term: the parties' own as well.
+        if (!ownProvision && draftedTerms.has(amount.key) && !/ustaw|przepis|przedawni|kodeks|zgodnie\s+z\s+prawem|sąd|termin\s+(?:zawit|na\s+(?:wniesien|złożen))/iu.test(lineText)) continue;
         // The sentence around the value: a statute named in the next one says nothing about it.
         const before = lineText.slice(0, amount.start).split(/(?<=[.;?!])\s+(?=[\p{Lu}*])/u).at(-1)!;
         const sentence = `${before}${lineText.slice(amount.start).split(/(?<=[^\d][.;?!])\s+(?=[\p{Lu}*])/u)[0]!}`;

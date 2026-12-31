@@ -244,6 +244,12 @@ describe("an objection to an order for payment", () => {
     expect(addVerifiedJournalAddresses("Odsetki (art. 481 KC).", ledger).text).toBe("Odsetki (art. 481 KC (Dz.U. 2026 poz. 795)).");
   });
 
+  it("writes the address after the whole word when the act was checked under another ending", () => {
+    const ledger = new VerificationLedger();
+    ledger.add({ ...article, claim: "art. 71 ust. 2 Prawa budowlane", currentEli: "DU/2026/524" } as never);
+    expect(addVerifiedJournalAddresses("Zgłoszenie (art. 71 ust. 2 Prawa budowlanego).", ledger).text).toBe("Zgłoszenie (art. 71 ust. 2 Prawa budowlanego (Dz.U. 2026 poz. 524)).");
+  });
+
   it("writes the address after the whole title of an act, never inside it", () => {
     const read = (claim: string, eli: string) => {
       const ledger = new VerificationLedger();

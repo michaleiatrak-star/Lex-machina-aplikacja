@@ -35,7 +35,8 @@ describe("akt artykułu sprawdzany w kopii aktów", () => {
     expect(detectLegalReferences("Zob. Prawa o adwokaturze i ustawy o ochronie praw lokatorów.\nart. 483 KC oraz art. 11.").filter((r) => r.kind === "statute").map((r) => r.claim)).toEqual(["art. 483 KC", "art. 11 KC"]);
   });
 
-  it("bez kopii aktów (oracle nieustawiony) jak dotąd", () => {
-    expect(detectLegalReferences("Kara narusza art. 483 KC, a naprawy reguluje art. 6a ust. 3.").filter((r) => r.kind === "statute").map((r) => r.claim)).toEqual(["art. 483 KC", "art. 6a ust. 3 KC"]);
+  it("bez kopii aktów artykuł z ustępem nie dostaje kodeksu, artykuł bez ustępu tak", () => {
+    expect(detectLegalReferences("Kara narusza art. 483 KC, a naprawy reguluje art. 6a ust. 3.").filter((r) => r.kind === "statute").map((r) => r.claim)).toEqual(["art. 483 KC", "art. 6a ust. 3"]);
+    expect(detectLegalReferences("Kara narusza art. 483 KC, a naprawy reguluje art. 662.").filter((r) => r.kind === "statute").map((r) => r.claim)).toEqual(["art. 483 KC", "art. 662 KC"]);
   });
 });
