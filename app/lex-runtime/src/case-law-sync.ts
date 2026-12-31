@@ -84,6 +84,8 @@ export const STALL_MS = 5 * 60_000;
 /** The pause before an interrupted or stalled build connects again (user 2026-12-08: every 5 minutes). */
 export const RECONNECT_MS = 5 * 60_000;
 export const RUN_STALLED = "RUN_STALLED: brak odpowiedzi źródła przez 5 minut (zawieszone połączenie); odnowienie połączenia za 5 minut";
+/** The disk of the databases, not the source, gave no answer for STALL_MS: the user is told which of the two to look at. */
+export const DISK_SILENT = "DISK_SILENT: dysk z bazą orzeczeń nie odpowiada przez 5 minut (źródło działa albo nie było pytane); ponowienie za 5 minut";
 
 /**
  * How long one build may hold its place while others wait: a budget of 600 requests is ten minutes of
@@ -172,8 +174,25 @@ export class SyncContext {
       this.lastActivity = Date.now();
     }
     // Before each document: what is downloaded is stored on the runtime's thread, and a silent disk stops it.
-    if (!(await caseLawDisk.check(15_000)) || this.halted) throw new Error(RUN_STALLED);
+    // A disk busy with another build's import answers late: the run waits for it. Before, one read of over 3 s ended
+    // every running build at once with "brak odpowiedzi źródła przez 5 minut" (statuses of 2026-12-31, during the CBOSA file).
+    if (!(await caseLawDisk.check(15_000))) await this.untilDiskAnswers();
+    if (this.halted) throw new Error(RUN_STALLED);
     this.lastStart = Math.max(this.lastStart, Date.now());
+  }
+
+  private async untilDiskAnswers(limitMs = Number(process.env.LEX_DISK_WAIT_MS ?? STALL_MS)): Promise<void> {
+    const since = Date.now();
+    this.held = true;
+    try {
+      while (!(await caseLawDisk.check())) {
+        if (this.halted || !this.wanted() || Date.now() - since >= limitMs) throw new Error(DISK_SILENT);
+        await new Promise((resolve) => setTimeout(resolve, Math.min(5_000, limitMs)));
+      }
+    } finally {
+      this.held = false;
+      this.lastActivity = Date.now();
+    }
   }
 
   /**
@@ -1699,7 +1718,7 @@ export function unreadScansProgress(db: CaseLawDatabase, source: CaseLawSource):
 async function textOrRetry<T>(ctx: SyncContext, source: string, id: string, read: () => Promise<T | null>): Promise<T | null> {
   return guardedItem<T | null, string>(ctx, `${source}:TEXT`, id, () => read().catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
-    if (ctx.halted || transientNetworkError(error) || /HTTP_429|RUN_STALLED|BACKGROUND_WORK_DEFERRED/u.test(message)) throw error;
+    if (ctx.halted || transientNetworkError(error) || /HTTP_429|RUN_STALLED|DISK_SILENT|BACKGROUND_WORK_DEFERRED/u.test(message)) throw error;
     return null;
   }), null);
 }
@@ -3938,7 +3957,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
 
 /** A run ended by a broken or stalled connection (not by the source's content or a bug). */
 export function interruptedRun(error: string): boolean {
-  return /RUN_STALLED|fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|UND_ERR|socket|TimeoutError|timeout|aborted|network|HTTP_(?:429|50[0234])/iu.test(error);
+  return /RUN_STALLED|DISK_SILENT|fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|UND_ERR|socket|TimeoutError|timeout|aborted|network|HTTP_(?:429|50[0234])/iu.test(error);
 }
 
 /**
