@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withoutMarkedPlaces } from "../src/document-authoring-service.js";
-import { detectLegalReferences, expectedVerificationMarker, FinalizationGate, softenRemainingBlockers } from "../src/finalization-gate.js";
+import { completeBareArticleActs, detectLegalReferences, expectedVerificationMarker, FinalizationGate, softenRemainingBlockers } from "../src/finalization-gate.js";
 import { carriedRulings, mergeThreadEvidence, validThreadEvidence } from "../src/thread-evidence.js";
 import { VerificationLedger, type VerificationRecord } from "../src/verification-ledger.js";
 
@@ -58,5 +58,15 @@ describe("powołanie sprawdzone wcześniej zostaje sprawdzone w pliku", () => {
     expect(claims("Zob. art. 5 ust. 1 w zw. z art. 415 k.c.")).toEqual(["art. 5 ust. 1", "art. 415 KC"]);
     expect(claims("Zob. art. 7 RODO w zw. z art. 24 § 1 k.c.")).not.toContain("art. 7 KC");
     expect(claims("Zob. art. 5 ustawy o lasach w zw. z art. 415 k.c.")).not.toContain("art. 5 KC");
+  });
+
+  it("nazwa ustawy stojąca przy artykule nie jest dopisywana drugi raz", () => {
+    for (const act of ["Prawa o ruchu drogowym", "Prawo o ruchu drogowym", "PRD"]) {
+      const ledger = new VerificationLedger();
+      ledger.add({ claim: `art. 40 ust. 1 ${act}`, kind: "statute", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2024/1251/text.pdf", sourceTier: "R1", fetchedAt: "2026-11-05T00:00:00Z", evidence: "Art. 40. 1." });
+      const written = "Kask nie był obowiązkowy (art. 40 ust. 1 Prawa o ruchu drogowym).";
+      expect(completeBareArticleActs(written, ledger).text).toBe(written);
+      expect(completeBareArticleActs("Kask nie był obowiązkowy (art. 40 ust. 1).", ledger).completed).toHaveLength(1);
+    }
   });
 });

@@ -782,6 +782,9 @@ const actLabel = (act: string): string => {
   return /^(?:o|z\s+dnia)\s/iu.test(act) ? `ustawy ${act}` : act;
 };
 
+/** A statute's own title right after the article ("art. 40 ust. 1 Prawa o ruchu drogowym"): named already, never written twice (live claim 2027-01-01). */
+const ACT_TITLE_AFTER = /^\s*(?:Praw(?:o|a|u|em|ie)|Kodeks\p{L}*|Ordynacj\p{L}*|Konstytucj\p{L}*|[Uu]staw\p{L}*)(?!\p{L})/u;
+
 /** An instrument named in words after an article: "art. 3 lit. g Protokołu kartageńskiego", "art. 16 Regulaminu …". */
 const INSTRUMENT_AFTER = /^\s*(?:Konwencj|Protokoł|Protokół|Statu[ct]|Traktat|Pakt|Kart|Układ|Porozumieni|Regulamin|Regulacj|Umow|[Dd]yrektyw|[Dd]ecyzj|[Rr]ozporządze)\p{L}*/u;
 /** An EU act or an agreement named before it: "decyzją 2005/370/WE, art. 1", "AI Act … Obowiązki z art. 26". */
@@ -890,7 +893,7 @@ export function completeBareArticleActs(
     }
     // An act already written after the article ("art. 36a ustawy o …", "art. 5 AI Act", "art. 23 i 24 KC").
     const own = lineText.slice(end).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 120);
-    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || MAP_LABEL_AFTER.test(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
+    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || MAP_LABEL_AFTER.test(own) || ACT_TITLE_AFTER.test(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
       cursor.set(reference.line, end);
       continue;
     }
