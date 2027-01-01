@@ -1045,6 +1045,8 @@ type RefreshOptions = {
   only?: string[];
   // The second attempt at the acts whose connection was cut in this run.
   repeated?: boolean; allUpgrades?: boolean;
+  // Time (ms) after which no further act is begun; what was read is kept and the next run goes on from there.
+  until?: number;
 };
 
 type IndexState = {
@@ -2432,6 +2434,16 @@ export class CoreLawIndex {
     state.relationsCheckedAt = state.checkedAt;
   }
 
+  /** For a run with a time limit: acts with no text, then texts to be read anew, then those checked longest ago. */
+  private dueFirst(): CoreActRef[] {
+    const rank = (ref: CoreActRef): string => {
+      const state = this.state.acts[ref.eli];
+      const held = this.record(state?.currentEli ?? ref.eli);
+      return !held ? "0" : needsAnchorUpgrade(held) ? "1" : `2${state?.checkedAt ?? ""}`;
+    };
+    return this.refs.map((ref) => ({ ref, rank: rank(ref) })).sort((a, b) => a.rank.localeCompare(b.rank)).map(({ ref }) => ref);
+  }
+
   private async refreshAll(options: RefreshOptions = {}): Promise<void> {
     // The catalogue of all in-force acts: built in parts, checked once a day; new acts join the refs.
     if (fullCatalogOn() && this.corpusRoot && catalogDue(loadCatalog(this.directory), this.now())) {
@@ -2458,8 +2470,12 @@ export class CoreLawIndex {
     let consecutiveFailures = 0;
     const cut: string[] = [];
     let anchorUpgrades = 0;
-    for (const ref of this.refs) {
+    for (const ref of options.until === undefined ? this.refs : this.dueFirst()) {
       if (options.only?.length && !options.only.includes(ref.eli)) continue;
+      if (options.until !== undefined && this.now() >= options.until) {
+        this.saveState();
+        return;
+      }
       const state: ActState =
         this.state.acts[ref.eli] ??
         { title: null, status: null, textSource: null, articleCount: 0, fetchedAt: null, lastError: null };

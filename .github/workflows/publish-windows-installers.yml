@@ -87,8 +87,11 @@ jobs:
               break
             fi
           done
+      # The step's own limit, below the job's: what was read until then, over the previous release's copy, is
+      # packed all the same (0.2.137 went out without any copy, because the whole job was cut).
       - name: Read the acts from ELI
         continue-on-error: true
+        timeout-minutes: 185
         run: node app/lex-runtime/dist/core-law-seed-build.js "Wersja rozwojowa rozpakowana" core-law-seed --max-minutes 170 --full-catalog --ocr-pages core-law-ocr
       - name: Pack
         shell: bash
