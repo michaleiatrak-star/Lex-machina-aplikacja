@@ -235,6 +235,8 @@ async function askSparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
 
 export type EuActState = {
   inForce: boolean | null;
+  /** The earliest date of entry into force; a later one is the start of application of a part. */
+  entryIntoForce?: string | null;
   endOfValidity: string | null;
   title: string | null;
   // Consolidated versions by their date (02016R0679-20160504 -> 2016-05-04), oldest first.
@@ -247,10 +249,11 @@ export async function euActState(fetcher: EuFetch, celex: string): Promise<EuAct
     fetcher,
     `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT (SAMPLE(?f) AS ?inforce) (MAX(STR(?e)) AS ?end) (SAMPLE(?t) AS ?title) WHERE {
+SELECT (SAMPLE(?f) AS ?inforce) (MAX(STR(?e)) AS ?end) (MIN(STR(?s)) AS ?start) (SAMPLE(?t) AS ?title) WHERE {
   ?work cdm:resource_legal_id_celex "${celex}"^^xsd:string .
   OPTIONAL { ?work cdm:resource_legal_in-force ?f . }
   OPTIONAL { ?work cdm:resource_legal_date_end-of-validity ?e . }
+  OPTIONAL { ?work cdm:resource_legal_date_entry-into-force ?s . }
   OPTIONAL { ?x cdm:expression_belongs_to_work ?work ;
     cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/POL> ;
     cdm:expression_title ?t . }
@@ -281,7 +284,9 @@ SELECT DISTINCT ?c WHERE {
   // (jamarpl21/prawo-pl-eli eurlex api.md); 1001-01-01 stands for an undetermined date.
   const end = row.end?.value && !row.end.value.startsWith("9999") && !row.end.value.startsWith("1001") ? row.end.value.slice(0, 10) : null;
   const inForce = row.inforce?.value === "true" || row.inforce?.value === "1" ? true : row.inforce?.value === "false" || row.inforce?.value === "0" ? false : null;
-  return { inForce, endOfValidity: end, title: row.title?.value ?? null, consolidated };
+  // The later dates are those its parts start to apply from; 1001-01-01 stands for an undetermined one.
+  const start = row.start?.value && !row.start.value.startsWith("1001") ? row.start.value.slice(0, 10) : null;
+  return { inForce, entryIntoForce: start, endOfValidity: end, title: row.title?.value ?? null, consolidated };
 }
 
 export type EuRepeal = { celex: string; from: string | null };
@@ -338,8 +343,22 @@ SELECT ?cx (STR(?d) AS ?adopted) (MAX(STR(?f)) AS ?inforce) WHERE {
 
 /** Whether an amending act's text names article `article` ("w art. 6 ust. 1", "art. 6 otrzymuje brzmienie"). */
 export function amendmentNamesArticle(html: string, article: string): boolean {
-  const number = article.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(`(?:^|[^\\p{L}])art\\.\\s*${number}(?![0-9\\p{L}])`, "iu").test(readable(html));
+  return namedAt(readable(html), article) !== null;
+}
+
+// "art. 6", "art. 4, 6 i 28", "art. 12–22": where the text names the article, alone, in a list or in a range.
+const NAMED_ARTICLES = /(?<!\p{L})art\.\s*(\d+\p{L}*(?:\s*(?:,|–|-|(?<!\p{L})(?:i|oraz|lub|albo)(?!\p{L}))\s*\d+\p{L}*)*)/giu;
+function namedAt(text: string, article: string): number | null {
+  const wanted = article.toLowerCase();
+  const number = Number.parseInt(wanted, 10);
+  for (const match of text.matchAll(NAMED_ARTICLES)) {
+    const list = match[1]!.toLowerCase();
+    if ([...list.matchAll(/\d+\p{L}*/gu)].some((item) => item[0] === wanted)) return match.index;
+    for (const range of list.matchAll(/(\d+)\p{L}*\s*[–-]\s*(\d+)/gu)) {
+      if (number >= Number(range[1]) && number <= Number(range[2])) return match.index;
+    }
+  }
+  return null;
 }
 
 function readable(html: string): string {
@@ -644,12 +663,30 @@ export async function verifyEuArticle(args: {
     return unverified(`Po wersji ${version} weszło w życie ${inForceNow.length} aktów zmieniających (${inForceNow.map(label).join(", ")}); ` +
       "wersja skonsolidowana ich nie obejmuje, a nie wszystkie sprawdzono.");
   }
+  // A change not in force yet is read as well: "the wording may change" stood at every article of an act with one
+  // change ahead, and the reader was left to find out which articles it names (live contract 2027-01-01).
+  const ahead = { named: [] as string[], other: [] as string[], unread: [] as string[] };
+  for (const [index, item] of pending.entries()) {
+    try {
+      if (index >= 5) throw new Error("NOT_READ");
+      const amending = readable(await actText(args.fetcher, item.celex));
+      const at = namedAt(amending, article);
+      if (at === null) ahead.other.push(label(item));
+      else ahead.named.push(`${label(item)}: „${amending.slice(Math.max(0, at - 100), at + 700).replace(/\s+/gu, " ").trim()}…”`);
+    } catch {
+      ahead.unread.push(label(item));
+    }
+  }
+  const startsLater = state.entryIntoForce && state.entryIntoForce > args.today ? state.entryIntoForce : null;
   const savedState = SAVED_STATE_USED.get(fetcher);
   const notes = [
     withoutText.length ? `[Cellar nie ma tekstu wersji ${withoutText.join(", ")}; podano ${version}. Zmiany po tej wersji sprawdzono, sprostowań nie.]` : "",
     savedState ? `[Cellar teraz nie odpowiada: obowiązywanie i zmiany aktu sprawdzono ostatnio ${savedState.slice(0, 10)}; podaj tę datę w odpowiedzi.]` : "",
     untouched.length ? `[Zmiany po wersji ${version} w mocy: ${untouched.map(label).join(", ")}; ich tekst nie wymienia art. ${article}.]` : "",
-    pending.length ? `[Zmiany wchodzące w życie później: ${pending.map(label).join(", ")}; brzmienie art. ${article} może się zmienić.]` : "",
+    startsLater ? `[Akt wchodzi w życie dopiero ${startsLater}: dziś jeszcze nie obowiązuje. Podaj tę datę i nie przedstawiaj go jako prawa obowiązującego.]` : "",
+    ahead.named.length ? `[Zmiany wchodzące w życie później, których tekst wymienia art. ${article}; sprawdź, czy dotyczą tego aktu, i podaj datę: ${ahead.named.join("; ")}]` : "",
+    ahead.other.length ? `[Zmiany wchodzące w życie później: ${ahead.other.join(", ")}; ich tekst nie wymienia art. ${article}.]` : "",
+    ahead.unread.length ? `[Zmiany wchodzące w życie później: ${ahead.unread.join(", ")}; brzmienie art. ${article} może się zmienić (tekstu zmiany nie odczytano).]` : "",
     repealAhead.length ? `[Akt zostanie uchylony: ${repealLabel(repealAhead)}.]` : "",
     repeals === null ? "[Nie sprawdzono, czy akt uchylono (Cellar nie odpowiedział).]" : "",
     amendmentsAfter === null ? `[Nie sprawdzono zmian po wersji ${version} (Cellar nie odpowiedział); wersja skonsolidowana może nie obejmować najnowszych zmian.]` : ""
