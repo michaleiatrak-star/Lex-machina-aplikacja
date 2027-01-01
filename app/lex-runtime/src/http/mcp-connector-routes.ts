@@ -3,9 +3,9 @@ import { bielikRoutingModel, setSkillRouter, skillRouter, skillRouterModel, SKIL
 import express from "express";
 import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender, saveLetterSignature } from "../letter-sender.js";
 import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, resetCaseLawSource, runCaseLawSourceNow, stopCaseLawBuild } from "../case-law-sync.js";
+import { jsonLines, packageLine } from "../json-lines.js";
 import { CASE_LAW_PACKAGE_FORMAT, CASE_LAW_SOURCES, CaseLawDatabase, caseLawPackageManifest, defaultCaseLawDbDir, hasCaseLawDatabase, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawImportResult, type CaseLawSource } from "../case-law-db.js";
 import { createGunzip, createGzip } from "node:zlib";
-import { createInterface } from "node:readline";
 import { createWriteStream } from "node:fs";
 import { rename, stat, unlink } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
@@ -922,7 +922,7 @@ export function registerMcpConnectorRoutes(
           gzip.end();
           return;
         }
-        if (!gzip.write(`${next.value}\n`)) {
+        if (!gzip.write(`${packageLine(next.value)}\n`)) {
           gzip.once("drain", pump);
           return;
         }
@@ -1001,7 +1001,7 @@ export function registerMcpConnectorRoutes(
         res.json({ ...result, format: CASE_LAW_PACKAGE_FORMAT, ...added, sources: { [REPEALED_LAW]: added.imported }, server: caseLawSyncStatus() });
         return;
       }
-      for await (const line of createInterface({ input: body, crlfDelay: Infinity })) {
+      for await (const line of jsonLines(body)) {
         if (!line.trim()) continue;
         if (result.format === null) {
           // The first line must be the manifest of this format.

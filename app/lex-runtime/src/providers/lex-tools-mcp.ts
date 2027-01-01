@@ -7,7 +7,7 @@
  */
 import fs from "node:fs";
 import net from "node:net";
-import readline from "node:readline";
+import { onJsonLine } from "../json-lines.js";
 
 type Schema = { name: string; description: string; parameters?: Record<string, unknown> };
 
@@ -167,7 +167,7 @@ async function handle(message: { id?: unknown; method?: unknown; params?: Record
   send({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
 }
 
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
+onJsonLine(process.stdin, (line) => {
   if (!line.trim()) return;
   try {
     void handle(JSON.parse(line) as { id?: unknown; method?: unknown; params?: Record<string, unknown> });

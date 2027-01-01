@@ -2646,7 +2646,7 @@ export const nilAdapter: SyncAdapter = {
 // ── Decisions of authorities published as tables of files (URE) ──
 const AUTHORITY_SIGNATURE = /\b([A-ZŁŚŻ]{2,5}(?:[.-][A-Z0-9]{1,6})*[ .-]?\d{1,5}\/\d{4}|[A-ZŁŚŻ][a-ząćęłńóśźż]{2,12} \d{1,5}\/\d{4}|[IVXL]{1,5}\.\d{3,4}(?:\.\d{1,5}){1,3}\.\d{4})\b/u;
 const RESOLUTION_NUMBER = /(?<!\p{L})(?:U\s*c\s*h\s*w\s*a\s*ł\s*[ay]|Rozstrzygnięci[ea]|Postanowieni[ea])[^\n]{0,60}?(?<!\p{L})Nr\s+([0-9IVXLA-Z][\w./ -]{0,40}?\/\s?\d{2,4}|[0-9IVXLA-Z][\w./-]*?\d{4})(?![\d/])/iu;
-const CASE_REFERENCE = /\b([A-Za-z]{2,5}(?:\.[A-Za-z]{2,6})+\.\d{3,4}(?:\.\d{1,5}){1,2}\.\d{4})\b/u;
+const CASE_REFERENCE = /\b([A-Za-z]{2,5}(?:\.[A-Za-z]{1,6})+\.\d{3,4}(?:\.\d{1,5}){1,2}\.\d{4})\b/u;
 export function authoritySignature(...texts: string[]): string | null {
   for (const text of texts) {
     const resolution = RESOLUTION_NUMBER.exec(text.normalize("NFKC"))?.[1];
