@@ -24,7 +24,7 @@ export function progressLine(item: PublishedProgress): string {
 }
 
 /** The ready bases on GitHub: a source's first base, or what is missing or damaged in the one held here. */
-export function PublishedBases({ server, onServer, onLoaded }: { server: CaseLawServerStatus; onServer: (server: CaseLawServerStatus) => void; onLoaded: () => void }) {
+export function PublishedBases({ onServer, onLoaded }: { onServer: (server: CaseLawServerStatus) => void; onLoaded: () => void }) {
   const [packages, setPackages] = useState<PublishedPackage[] | null>(null);
   const [progress, setProgress] = useState<Record<string, PublishedProgress>>({});
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -64,8 +64,6 @@ export function PublishedBases({ server, onServer, onLoaded }: { server: CaseLaw
     return () => window.clearInterval(timer);
   }, [working, look, onLoaded]);
 
-  const held = new Map(server.sources.map((item) => [item.source, item.documents]));
-  const names = new Map(server.sources.map((item) => [item.source, item.label]));
   const due = (packages ?? []).filter((item) => !active(progress[item.source]));
   const shown = Object.entries(progress);
   return (
@@ -116,8 +114,8 @@ export function PublishedBases({ server, onServer, onLoaded }: { server: CaseLaw
                       {item.label}{" "}
                       <small>
                         {item.taken
-                          ? t("(wczytana, u Ciebie {held})", { held: held.get(item.source) ?? 0 })
-                          : t("(w paczce {documents}, u Ciebie {held}; {size} MB)", { documents: item.documents, held: held.get(item.source) ?? 0, size: megabytes(item.bytes) })}
+                          ? t("(wczytana, u Ciebie {held})", { held: item.held })
+                          : t("(w paczce {documents}, u Ciebie {held}; {size} MB)", { documents: item.documents, held: item.held, size: megabytes(item.bytes) })}
                       </small>
                     </span>
                   </label>
@@ -133,7 +131,7 @@ export function PublishedBases({ server, onServer, onLoaded }: { server: CaseLaw
         <ul className="case-law-published-progress" role="status">
           {shown.map(([source, item]) => (
             <li key={source}>
-              {names.get(source) ?? source}: {progressLine(item)}
+              {item.label}: {progressLine(item)}
             </li>
           ))}
         </ul>

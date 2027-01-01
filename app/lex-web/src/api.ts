@@ -4567,8 +4567,9 @@ export async function exportCaseLawPackageToFile(sources: string[], target: stri
 }
 
 /** The ready bases published on GitHub, one per source, and the loading of those asked for. */
-export type PublishedPackage = { source: string; label: string; documents: number; withoutText: number; updatedAt: string | null; bytes: number; files: number; taken: boolean };
+export type PublishedPackage = { source: string; label: string; documents: number; held: number; withoutText: number; updatedAt: string | null; bytes: number; files: number; taken: boolean };
 export type PublishedProgress = {
+  label: string;
   state: "WAITING" | "DOWNLOADING" | "IMPORTING" | "DONE" | "STOPPED" | "FAILED";
   files: number; filesDone: number; bytes: number; bytesDone: number;
   imported: number; repaired: number; skipped: number; invalid: number; error: string | null;

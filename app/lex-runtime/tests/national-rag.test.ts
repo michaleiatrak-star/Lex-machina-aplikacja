@@ -12,6 +12,10 @@ import { actKeys, changedByTitle, repealedByProvision, RWANDA_SOURCE, rwandaCase
 import { chooseProvisions, questionLanguage, statuteWords, statuteRouting } from "../src/national-rag/own-language.js";
 import { countryAbbreviations } from "../src/national-rag/references.js";
 import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { caseLawPackageManifest, CaseLawDatabase } from "../src/case-law-db.js";
+import { PublishedBases } from "../src/case-law-published.js";
 import { NationalRagToolRuntime, sourceRank, wantedUnits } from "../src/national-rag/tool-runtime.js";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
@@ -370,4 +374,64 @@ describe("the jurisdiction chosen in Settings", () => {
       expect(prompt).not.toContain("BAZA PRAWA KRAJU");
     }
   }, 60_000);
+});
+
+describe("the ready base of a country", () => {
+  const filled = async () => {
+    const { law } = store();
+    await law.refreshCatalogue();
+    for (const ref of ["4554", "4377", "6735"]) await law.ensureText(law.byRef(ref)!.id);
+    return law;
+  };
+  const entries = (law: NationalLawStore) => [...law.exportLines(["act", "judgment"])].map((line) => (JSON.parse(line) as { national: any }).national);
+
+  it("goes whole into an empty store, and mends one without a text, with a text cut short or of an older file", async () => {
+    const source = await filled();
+    const packed = entries(source);
+    expect(packed.map((item) => [item.ref, item.read.units.en.length])).toEqual([["4377", 2], ["4554", 2], ["6735", 1]]);
+    const { law: empty } = store();
+    expect(packed.map((item) => empty.importEntry(item))).toEqual(["imported", "imported", "imported"]);
+    expect(entries(empty)).toEqual(packed);
+    expect(empty.search("maternity leave").map((hit) => hit.doc.ref)).toEqual(source.search("maternity leave").map((hit) => hit.doc.ref));
+    expect(empty.changes(empty.byRef("4554")!).map(({ kind, doc }) => [kind, doc.ref])).toEqual([["AMENDS", "4377"]]);
+    // The portal's list read afterwards keeps the texts.
+    await empty.refreshCatalogue();
+    expect(empty.count(["act"])).toBe(2);
+    expect(packed.map((item) => empty.importEntry(item))).toEqual(["skipped", "skipped", "skipped"]);
+
+    const { law: poor } = store(undefined, async (doc) => doc.ref === "4377" ? Promise.reject(new Error("NATIONAL_SOURCE_503")) : { sha256: "y", units: new Map(doc.ref === "4554" ? [["en", [{ unit: "25", heading: "", text: "Article 25" }]]] : []), links: [] });
+    await poor.refreshCatalogue();
+    for (const ref of ["4554", "4377", "6735"]) await poor.ensureText(poor.byRef(ref)!.id).catch(() => undefined);
+    expect(packed.map((item) => poor.importEntry(item))).toEqual(["repaired", "repaired", "repaired"]);
+    expect(entries(poor).map((item) => item.read.units)).toEqual(packed.map((item) => item.read.units));
+    expect(poor.importEntry({ ...packed[0], file: "0", read: { ...packed[0].read, file: "0", units: { en: [{ unit: "1", heading: "", text: "x".repeat(900) }] } } })).toBe("skipped");
+    // A file the portal replaced after the list held here was read.
+    expect(poor.importEntry({ ...packed[0], file: "2", read: { ...packed[0].read, file: "2", fetchedAt: "2999-01-01T00:00:00.000Z" } })).toBe("repaired");
+    expect(poor.byRef("4377")?.file).toBe("2");
+  });
+
+  it("refuses an entry of another country, of a strange address or language", async () => {
+    const [packed] = entries(await filled());
+    const { law } = store();
+    for (const change of [{ country: "KE" }, { url: "https://example.com/view/doc/1/1" }, { section: "x" }, { read: { ...packed.read, units: { sw: packed.read.units.en } } }, { read: { ...packed.read, units: {} } }]) expect(law.importEntry({ ...packed, ...change })).toBe("invalid");
+    expect(law.importEntry(null)).toBe("invalid");
+  });
+
+  it("is taken from GitHub for the chosen country, beside the Polish ones", async () => {
+    const data = gzipSync([caseLawPackageManifest({}), ...(await filled()).exportLines(["act"])].join("\n") + "\n");
+    const { law } = store();
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lex-national-"));
+    roots.push(directory);
+    const db = new CaseLawDatabase(directory);
+    const fetcher = (async (url: string) => url.includes("api.github.com") ? new Response("b".repeat(40))
+      : url.endsWith("/rwanda/akty/opis.json") ? Response.json({ dokumentow: 2, pliki: [{ plik: "akty.lexcl.gz", bajtow: data.length, sha256: createHash("sha256").update(data).digest("hex") }] })
+      : url.endsWith("/rwanda/akty/akty.lexcl.gz") ? new Response(new Uint8Array(data)) : new Response("", { status: 404 })) as never;
+    const bases = new PublishedBases({ database: () => db, national: () => law, fetcher, freeBytes: () => null, busyMs: 1 });
+    expect((await bases.packages()).map((item) => [item.source, item.documents])).toEqual([["RW-AKTY", 2]]);
+    bases.take(["RW-AKTY"]);
+    await bases.settled();
+    expect(bases.status()["RW-AKTY"]).toMatchObject({ state: "DONE", imported: 2, invalid: 0, label: "Rwanda — akty obowiązujące" });
+    expect([bases.held("RW-AKTY"), bases.taken((await bases.packages())[0]!)]).toEqual([2, true]);
+    db.close();
+  });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PublishedProgress } from "../../api.js";
 import { progressLine } from "./PublishedBases";
 
-const item = (extra: Partial<PublishedProgress>): PublishedProgress => ({ state: "DONE", files: 2, filesDone: 2, bytes: 0, bytesDone: 0, imported: 0, repaired: 0, skipped: 0, invalid: 0, error: null, ...extra });
+const item = (extra: Partial<PublishedProgress>): PublishedProgress => ({ label: "UKE", state: "DONE", files: 2, filesDone: 2, bytes: 0, bytesDone: 0, imported: 0, repaired: 0, skipped: 0, invalid: 0, error: null, ...extra });
 
 describe("gotowe bazy z GitHuba", () => {
   it("postęp mówi, co doszło, a co naprawiono", () => {

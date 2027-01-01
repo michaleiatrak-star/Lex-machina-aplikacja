@@ -3,7 +3,7 @@ import { bielikRoutingModel, setSkillRouter, skillRouter, skillRouterModel, SKIL
 import express from "express";
 import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender, saveLetterSignature } from "../letter-sender.js";
 import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, resetCaseLawSource, runCaseLawSourceNow, stopCaseLawBuild } from "../case-law-sync.js";
-import { publishedBases } from "../case-law-published.js";
+import { importNationalLine, publishedBases } from "../case-law-published.js";
 import { jsonLines, packageLine } from "../json-lines.js";
 import { CASE_LAW_PACKAGE_FORMAT, CASE_LAW_SOURCES, CaseLawDatabase, caseLawPackageManifest, defaultCaseLawDbDir, hasCaseLawDatabase, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawImportResult, type CaseLawSource } from "../case-law-db.js";
 import { createGunzip, createGzip } from "node:zlib";
@@ -1032,6 +1032,10 @@ export function registerMcpConnectorRoutes(
           if (outcome === "imported") result.sources[REPEALED_LAW] = (result.sources[REPEALED_LAW] ?? 0) + 1;
           continue;
         }
+        if (line.startsWith('{"national":')) {
+          importNationalLine(line, result, nationalLawStore);
+          continue;
+        }
         if (!database) {
           database = new CaseLawDatabase(defaultCaseLawDbDir());
           setSharedCaseLawDatabase(database);
@@ -1080,8 +1084,10 @@ export function registerMcpConnectorRoutes(
     const bases = publishedBases();
     if (!bases) return void res.status(503).json({ error: "PUBLISHED_BASES_UNAVAILABLE" });
     try {
-      const packages = req.query.progress === "1" ? [] : (await bases.packages()).map(({ files, ...item }) => ({ ...item, files: files.length, taken: bases.taken({ ...item, files }) }));
-      res.json({ packages, progress: bases.status(), server: caseLawSyncStatus() });
+      const server = caseLawSyncStatus();
+      const counted = new Map(server.sources.map((item) => [item.source as string, item.documents]));
+      const packages = req.query.progress === "1" ? [] : (await bases.packages()).map(({ files, ...item }) => ({ ...item, files: files.length, held: counted.get(item.source) ?? bases.held(item.source), taken: bases.taken({ ...item, files }) }));
+      res.json({ packages, progress: bases.status(), server });
     } catch {
       res.status(502).json({ error: "PUBLISHED_BASES_UNAVAILABLE" });
     }

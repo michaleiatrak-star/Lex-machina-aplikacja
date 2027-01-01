@@ -462,7 +462,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                 )}
               </>
             ) : null}
-            {server && admin ? <PublishedBases server={server} onServer={setServer} onLoaded={reload} /> : null}
+            {server && admin ? <PublishedBases onServer={setServer} onLoaded={reload} /> : null}
             {server ? <CaseLawPackage server={server} library={entries.length} onServer={setServer} onImported={() => void load(query)} /> : null}
             {server ? <CaseLawSemanticRow admin={admin} /> : null}
             {server ? (

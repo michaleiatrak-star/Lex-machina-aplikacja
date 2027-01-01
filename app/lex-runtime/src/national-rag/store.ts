@@ -43,6 +43,8 @@ export type NationalSource = {
   country: string; name: string; portal: string;
   /** The language of the search and the languages an act may be held in. */
   language: string; languages: string[];
+  /** The ready bases published for the country (case-law-published.ts): a folder each, by the sections of the list. */
+  published?: { folder: string; parts: Array<{ source: string; folder: string; label: string; sections: NationalSection[] }> };
   typeOrder: string[]; weights: Record<string, number>; stopWords: string[];
   /** The commonest words of each language of the acts: they tell the language of a question and are no search terms. */
   functionWords?: Record<string, string[]>;
@@ -63,6 +65,9 @@ export type NationalSource = {
   caseKey(value: string): string | null;
   searchJudgments?(query: string, limit: number, http: NationalHttp): Promise<{ total: number; hits: Array<{ ref: string; excerpt: string }> }>;
 };
+
+/** One document of a country's ready base: its place in the list, and its text when it has one. */
+export type PackedDocument = NationalRow & { country: string; read: { file: string; sha256: string; fetchedAt: string; ocr: boolean; units: Record<string, NationalUnit[]>; links: NationalLink[] } | null };
 
 const CATALOGUE_MS = 24 * 3_600_000;
 const RETRY_MS = 24 * 3_600_000;
@@ -301,20 +306,85 @@ export class NationalLawStore {
     });
     try {
       const { sha256, units, links, ocr: read } = await this.source.text(doc, this.http, ocr);
-      this.transaction(() => {
-        this.db.prepare("DELETE FROM unit WHERE doc=?").run(doc.id);
-        const put = this.db.prepare("INSERT INTO unit(doc, lang, pos, unit, heading, body) VALUES (?,?,?,?,?,?)");
-        for (const [lang, items] of units) items.forEach((item, pos) => put.run(doc.id, lang, pos, item.unit, item.heading, item.text));
-        this.db.prepare("INSERT OR REPLACE INTO body VALUES (?,?,?,?,?,?,?)").run(doc.id, doc.file, units.size ? "TEXT" : "SCAN", new Date(this.now()).toISOString(), sha256, read ? (units.size ? OCR_TEXT : OCR_EMPTY) : null, this.now());
-        this.db.prepare("DELETE FROM link WHERE doc=? AND kind IN ('REPEALS','REPEALS_PART')").run(doc.id);
-        const link = this.db.prepare("INSERT OR IGNORE INTO link VALUES (?,?,?)");
-        for (const { key, kind } of links) if (key !== doc.number) link.run(doc.id, key, kind);
-      });
+      this.transaction(() => this.keep(doc, { file: doc.file, sha256, fetchedAt: new Date(this.now()).toISOString(), note: read ? (units.size ? OCR_TEXT : OCR_EMPTY) : null, units, links }));
     } catch (error) {
       const code = error instanceof Error ? error.message.slice(0, 160) : String(error);
       this.db.prepare("INSERT INTO body(doc, file, status, error, triedAt) VALUES (?,?,'FAILED',?,?) ON CONFLICT(doc) DO UPDATE SET error=excluded.error, triedAt=excluded.triedAt, status=CASE WHEN body.status='TEXT' THEN 'TEXT' ELSE 'FAILED' END").run(doc.id, doc.file, code, this.now());
       throw error;
     }
+  }
+
+  /** Within a transaction. */
+  private keep(doc: Pick<NationalDoc, "id" | "number">, text: { file: string; sha256: string; fetchedAt: string; note: string | null; units: ReadonlyMap<string, NationalUnit[]>; links: NationalLink[] }): void {
+    this.db.prepare("DELETE FROM unit WHERE doc=?").run(doc.id);
+    const put = this.db.prepare("INSERT INTO unit(doc, lang, pos, unit, heading, body) VALUES (?,?,?,?,?,?)");
+    for (const [lang, items] of text.units) items.forEach((item, pos) => put.run(doc.id, lang, pos, item.unit, item.heading, item.text));
+    this.db.prepare("INSERT OR REPLACE INTO body VALUES (?,?,?,?,?,?,?)").run(doc.id, text.file, text.units.size ? "TEXT" : "SCAN", text.fetchedAt, text.sha256, text.note, this.now());
+    this.db.prepare("DELETE FROM link WHERE doc=? AND kind IN ('REPEALS','REPEALS_PART')").run(doc.id);
+    const link = this.db.prepare("INSERT OR IGNORE INTO link VALUES (?,?,?)");
+    for (const { key, kind } of text.links) if (key !== doc.number) link.run(doc.id, key, kind);
+  }
+
+  // ---- the ready base of the country: export and import ----
+
+  count(sections: readonly NationalSection[]): number {
+    return this.one<{ n: number }>(`SELECT count(*) AS n FROM doc JOIN body ON body.doc=doc.id WHERE body.status='TEXT' AND doc.section IN (${sections.map(quote).join(",")})`)!.n;
+  }
+
+  *exportLines(sections: readonly NationalSection[]): Generator<string> {
+    for (const { id } of this.all<{ id: number }>(`SELECT id FROM doc WHERE section IN (${sections.map(quote).join(",")}) ORDER BY section, ref`)) {
+      const { id: _, textStatus, ...row } = this.doc(id)!;
+      const body = this.one<{ file: string; sha256: string; fetchedAt: string }>("SELECT file, sha256, fetchedAt FROM body WHERE doc=? AND status='TEXT'", id);
+      const links = this.all<{ key: string; kind: "AMENDS" | NationalLink["kind"] }>("SELECT target AS key, kind FROM link WHERE doc=? ORDER BY kind, target", id);
+      const packed: PackedDocument = {
+        country: this.source.country, ...row, amends: links.filter((link) => link.kind === "AMENDS").map((link) => link.key),
+        read: body && textStatus === "TEXT" ? { ...body, ocr: this.readByOcr(id), units: Object.fromEntries(this.languagesHeld(id).sort().map((lang) => [lang, this.units(id, lang)])), links: links.filter((link): link is NationalLink => link.kind !== "AMENDS") } : null
+      };
+      yield JSON.stringify({ national: packed });
+    }
+  }
+
+  /** A document of a ready base: added when missing here, put in place of one without its text, of an older file or cut short. */
+  importEntry(value: unknown): "imported" | "repaired" | "skipped" | "invalid" {
+    const entry = value as PackedDocument | null;
+    const fields = ["ref", "file", "section", "name", "date", "category", "type", "caseNo", "court", "stage", "kind", "languages", "keywords", "number", "url"] as const;
+    if (!entry || typeof entry !== "object" || entry.country !== this.source.country || !fields.every((field) => typeof entry[field] === "string") ||
+      !["act", "repealed", "judgment", "report", "guidance"].includes(entry.section) || !entry.url.startsWith("https://") || this.source.reference(entry.url) !== entry.ref) return "invalid";
+    const strings = (items: unknown): items is string[] => Array.isArray(items) && items.every((item) => typeof item === "string");
+    const read = entry.read ?? null;
+    if (read && (!strings([read.file, read.sha256, read.fetchedAt]) || !Number.isFinite(Date.parse(read.fetchedAt)) || !read.units || typeof read.units !== "object" || !Object.keys(read.units).length || !Array.isArray(read.links) ||
+      !Object.entries(read.units).every(([lang, items]) => this.source.languages.includes(lang) && Array.isArray(items) && items.length && items.every((item) => strings([item?.unit, item?.heading, item?.text]))) ||
+      !read.links.every((link) => typeof link?.key === "string" && ["REPEALS", "REPEALS_PART"].includes(link.kind)))) return "invalid";
+    const known = this.byRef(entry.ref);
+    const held = known ? this.one<{ file: string; status: string; fetchedAt: string; length: number }>("SELECT file, status, fetchedAt, (SELECT coalesce(sum(length(body)), 0) FROM unit WHERE doc=body.doc) AS length FROM body WHERE doc=?", known.id) : undefined;
+    if (known) {
+      if (!read) return "skipped";
+      if (held?.status === "TEXT") {
+        const offered = Object.values(read.units).flat().reduce((sum, item) => sum + item.text.length, 0);
+        if (held.file === read.file ? held.length >= offered * 0.9 : read.file !== known.file && held.fetchedAt >= read.fetchedAt) return "skipped";
+      }
+    }
+    this.transaction(() => {
+      let id = known?.id;
+      if (id === undefined) {
+        id = Number(this.db.prepare(`INSERT INTO doc(${fields.join(",")}) VALUES (${fields.map(() => "?").join(",")})`).run(...fields.map((field) => entry[field])).lastInsertRowid);
+        this.db.prepare("INSERT INTO title(rowid, name, keywords, caseNo) VALUES (?,?,?,?)").run(id, entry.name, entry.keywords, entry.caseNo);
+        const link = this.db.prepare("INSERT OR IGNORE INTO link VALUES (?,?,'AMENDS')");
+        for (const target of strings(entry.amends) ? entry.amends : []) link.run(id, target);
+      }
+      else if (read && held?.status === "TEXT" && held.fetchedAt < read.fetchedAt) this.db.prepare("UPDATE doc SET file=? WHERE id=?").run(read.file, id);
+      if (read) this.keep({ id, number: entry.number }, { file: read.file, sha256: read.sha256, fetchedAt: read.fetchedAt, note: read.ocr ? OCR_TEXT : null, units: new Map(Object.entries(read.units)), links: read.links });
+    });
+    return held ? "repaired" : "imported";
+  }
+
+  /** The background download waits until the returned function is called. */
+  pause(): () => void {
+    const running = !this.stopped;
+    this.stop();
+    return () => {
+      if (running) this.start();
+    };
   }
 
   /** Documents being read by the OCR now. */

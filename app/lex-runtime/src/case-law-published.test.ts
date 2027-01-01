@@ -48,7 +48,7 @@ function repository(files: Record<string, Buffer>, { cut = false, damaged = fals
   }) as unknown as SyncFetch;
   return { fetcher, calls };
 }
-const bases = (db: CaseLawDatabase, fetcher: SyncFetch, built: string[] = []) => new PublishedBases({ database: () => db, fetcher, busyMs: 5, build: (source) => built.push(source) });
+const bases = (db: CaseLawDatabase, fetcher: SyncFetch, built: string[] = []) => new PublishedBases({ database: () => db, fetcher, freeBytes: () => null, busyMs: 5, build: (source) => built.push(source) });
 
 describe("gotowe bazy z GitHuba", () => {
   it("pierwsza baza: części po kolei, stan z najnowszej, przerwane pobieranie od miejsca przerwania, potem przyrost ze źródła", async () => {

@@ -78,6 +78,12 @@ export const RWANDA_SOURCE: NationalSource = {
   portal: "amategeko.gov.rw",
   language: "en",
   languages: ["en", "rw", "fr"],
+  published: { folder: "rwanda", parts: [
+    { source: "RW-AKTY", folder: "akty", label: "Rwanda — akty obowiązujące", sections: ["act"] },
+    { source: "RW-WYTYCZNE", folder: "wytyczne", label: "Rwanda — interpretacje podatkowe, taryfa i prawo celne", sections: ["guidance"] },
+    { source: "RW-ORZECZENIA", folder: "orzeczenia", label: "Rwanda — orzeczenia i zbiory orzeczeń", sections: ["judgment", "report"] },
+    { source: "RW-UCHYLONE", folder: "uchylone", label: "Rwanda — akty uchylone", sections: ["repealed"] }
+  ] },
   // The act types a question needs first.
   typeOrder: ["constitution", "organic law", "ordinary law", "customs act", "tariff", "public ruling", "commissioner general rules", "customs union", "presidential order", "prime minister order", "ministerial order", "regulations", "international", "list", "eac gazette"],
   weights: { constitution: 1.3, "organic law": 1.3, "ordinary law": 1.3, international: 0.8 },
