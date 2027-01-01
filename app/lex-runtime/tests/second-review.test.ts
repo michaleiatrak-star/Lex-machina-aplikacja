@@ -17,6 +17,18 @@ describe("second review after a material change", () => {
     expect(applyRemarks(text, [{ from: "7 maja 2025 roku", to: "7 maja 2025 r." }], "").text).toBe("Umowę zawarto 7 maja 2025 r. Zapłata nastąpiła.");
   });
 
+  it("leaves a field the author left open, even when the files hold a number for it", () => {
+    const text = `Powód: Alfa sp. z o.o., KRS: ⬛ [UZUPEŁNIJ: numer z odpisu], NIP 5260250995. ${LETTER}`;
+    const known = "Umowa: Alfa sp. z o.o., KRS 0000123456. Zapłacono 14 490 zł.";
+    const field = "KRS: ⬛ [UZUPEŁNIJ: numer z odpisu]";
+    const filled = applyRemarks(text, [{ from: field, to: "KRS: 0000123456" }], known);
+    expect(filled.applied).toEqual([]);
+    expect(filled.rejected[0]!.reason).toContain("zostawił puste");
+    // Dropping a needless field, or a field for something other than a register number, still goes through.
+    expect(applyRemarks(text, [{ from: `${field}, NIP 5260250995`, to: "NIP 5260250995" }], known).rejected).toEqual([]);
+    expect(applyRemarks(`${LETTER} Zapłacono ⬛ zł.`, [{ from: "Zapłacono ⬛ zł", to: "Zapłacono 14 490 zł" }], known).rejected).toEqual([]);
+  });
+
   it("tells a changed figure or rewritten passage from an editorial touch", () => {
     expect(materialChange(LETTER, LETTER.replace("stoły są", "stoły są"))).toEqual([]);
     expect(materialChange(LETTER, LETTER.replace("opóźnia się", "spóźnia się"))).toEqual([]);
