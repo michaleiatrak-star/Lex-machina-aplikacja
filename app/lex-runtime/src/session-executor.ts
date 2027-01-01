@@ -16,7 +16,7 @@ import { lawSourceWithCheck, registerPageCheck, type VerifiedLawSource } from ".
 import { ChatTurnJournal, errorCode, modelKindOf, PhaseClock, type ChatTurnRecord } from "./chat-turn-journal.js";
 import type { LlmImage } from "./providers/types.js";
 import { directImageNote, type DirectImage } from "./direct-images.js";
-import { todayWarsaw } from "./warsaw-date.js";
+import { todayWarsaw, withToday } from "./warsaw-date.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
 import { detectHealthData } from "./privacy/health-data.js";
 import { NON_BLOCKING_QUESTION, WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
@@ -6380,7 +6380,9 @@ export class SafeSessionExecutor implements SessionExecutor {
               ...(accountCache.corpus ?? {}),
               messages: [
                 ...accountCache.leading,
-                { role: "user" as const, content: modelQuery },
+                // Letter for letter the main call's last turn (no selection header, the date after it), or the
+                // round read nothing of that call's message and wrote 180-240 thousand tokens anew (2027-01-01).
+                { role: "user" as const, content: withToday(parseSkillSelectionEnvelope(modelQuery).query.trim()) },
                 { role: "assistant" as const, content: answer },
                 { role: "user" as const, content: form ? `${instruction}\n\n${form}` : instruction }
               ]

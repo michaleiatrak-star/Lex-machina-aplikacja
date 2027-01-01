@@ -31,3 +31,21 @@ describe("the look of a stored pleading laid out by the application (live pleadi
     expect(list.filter((block) => block.type === "list").map((block) => block.items!.length)).toEqual([2, 1, 1]);
   });
 });
+
+describe("a letter's title and its parties", () => {
+  const markup = (head: string) => draftToLetterMarkup(`Leszno, dnia 28 grudnia 2026 r.\n\n${head}\n\nWnoszę o zapłatę.\n\nJan Nowak\n\n**Załączniki:**\n1. Umowa.`);
+  it("takes the one short word for a claim as the title", () => {
+    const text = markup("**Sąd Rejonowy w Lesznie**\nI Wydział Cywilny\n\nPowód:\nJan Nowak\n\nPOZEW\no zapłatę")!;
+    expect(text).toContain("@TYTUL: POZEW");
+    expect(text).toContain("@PODSTAWA: o zapłatę");
+  });
+  it("takes the second firm with a postal address as the addressee", () => {
+    const text = markup("**Alfa sp. z o.o.**\nul. Polna 3, 64-100 Leszno\n\n**Beta sp. z o.o.**\nul. Leśna 5, 64-100 Leszno\n\n**PRZEDSĄDOWE WEZWANIE DO ZAPŁATY**")!;
+    expect(text).toMatch(/@ADRESAT:\n\*{0,2}Beta/u);
+  });
+  it("keeps the bailiff's lines under the court the complaint goes through", () => {
+    const text = markup("**Sąd Rejonowy w Lesznie**\nul. Polna 3, 64-100 Leszno\n\nza pośrednictwem\n\n**Komornika Sądowego przy Sądzie Rejonowym w Lesznie**\nul. Leśna 5, 64-100 Leszno\n\n**Skarżąca:**\nAnna Nowak\n\n**SKARGA NA CZYNNOŚĆ KOMORNIKA**")!;
+    expect(text).toContain("@TYTUL: **SKARGA NA CZYNNOŚĆ KOMORNIKA**".replace(/\*/gu, ""));
+    expect(text.slice(0, text.indexOf("@STRONA"))).toContain("Komornika");
+  });
+});

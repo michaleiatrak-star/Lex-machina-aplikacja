@@ -1,3 +1,4 @@
+import { afterSeam } from "./edit-seam.js";
 // What a correcting round of the application changed in an answer: the findings that sent it
 // back and the sentences of the first version the corrected one no longer has. Kept with the
 // answer, so "which claims did you remove?" is answered from this record, not reconstructed.
@@ -293,7 +294,7 @@ export function applyPointEdits(answer: string, reply: string): { text: string; 
       skipped += 1;
       continue;
     }
-    const next = text.slice(0, at) + to + text.slice(at + from.length);
+    const next = text.slice(0, at) + to + afterSeam(from, to, text.slice(at + from.length));
     // An edit that would break the document (it took a piece of its structure) is left out; the document stays.
     if (documentJson && !isDocumentJson(next)) {
       skipped += 1;

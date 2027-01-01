@@ -1,3 +1,4 @@
+import { afterSeam } from "./edit-seam.js";
 import { applyTextEdits, TEXT_EDIT, TEXT_EDIT_END } from "./process-pleading-draft.js";
 import { INDEPENDENT_REVIEW_TOOL, reviewableDraft, reviewReportSection, type IndependentReviewToolRuntime } from "./independent-review.js";
 
@@ -101,7 +102,7 @@ export function applyRemarks(text: string, edits: RemarkEdit[], known: string): 
       // The new wording brings its full stop and the sentence has one ("7 maja 2025 r.."): one stays.
       // Copied exactly and found once, marks included: "**123 179 zł**" stands once where "123 179 zł" stands twice.
       const pieces = next.split(edit.from);
-      const outcome = pieces.length === 2 ? { text: `${pieces[0]}${edit.to}${/\.[*_”"]*$/u.test(edit.to) && !/\.[*_”"]*$/u.test(edit.from) ? pieces[1]!.replace(/^\.(?!\.)/u, "") : pieces[1]!}`.replace(/[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(), missed: [] } : applyTextEdits(next, [edit]);
+      const outcome = pieces.length === 2 ? { text: `${pieces[0]}${edit.to}${afterSeam(edit.from, edit.to, pieces[1]!)}`.replace(/[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(), missed: [] } : applyTextEdits(next, [edit]);
       const reason = (() => {
         if (outcome.missed.length) return "wskazanego fragmentu nie ma w piśmie";
         if ((edit.to.match(FIELD)?.length ?? 0) > (edit.from.match(FIELD)?.length ?? 0)) return "nowe puste pole";

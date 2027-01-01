@@ -744,6 +744,8 @@ export class LegalDocumentAstGenerator {
     // całkiem bez modelu"): the session's gates and verification run on it with no model call; a
     // draft whose structure is not recognised, or a session that does not pass, goes the model's way.
     let preset = presetMode(request) && request.sourceText ? presetMarkup(request) : null;
+    // Seen in the log, never in silence: the retelling costs several dollars and minutes.
+    if (!preset && presetMode(request) && request.sourceText) console.warn("PRESET_MARKUP_UNRECOGNISED", `type=${request.documentType} chars=${request.sourceText.text.length}`);
     // A long text to render (a letter from its parts, a long pipeline draft or contract): in
     // pieces under the output limit, each checked, joined into one document.
     if (!preset && request.sourceText && request.sourceText.text.length > (localSourceModel(request.model) ? LOCAL_SOURCE_CHARS : LONG_SOURCE_CHARS)) {

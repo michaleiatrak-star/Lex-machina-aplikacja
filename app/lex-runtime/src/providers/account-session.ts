@@ -3993,6 +3993,8 @@ export function claudeInput(prompt: string, images: LlmImage[] = []): { stdin: s
 }
 
 let claudeCacheMarksUnsupported = false;
+/** How buildCorpusPrompt ends a message. */
+const CONVERSATION_END = "\n\nContinue the conversation now.";
 const TURN_PART = /\n\n# (?:GATE I|LOCAL DOCUMENT CONTEXT POLICY)/u;
 const HISTORY_OPEN = "\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n";
 const HISTORY_CLOSE = "\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]";
@@ -4210,7 +4212,12 @@ export function claudeCachedInput(
   if (marked) marked.cache_control = { type: "ephemeral", ttl };
   const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
   const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), later.own.trimStart()].join("\n") : later.own;
-  const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
+  // A round that corrects an answer: the turn it answered ends as it ended in the main call, the answer and the
+  // findings are a block of their own, so that the whole main message is read and only they are written.
+  const askedAt = rest.lastIndexOf("\n\nCONVERSATION:\nUSER:\n");
+  const answerAt = askedAt < 0 ? -1 : rest.indexOf("\n\nASSISTANT:\n", askedAt);
+  const ownBlocks = answerAt < 0 ? [rest] : [`${rest.slice(0, answerAt)}${CONVERSATION_END}`, rest.slice(answerAt + 2)];
+  const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : ownBlocks.map(block);
   return {
     system: held.system,
     stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...caseParts, ...lead, ...growing, ...stageParts, ...after, ...own] } })}\n`,
