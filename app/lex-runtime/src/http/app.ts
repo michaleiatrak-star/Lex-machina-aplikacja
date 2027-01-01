@@ -15634,7 +15634,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 sessionId: result.sessionId,
                 at: new Date().toISOString(),
                 text: result.answer!,
-                validationContext: answerValidationContext(request, result, internalState)
+                validationContext: answerValidationContext(request, result, internalState, result.answer!)
               }
             })
           );

@@ -74,6 +74,9 @@ describe("HYBRID-VAL before the file warns instead of refusing (2026-11-20)", ()
     for (const [type, target] of [["tool_decision", "federated-legal:eurlex"], ["resource_read", "core-law:DU/2026/795"]] as const) {
       expect(one(type, target)).not.toContain("SOURCE_SESSION_BLOCKED_EVENT");
       expect(one(type, target)).toContain("SOURCE_SESSION_UNVERIFIED");
+      // Refused once and confirmed later: the answer has no ⚠️ to look for. With one, or behind a closed gate, it is said.
+      const shown = (sourceAnswerMarked: boolean, more: unknown[] = []) => validateLocalHybridDocument("Wnoszę.", { ...context(true), sourceAnswerMarked, auditEvents: [{ type, target, status: "BLOCKED" }, ...more] as never }).warnings.includes("SOURCE_SESSION_UNVERIFIED");
+      expect([shown(false), shown(true), shown(false, [{ type: "gate", target: "G39I_TURN_STATE", status: "BLOCKED" }])]).toEqual([false, true, true]);
     }
     expect(one("resource_read", "local-document:d1")).toContain("SOURCE_SESSION_BLOCKED_EVENT");
   });

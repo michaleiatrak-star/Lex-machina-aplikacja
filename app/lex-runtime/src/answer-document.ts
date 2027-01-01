@@ -22,7 +22,8 @@ const MAX_ANSWER_CHARS = 200_000;
 export function answerValidationContext(
   request: Pick<SessionExecutionRequest, "provider" | "model" | "primarySkill" | "documentAttachments">,
   result: { sessionId: string },
-  internal: SessionExecutionInternalState
+  internal: SessionExecutionInternalState,
+  answer?: string
 ): DocumentGenerationValidationContext {
   return {
     schemaVersion: 1,
@@ -35,6 +36,7 @@ export function answerValidationContext(
     ...(internal.caseReferences?.length ? { caseReferences: [...internal.caseReferences] } : {}),
     ...(internal.caseDates?.length ? { caseDates: [...internal.caseDates] } : {}),
     ...(internal.factAmounts?.length ? { factAmounts: [...internal.factAmounts] } : {}),
+    ...(answer === undefined ? {} : { sourceAnswerMarked: answer.includes("\u26a0") }),
     verificationRecords: internal.verificationRecords.map((record) => ({ ...record })),
     auditEvents: internal.auditEvents.map((event) => ({ ...event, ...(event.detail ? { detail: { ...event.detail } } : {}) }))
   };
