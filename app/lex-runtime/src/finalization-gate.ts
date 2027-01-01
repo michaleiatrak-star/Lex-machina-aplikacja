@@ -1889,6 +1889,17 @@ export class FinalizationGate {
       ];
       let claims = claimsOf(index + 1, lineText);
       const ownProvision = claims.length > 0;
+      // "Termin 60 dni jest potwierdzony. Wynika z dwóch przepisów:" and the provisions listed below it: those, not the one
+      // above (live court analysis 2027-01-01); the value must still stand in the wording of one of them.
+      if (!ownProvision && /:[\s*_]*$/u.test(lineText)) {
+        for (let below = index + 1, read = 0; below < lines.length && read < 5; below += 1) {
+          if (!lines[below]!.trim()) continue;
+          const listed = claimsOf(below + 1, lines[below]!);
+          if (!listed.length) break;
+          claims.push(...listed);
+          read += 1;
+        }
+      }
       // Proposed or quoted contract wording ("> 1. … w terminie 10 dni roboczych …", test przeglądu
       // umowy 2026-11-07): the parties' own terms, no claim about the law, unless it cites a provision.
       if (claims.length === 0 && (/^\s*>/u.test(lineText) || drafted.has(index))) return;
@@ -2375,6 +2386,40 @@ function caseMaterialMarkers(
   let out = text;
   for (const claim of claims) {
     out = out.replace(new RegExp(`(${escapeRegExp(claim)})\\s*⚠️?\\uFE0F?\\s*\\[NIEWERYFIKOWANE\\]`, "gu"), `$1 ${CASE_MATERIAL_MARKER_TEXT}`);
+  }
+  return out;
+}
+
+/**
+ * Rulings read in this turn in the court's own database: the documents themselves, not signatures their texts cite. A SAOS
+ * result or an open copy is a lead and never counts.
+ */
+export function officiallyReadRulings(results: readonly string[]): Set<string> {
+  const keys = new Set<string>();
+  for (const result of results) {
+    if (/"source"\s*:\s*"SAOS"|"origin"\s*:\s*"COPY"|"saosCopy"|"status"\s*:\s*"AMBIGUOUS"/iu.test(result)) continue;
+    for (const match of result.matchAll(/"signature"\s*:\s*"([^"]{5,60})"/gu)) keys.add(caseFileKey(match[1]!));
+    if (!result.trimStart().startsWith("{")) {
+      for (const reference of detectLegalReferences(result.trimStart().split("\n")[0]!)) if (reference.kind === "case") keys.add(caseFileKey(reference.claim));
+    }
+  }
+  keys.delete("");
+  return keys;
+}
+
+/**
+ * The plain mark the answer itself put at a ruling read in the court's own database: 🟨, as where the application marks it.
+ * It stayed ⚠️ and the answer explained that the registry covers the Supreme Court only (live court analysis 2027-01-01).
+ */
+export function officialAnchorsOfOwnMarks(text: string, read: ReadonlySet<string>): string {
+  if (!read.size) return text;
+  let out = text;
+  const claims = new Set(detectLegalReferences(text).filter((reference) => reference.kind === "case" && read.has(caseFileKey(reference.claim))).map((reference) => reference.claim));
+  for (const claim of claims) {
+    out = out.replace(
+      new RegExp(`(${escapeRegExp(claim)}(?![\\p{L}\\d])(?:\\]\\([^()\\s]*\\))?\\**(?:\\s*\\((?:\\[[^\\]\\n]*\\]\\([^()\\s]*\\)|[^()\\n]{1,60})\\))?\\**)\\s*⚠\\uFE0F?\\s*\\[NIEWERYFIKOWANE\\]`, "gu"),
+      `$1 ${OFFICIAL_ANCHOR_MARKER_TEXT}`
+    );
   }
   return out;
 }

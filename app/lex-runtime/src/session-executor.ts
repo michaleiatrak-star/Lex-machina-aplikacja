@@ -283,7 +283,7 @@ import { saosCovers, saosPrefetchPrompt, saosText, type SaosText } from "./court
 import { citedEthicsParagraphs, ethicsPrompt, readEthicsParagraphs } from "./courts/ethics-codes.js";
 import { recordParties, recordPartiesPrompt, subjectGoal, targetRecord } from "./record-parties.js";
 import { CASE_TEXT_BUDGET, LOCAL_CASE_TEXT_BUDGET, quotesForSignature } from "./case-law-texts.js";
-import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, unconfirmedRulings, unconfirmedRulingsPrompt, type LegalReferenceKind } from "./finalization-gate.js";
+import { officialAnchorsOfOwnMarks, officiallyReadRulings, addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, unconfirmedRulings, unconfirmedRulingsPrompt, type LegalReferenceKind } from "./finalization-gate.js";
 import { amountKeysIn } from "./amount-references.js";
 import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
 import { countryDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
@@ -7395,7 +7395,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // z powodu jednego powołania. Samo oznaczenie bez uzgodnienia zostawiało w wierszu ✅ obok
     // ⚠️ i bramka spójności blokowała turę (zrzuty testu 500: 8 takich tur).
     // A real signature with another ruling's date: ⚠️ at it instead of ✅ or 🟨.
-    let remarkedText = markCaseDates(reconciledAnswer.text, ledger);
+    let remarkedText = markCaseDates(officialAnchorsOfOwnMarks(reconciledAnswer.text, officiallyReadRulings(officialCaseLawTexts)), ledger);
     for (let round = 0; round < 2; round += 1) {
       const check = new FinalizationGate().evaluate(remarkedText, ledger);
       if (check.result !== "BLOCKED") break;
