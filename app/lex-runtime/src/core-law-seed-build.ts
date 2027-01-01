@@ -98,6 +98,12 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
   };
 }
 
+/** OpenVINO with the released models when the machine has them (LEX_OCR_ONNX_DIR): same text, read faster. */
+function buildOcr(): LocalPaddleOcrEngine {
+  const { LEX_OCR_ONNX_DIR: models, LEX_OCR_OV_DIR: runtime } = process.env;
+  return new LocalPaddleOcrEngine(models && runtime ? { persistent: true, workers: 1, acceleration: () => ({ env: { LEX_OCR_ACCEL: "openvino", LEX_OCR_ONNX_DIR: models, LEX_OCR_OV_DIR: runtime }, maxWorkers: 1 }) } : {});
+}
+
 const invoked = process.argv[1] && path.resolve(process.argv[1]).replace(/\.(ts|js)$/u, "") === path.resolve(new URL(import.meta.url).pathname).replace(/\.(ts|js)$/u, "");
 if (invoked) {
   const [corpus, seedDir] = process.argv.slice(2);
@@ -111,9 +117,9 @@ if (invoked) {
   const value = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] ?? null : null);
   const ocrPages = value("--ocr-pages");
   const report = await buildCoreLawSeed(corpus, seedDir, maxMinutes, fullCatalog, {
-    ocr: ocrPages ? new PreparedOcr(path.resolve(ocrPages), process.argv.includes("--ocr-read") ? new LocalPaddleOcrEngine() : null) : null,
+    ocr: ocrPages ? new PreparedOcr(path.resolve(ocrPages), process.argv.includes("--ocr-read") ? buildOcr() : null) : null,
     only: value("--only")?.split(",") ?? []
   });
   fs.writeFileSync(path.join(seedDir, "seed-report.json"), JSON.stringify({ builtAt: new Date().toISOString(), ...report }, null, 1));
-  process.stdout.write(`CORE_LAW_SEED acts=${report.acts} withText=${report.withText} withoutArticles=${report.withoutArticles.length} missing=${report.missing.length} newerTj=${report.newerConsolidated.length} minutes=${report.minutes}\n`);
+  process.stdout.write(`CORE_LAW_SEED acts=${report.acts} withText=${report.withText} withoutArticles=${report.withoutArticles.length} missing=${report.missing.length} newerTj=${report.newerConsolidated.length} minutes=${report.minutes}\n`, () => process.exit(0));
 }

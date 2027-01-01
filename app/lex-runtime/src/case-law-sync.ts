@@ -1674,7 +1674,7 @@ const UNREAD_SCANS_MAX = 5_000;
 const UNREAD_SCAN_TRIES = 4;
 const UNREAD_SCANS_A_RUN = 3;
 // Read again from the document's own address. The others ask for the user's session (NIL, RF, UOKIK) or have their own weekly reading (OSD).
-const READ_AGAIN: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["KNF", "RPO", "RIO", "URE", "UKE", "KRRIT", "DZU", "SEJM", "OSD", "RF"]);
+const READ_AGAIN: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["KNF", "RPO", "RIO", "URE", "UKE", "KRRIT", "DZU", "SEJM", "OSD", "RF", "ZUS"]);
 // A scan longer than OCR_MAX_PAGES takes hours: it does not hold the download, it is read after it.
 const LONG_SCAN_MAX_PAGES = 1_000;
 
@@ -1773,7 +1773,7 @@ async function findUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise
   if (sweep.finishedAt && ctx.now().getTime() - Date.parse(sweep.finishedAt) >= SCAN_RETRY_DAYS * 86_400_000) sweep = { after: `${source}:`, finishedAt: null };
   while (!sweep.finishedAt && !ctx.halted) {
     const { cards, last } = ctx.db.titleOnly(source, sweep.after, 2_000);
-    for (const card of cards) if (/\.(?:pdf|docx)$|[/?](?:attachment|item\.php)\b/iu.test(card.url ?? "") || (source === "SEJM" && card.sourceId.startsWith("druk:"))) noteUnreadScan(ctx.db, card);
+    for (const card of cards) if (/\.(?:pdf|docx)$|[/?](?:attachment|item\.php)\b|p_p_resource_id=getFile/iu.test(card.url ?? "") || (source === "SEJM" && card.sourceId.startsWith("druk:"))) noteUnreadScan(ctx.db, card);
     sweep = last ? { ...sweep, after: last } : { ...sweep, finishedAt: ctx.now().toISOString() };
     ctx.db.saveState(`${source}:UNREAD:SWEEP`, sweep);
     ctx.lastActivity = Date.now();

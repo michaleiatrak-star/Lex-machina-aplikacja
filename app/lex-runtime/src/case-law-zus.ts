@@ -130,11 +130,11 @@ export type ZusTextReaders = {
 };
 
 let officeExtractor: LocalOfficeDocumentTextExtractor | null = null;
-const docText = async (bytes: Uint8Array) => {
+export const docText = async (bytes: Uint8Array) => {
   officeExtractor ??= new LocalOfficeDocumentTextExtractor();
   return officeExtractor.extract(bytes, DOC_MEDIA_TYPE).catch(() => "");
 };
-const docImages = async (bytes: Uint8Array) => {
+export const docImages = async (bytes: Uint8Array) => {
   officeExtractor ??= new LocalOfficeDocumentTextExtractor();
   return officeExtractor.images(bytes, DOC_MEDIA_TYPE);
 };
