@@ -631,6 +631,14 @@ li.anomaly-error > strong {
   gap: var(--lx-space-2);
   font-weight: 400;
 }
+/* The published bases: names of sources are long and carry two counts, so two columns. */
+.case-law-published {
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+}
+.case-law-published-progress {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
 .case-law-package-actions {
   display: flex;
   flex-wrap: wrap;

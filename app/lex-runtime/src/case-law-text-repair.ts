@@ -27,3 +27,33 @@ const SIGN_IN_WORD = /(?<=\p{L})[³¹¿](?=\p{Ll})/gu;
 export function repairEncoding(text: string): string {
   return count(text, SIGN_IN_WORD) > 5 ? text.replace(/[¹¥æÆêÊ³£ñÑœŒŸ¿¯]/gu, (sign) => AS_LATIN1[sign]!) : text;
 }
+
+const PART = 3_000;
+
+/**
+ * How much of a held document's text is missing or unreadable, 0 to 1: none or its title alone, the teaser of another
+ * document kept in its place ("Czytaj więcej"), passages that lost their letters, a wrong encoding.
+ */
+export function textDamage(text: string | null, summary: string | null = null): number {
+  const body = (text ?? "").trim();
+  if (body.length < 40 || (body.length < 2_000 && body.length <= (summary ?? "").length + 60)) return 1;
+  if (body.length < 400 && /Czytaj więcej$/iu.test(body)) return 1;
+  let parts = 0;
+  let lost = 0;
+  for (let at = 0; at < body.length; at += PART, parts += 1) if (lettersLost(body.slice(at, at + PART))) lost += 1;
+  return Math.max(lost / parts, count(body, SIGN_IN_WORD) > 5 ? 0.5 : 0);
+}
+
+type Version = { text: string | null; summary: string | null; modified: string | null };
+
+/**
+ * Whether a document's other version (a package's) takes the place of the held one: a whole text for a damaged one, a
+ * newer state of the source, a fuller text. A fuller or sound held text never gives way to a poorer one.
+ */
+export function replacesHeld(held: Version, other: Version): boolean {
+  const [was, comes] = [textDamage(held.text, held.summary), textDamage(other.text, other.summary)];
+  const [size, newSize] = [(held.text ?? "").length, (other.text ?? "").length];
+  if (Math.abs(was - comes) > 0.001) return comes < was ? newSize >= size / 2 : false;
+  if (held.modified && other.modified && held.modified !== other.modified) return other.modified > held.modified;
+  return newSize > size * 1.02;
+}

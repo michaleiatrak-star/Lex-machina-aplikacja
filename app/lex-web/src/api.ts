@@ -4566,7 +4566,28 @@ export async function exportCaseLawPackageToFile(sources: string[], target: stri
   return payload as { path: string; filename: string; bytes: number };
 }
 
-export type CaseLawImportResult = { format: string | null; imported: number; skipped: number; invalid: number; sources: Record<string, number> };
+/** The ready bases published on GitHub, one per source, and the loading of those asked for. */
+export type PublishedPackage = { source: string; label: string; documents: number; withoutText: number; updatedAt: string | null; bytes: number; files: number; taken: boolean };
+export type PublishedProgress = {
+  state: "WAITING" | "DOWNLOADING" | "IMPORTING" | "DONE" | "STOPPED" | "FAILED";
+  files: number; filesDone: number; bytes: number; bytesDone: number;
+  imported: number; repaired: number; skipped: number; invalid: number; error: string | null;
+};
+type PublishedReply = { progress: Record<string, PublishedProgress>; server: CaseLawServerStatus };
+
+export function getPublishedBases(progressOnly = false): Promise<PublishedReply & { packages: PublishedPackage[] }> {
+  return json(`/api/case-law/published${progressOnly ? "?progress=1" : ""}`);
+}
+
+export function takePublishedBases(sources: string[]): Promise<PublishedReply> {
+  return json("/api/case-law/published", { method: "POST", body: JSON.stringify({ sources }) });
+}
+
+export function stopPublishedBases(): Promise<PublishedReply> {
+  return json("/api/case-law/published", { method: "POST", body: JSON.stringify({ stop: true }) });
+}
+
+export type CaseLawImportResult = { format: string | null; imported: number; repaired?: number; skipped: number; invalid: number; sources: Record<string, number> };
 
 export async function importCaseLawPackage(file: File): Promise<CaseLawImportResult & { server: CaseLawServerStatus }> {
   const response = await fetch(`${apiBase()}/api/case-law/import`, {

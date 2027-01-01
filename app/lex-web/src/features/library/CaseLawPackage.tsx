@@ -82,7 +82,8 @@ export function CaseLawPackage({
       onServer(result.server);
       onImported();
       setMessage(
-        t("Wczytano {imported}, pominięto {skipped} (już w bazie), błędnych wierszy {invalid}.", {
+        t("Wczytano {imported} (w tym naprawionych {repaired}), pominięto {skipped} (już w bazie), błędnych wierszy {invalid}.", {
+          repaired: result.repaired ?? 0,
           imported: result.imported,
           skipped: result.skipped,
           invalid: result.invalid

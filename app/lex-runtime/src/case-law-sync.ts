@@ -4528,6 +4528,13 @@ export function stopCaseLawBuild(source: string): boolean {
   return startedWith ? endBuild(source, startedWith) : building.delete(source);
 }
 
+/** Keeps a source's own runs away while a package of it is loaded; null when its batch is running. The result lets it go. */
+export function holdCaseLawSource(source: string): (() => void) | null {
+  if (running.has(source)) return null;
+  running.add(source);
+  return () => void running.delete(source);
+}
+
 /** Sources whose batch writes into the database now (deduplication answers BUSY meanwhile). */
 export function caseLawWritesInProgress(): string[] {
   return [...running];
