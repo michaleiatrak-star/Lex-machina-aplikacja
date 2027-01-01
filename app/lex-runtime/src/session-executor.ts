@@ -142,6 +142,7 @@ import {
   revalidateThreadEvidence,
   claimAct,
   THREAD_WORDING_CHARS,
+  carriedRulings,
   threadArticleKey,
   courtsInResult,
   threadLookup,
@@ -6901,6 +6902,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         automaticVerificationExecuted +=
           results.length;
       }
+      for (const record of carriedRulings(memory, ledger, releasedDraft.text)) ledger.add(record);
     };
     await verifyDraft();
 

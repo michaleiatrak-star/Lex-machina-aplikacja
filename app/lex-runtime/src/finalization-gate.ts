@@ -218,7 +218,7 @@ function actHoldingArticle(claim: string, borrowed: string, text: string, cache:
  * article is that code's (live replica 2026-12-22: read as act-less, it was marked ⚠️ and blocked the file).
  */
 const LIST_ITEM =
-  /\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|§|ust\.|pkt|lit\.|zd\.|art\.|,|oraz|lub|albo|w\s+zw\.\s+z|\d+[a-z]*(?:\^\d+)?|i|[a-z]\)?(?=[\s,]))/uy;
+  /\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|§|ust\.|pkt|lit\.|zd\.|art\.|,|oraz|lub|albo|w\s+zw\.\s+z|w\s+związku\s+z|\d+[a-z]*(?:\^\d+)?|i|[a-z]\)?(?=[\s,]))/uy;
 const CODE_TITLE =
   /\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.|roku)?\s*)?[–—-]?\s*(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW)(?![\p{L}])/uy;
 
@@ -236,6 +236,27 @@ function codeTitleIn(rest: string): string | null {
   }
   CODE_TITLE.lastIndex = at;
   return CODE_TITLE.exec(rest)?.[1] ?? null;
+}
+
+/**
+ * "art. 436 § 1 w zw. z art. 435 § 1 k.c.": the provisions one reads together are of the code that closes the chain.
+ * The automatic check read it so and verified art. 436 KC; the final gate saw a bare article and put "NIE SKŁADAĆ" at
+ * the head of a correct claim (live 2027-01-01).
+ */
+const READ_TOGETHER = /^(?:\s*(?:§|ust\.|pkt|lit\.|zd\.|i|,|oraz|\d+[a-z]?(?:\^\d+[a-z]?)?(?!\d)|[a-z]\)?(?=[\s,])))*\s+w\s+(?:zw\.|związku)\s+z\s+art\./u;
+const CODE_CLOSING = /\s+(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP|KKS|KKW|PPSA)(?![\p{L}\d])/uy;
+function codeReadTogether(after: string): string | null {
+  const rest = compactActAbbreviations(after.slice(0, 400).replace(STATUS_MARKERS, "")).slice(0, 300);
+  if (!READ_TOGETHER.test(rest.slice(0, 80))) return null;
+  let at = 0;
+  for (;;) {
+    CODE_CLOSING.lastIndex = at;
+    const code = CODE_CLOSING.exec(rest)?.[1];
+    if (code) return code;
+    LIST_ITEM.lastIndex = at;
+    if (!LIST_ITEM.test(rest)) return null;
+    at = LIST_ITEM.lastIndex;
+  }
 }
 
 function codeTitleAfter(reference: DetectedLegalReference): string | null {
@@ -296,6 +317,8 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     const closing = found && !ACT_JUST_BEFORE.test(reference.lineText.slice(0, found.index)) ? codeClosingList(reference.lineText.slice(found.index + found[0].length)) : null;
     const underParagraphs = (code: string) => CODE_ACT.test(code) && /^art\.?\s*\S+\s+ust(?:\.|\s)/iu.test(written);
     if (closing && !underParagraphs(closing)) return { ...reference, claim: `${reference.claim} ${closing}`, span: written };
+    const together = found && !ACT_JUST_BEFORE.test(reference.lineText.slice(0, found.index)) ? codeReadTogether(reference.lineText.slice(found.index + found[0].length)) : null;
+    if (together && !underParagraphs(together)) return { ...reference, claim: `${reference.claim} ${together}`, span: written };
     if (found && fundamentalRights && CHARTER_ALONE.test(reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, ""))) {
       return { ...reference, claim: `${reference.claim} KPP`, span: written };
     }
@@ -2656,7 +2679,9 @@ export function softenRemainingBlockers(
   // On a line the gate objects to, only the ✅ markers of that line's own VERIFIED provisions stay.
   const owned = new Map<number, Set<string>>();
   for (const finding of report.findings) {
-    if ((finding.status !== "VERIFIED" && (finding.status !== "MISSING_VERIFICATION_MARKER" || finding.wrongDate)) || finding.record?.status !== "VERIFIED") continue;
+    // A mismatch too: the foreign marker goes, the verified provision keeps its own (live claim 2027-01-01: a ruling
+    // without a record left art. 405 KC, read in ELI, "unverified" at the head of the file).
+    if (finding.wrongDate || finding.record?.status !== "VERIFIED" || (finding.status !== "VERIFIED" && !BLOCKING_FINDINGS.has(finding.status))) continue;
     const marker = expectedVerificationMarker(finding.record);
     if (marker) owned.set(finding.reference.line, (owned.get(finding.reference.line) ?? new Set()).add(marker));
   }
@@ -2672,7 +2697,7 @@ export function softenRemainingBlockers(
     if (own && (lines[line - 1] ?? "").includes(own)) continue;
     // A reference read and verified whose ✅ only is missing gets it: never "not confirmed in case-law databases" beside
     // a ruling the same answer lists as verified (objection of 2026-12-26: III CZP 42/04, art. 481 KC).
-    if (own && finding.status === "MISSING_VERIFICATION_MARKER" && !finding.wrongDate) {
+    if (own && !finding.wrongDate) {
       lines[line - 1] = withOwnMark(lines[line - 1] ?? "", finding.reference.span ?? finding.reference.claim, own);
       continue;
     }
