@@ -2493,23 +2493,21 @@ export class CoreLawIndex {
         (options.force ||
           !state.checkedAt ||
           this.now() - Date.parse(state.checkedAt) >= this.checkAfterMs());
-      if (downloaded && !checkDue && !upgrade) {
-        // Pobrany inną drogą (np. nowelizacja ściągnięta przy sprawdzaniu t.j.): bez stanu
-        // akt na liście wyglądałby na niepobrany (DU/2026/184 przy t.j. 2023/501).
-        if (!state.fetchedAt) {
-          Object.assign(state, {
-            title: held!.title,
-            status: held!.status,
-            textSource: held!.textSource,
-            articleCount: unitCount(held!),
-            fetchedAt: held!.fetchedAt,
-            currentEli: state.currentEli ?? ref.eli
-          });
-          this.state.acts[ref.eli] = state;
-          this.saveState();
-        }
-        continue;
+      // Pobrany inną drogą (np. nowelizacja ściągnięta przy sprawdzaniu t.j.): bez stanu akt na liście wyglądałby na
+      // niepobrany (DU/2026/184 przy t.j. 2023/501), także gdy w tym samym przebiegu przypada jego sprawdzenie.
+      if (held && !state.fetchedAt) {
+        Object.assign(state, {
+          title: held.title,
+          status: held.status,
+          textSource: held.textSource,
+          articleCount: unitCount(held),
+          fetchedAt: held.fetchedAt,
+          currentEli: state.currentEli ?? ref.eli
+        });
+        this.state.acts[ref.eli] = state;
+        this.saveState();
       }
+      if (downloaded && !checkDue && !upgrade) continue;
       this.scansWait = Boolean(ref.plain) && !options.only?.includes(ref.eli);
       this.plainAct = Boolean(ref.plain);
       if (!downloaded && !options.force && !(state.scanWaits && this.ocr?.holdsFile?.(state.scanWaits)) && !FORMER_NO_TEXT.test(state.unavailable ?? "") && !(state.ocrFailed && state.ocrFailed.since !== OCR_READING_RULE) && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;

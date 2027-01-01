@@ -308,6 +308,22 @@ describe("core law index", () => {
     expect(eli.requested).toHaveLength(2);
   });
 
+  it("gives a text held without an entry its title and date also when its check falls in the same run", async () => {
+    const store = tempDir("lex-core-held-");
+    const start = Date.parse("2026-09-23T12:00:00Z");
+    await downloadedIndex(store, start);
+    const file = path.join(store, "index.json");
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    delete saved.acts["DU/2025/383"];
+    fs.writeFileSync(file, JSON.stringify(saved));
+    const { index: again } = later(store, start + DAY, {});
+    await again.refresh({ force: true });
+    const act = again.summaries().find((item) => item.eli === "DU/2025/383")!;
+    expect(act.title).toContain("Kodeks karny");
+    expect(act.fetchedAt).not.toBeNull();
+    expect(act.articleCount).toBeGreaterThan(0);
+  });
+
   it("reads the consolidated text from PDF when ELI serves an empty text.html", async () => {
     const eli = fakeEli({ emptyKkHtml: true });
     const index = new CoreLawIndex(tempDir("lex-core-store-"), eli.fetcher as never, eli.pdf as never, () => Date.parse("2026-09-23T12:00:00Z"), 0);
