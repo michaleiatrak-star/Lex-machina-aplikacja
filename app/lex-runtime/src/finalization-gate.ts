@@ -569,6 +569,9 @@ export function citedAbbreviation(after: string): string | null {
   return null;
 }
 
+const TERM_CHANGED_TO = /(?<!\p{L})(?:wydłuż|przedłuż|skróc|podwyższ|podnies|obniż|zmien)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:do|na)\s+\**$/iu;
+const TERM_FITS = /^\**\s+(?:mieści|mieszczą)\s+się\s+w\s/iu;
+
 const APP_CONTROL_NOTE = /^\s*⚠️?\uFE0F?\s*Kontrola aplikacji:/u;
 
 // Units after the article number in a ledger claim ("art. 35 ust. 3 Prawa budowlanego" -> the act
@@ -1951,6 +1954,9 @@ export class FinalizationGate {
           const clause = `${lineText.slice(from, amount.start).split(/[;.]\s/u).at(-1)!}${lineText.slice(amount.start, to < 0 ? undefined : to).split(/[;.]\s/u)[0]!}`;
           if (statuteClaimsInLine(cell).length === 0 && !/ustaw|przepis|kodeks|przedawni/iu.test(clause)) continue;
         }
+        // "Ustawowy termin na odpowiedź wydłużony do 12 miesięcy", "30 dni mieści się w limicie 60 dni": the term the proposed
+        // contract sets, compared with the law; the law's own value beside it is checked (live contract 2027-01-01).
+        if (draftedTerms.has(amount.key) && (TERM_CHANGED_TO.test(lineText.slice(0, amount.start)) || TERM_FITS.test(lineText.slice(amount.end)))) continue;
         // The sentence around the value: a statute named in the next one says nothing about it.
         const before = lineText.slice(0, amount.start).split(/(?<=[.;?!])\s+(?=[\p{Lu}*])/u).at(-1)!;
         const sentence = `${before}${lineText.slice(amount.start).split(/(?<=[^\d][.;?!])\s+(?=[\p{Lu}*])/u)[0]!}`;

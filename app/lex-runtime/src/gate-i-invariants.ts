@@ -312,10 +312,11 @@ function entryWithoutConsolidation(record: VerificationRecord): boolean {
       /minimalnego wynagrodzenia za pracę oraz wysokości minimalnej stawki godzinowej/iu.test((record.evidence ?? "").slice(0, 600)) || /^o\s+zmianie(?!\p{L})/iu.test(record.actDescriptor?.title?.trim() ?? ""));
 }
 
-function temporalFreshness(
+/** Confirmed provisions whose act was not checked for later amendments or repeal. */
+export function withoutCurrencyCheck(
   records:
     readonly VerificationRecord[]
-): GateICheck {
+): { statutory: VerificationRecord[]; invalid: VerificationRecord[] } {
   const statutory =
     records.filter(
       (record) =>
@@ -353,6 +354,14 @@ function temporalFreshness(
       }
     );
 
+  return { statutory, invalid };
+}
+
+function temporalFreshness(
+  records:
+    readonly VerificationRecord[]
+): GateICheck {
+  const { statutory, invalid } = withoutCurrencyCheck(records);
   return {
     id:
       "TEMPORAL_FRESHNESS",

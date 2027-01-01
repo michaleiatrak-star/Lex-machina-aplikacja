@@ -53,5 +53,7 @@ describe("a term of the proposed contract in its table of changes", () => {
     expect(open("30 dni od otrzymania faktury; odsetki ustawowe zamiast kary")).toEqual([]);
     expect(open("termin 45 dni od otrzymania faktury")).toHaveLength(1);
     expect(open("termin ustawowy 30 dni od otrzymania faktury")).toHaveLength(1);
+    expect(open("Ustawowy termin zapłaty skrócony do 30 dni")).toEqual([]);
+    expect(open("termin zapłaty 30 dni mieści się w ustawowym terminie 60 dni")).toEqual([expect.stringContaining("60")]);
   });
 });

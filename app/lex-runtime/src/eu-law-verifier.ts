@@ -221,7 +221,21 @@ async function sparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
   return rows;
 }
 
+// Cellar leaves a question hanging at random: the same one took 0.5 s and 32 s within a minute (2027-01-01), and the
+// check of later amendments to the GDPR was lost. Not answered in five seconds, it is asked once more beside the first.
+const SECOND_ASK_MS = 5_000;
 async function askSparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
+  const first = askOnce(fetcher, query);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<"SLOW">((resolve) => { timer = setTimeout(() => resolve("SLOW"), SECOND_ASK_MS); });
+  const quick = await Promise.race([first, slow]).finally(() => clearTimeout(timer));
+  if (quick !== "SLOW") return quick;
+  return Promise.any([first, askOnce(fetcher, query)]).catch((error: unknown) => {
+    throw error instanceof AggregateError ? error.errors[0] : error;
+  });
+}
+
+async function askOnce(fetcher: EuFetch, query: string): Promise<SparqlRows> {
   const response = await fetcher(SPARQL, {
     method: "POST",
     headers: { Accept: "application/sparql-results+json", "Content-Type": "application/x-www-form-urlencoded" },

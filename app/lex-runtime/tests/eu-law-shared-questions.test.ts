@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { euActState } from "../src/eu-law-verifier.js";
 
 const answer = (query: string) => JSON.stringify({ results: { bindings: query.includes("act_consolidated") ? [{ c: { value: "02016R0679-20160504" } }] : [{ inforce: { value: "true" }, title: { value: "RODO" } }] } });
@@ -25,5 +25,25 @@ describe("questions about an EU act", () => {
     const down = server(2);
     await expect(euActState(down.fetcher, "32016R0679")).rejects.toThrow("504");
     expect((await euActState(down.fetcher, "32016R0679"))?.inForce).toBe(true);
+  });
+  it("left hanging, are asked a second time beside the first", async () => {
+    vi.useFakeTimers();
+    try {
+      let asked = 0;
+      const fetcher = (async (_url: unknown, init?: { body?: unknown }) => {
+        const query = new URLSearchParams(String(init?.body)).get("query")!;
+        asked += 1;
+        if (asked === 1) return new Promise<Response>(() => undefined);
+        return new Response(answer(query), { status: 200 });
+      }) as never;
+      const state = euActState(fetcher, "32016R0679");
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(asked).toBe(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect((await state)?.inForce).toBe(true);
+      expect(asked).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

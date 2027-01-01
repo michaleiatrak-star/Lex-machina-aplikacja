@@ -244,6 +244,7 @@ import {
 } from "./guide-session-state.js";
 import {
   evaluateGateIInvariants,
+  withoutCurrencyCheck,
   type GateIInvariantReport,
   citedClaim,
   onlyAnchoredRulings
@@ -8098,6 +8099,13 @@ export class SafeSessionExecutor implements SessionExecutor {
         const old = finalization.findings.flatMap(({ record }) =>
           record?.status === "VERIFIED" && record.temporalMode === "CURRENT" && Date.now() - Date.parse(record.freshnessCheckedAt ?? "") > FRESHNESS_MAX_AGE_MS ? [record.freshnessCheckedAt!] : []);
         return old.length ? [`ELI teraz nie odpowiada: aktualność części przepisów sprawdzono ostatnio ${old.sort()[0]!.slice(0, 10)} — przed użyciem sprawdź, czy od tego dnia nie weszła w życie nowelizacja`] : [];
+      })(),
+      // The wording was read, the act's later changes not: said with the provisions, or the header alone said "nie jest
+      // kompletna" with nothing to look for (live contract 2027-01-01).
+      ...(() => {
+        const cited = finalization.findings.flatMap(({ record }) => (record ? [record] : []));
+        const unchecked = [...new Set(withoutCurrencyCheck(cited).invalid.map((record) => record.claim))];
+        return unchecked.length ? [`brzmienie odczytano, ale źródło nie odpowiedziało, czy akt później zmieniono lub uchylono: ${unchecked.slice(0, 6).join(", ")}${unchecked.length > 6 ? " i inne" : ""} — sprawdź aktualność tych przepisów`] : [];
       })(),
       // A blocked citation gate named at the top (point 9), not only in the audit.
       ...(() => {

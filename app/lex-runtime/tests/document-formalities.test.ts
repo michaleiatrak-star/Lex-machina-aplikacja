@@ -20,6 +20,13 @@ describe("contracts", () => {
     expect(missing(contract("UMOWA O DZIEŁO", work, { sign: `${list}\n\n${attachments}` }))).toContain("miejsce na podpis");
   });
 
+  it("ends the contract at the application's mark, above the table of changes", () => {
+    const changes = "\n\n=== KONIEC TEKSTU UMOWY ===\n\n## Wykaz zmian\n\n| Miejsce | Zmiana |\n|---|---|\n" + Array.from({ length: 30 }, (_, index) => `| § ${index + 1} | zmieniono brzmienie ustępu |`).join("\n");
+    const signs = "Zamawiający: ………………………………\n\nWykonawca: ………………………………";
+    expect(missing(`=== TEKST UMOWY ===\n\n${contract("UMOWA O DZIEŁO", work, { sign: signs })}${changes}`)).toEqual([]);
+    expect(missing(`=== TEKST UMOWY ===\n\n${contract("UMOWA O DZIEŁO", work, { sign: "" })}${changes}`)).toContain("miejsce na podpis");
+  });
+
   it("accepts a complete contract and names each missing element", () => {
     expect(documentFormalities(contract("UMOWA O DZIEŁO", work))).toEqual({ kind: "umowa", missing: [], form: [] });
     expect(missing(contract("UMOWA O DZIEŁO", [work[0]!, "Strony współpracują przy wykonaniu dzieła."]))).toEqual([expect.stringMatching(/wynagrodzenie/)]);

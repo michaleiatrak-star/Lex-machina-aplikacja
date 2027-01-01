@@ -670,6 +670,9 @@ const PARTIES_CLAUSE = /zwan\p{L}+\s+(?:dalej|w\s+dalszej)|zawart\p{L}+\s+(?:w\s
 /** Divided into paragraphs, or a numbered text that names its parties: a chapter of an analysis with such a title is neither. */
 const divided = (body: string): boolean => (body.match(UNIT) ?? []).length >= 3 || ((body.match(NUMBERED) ?? []).length >= 3 && PARTIES_CLAUSE.test(body));
 
+// The application's own mark under a drafted contract: the table of changes below it is no part of the contract.
+const endsDocument = (line: string): boolean => AFTER_LETTER.test(line) || /^=== KONIEC TEKSTU UMOWY/u.test(line);
+
 /** The document of an answer or a file, from its title to the notes below it; null when it is no document of a known kind. */
 function documentIn(text: string): { doc: Doc; notes: string; rule: Rule } | null {
   const lines = text.replace(/\r\n?/gu, "\n").split("\n");
@@ -682,7 +685,7 @@ function documentIn(text: string): { doc: Doc; notes: string; rule: Rule } | nul
     // "# Umowa o dzieło nr 14/2025: ocena z pozycji Wykonawcy" is an opinion on that contract, not a contract without its
     // parties (live analysis 2026-12-31).
     if (!rule || /(?::|,|\s[–—-])\s*(?:analiz|ocen|opini|uwag|raport|przegląd|omówien|porównan|streszczen|audyt)/iu.test(line)) continue;
-    const end = lines.findIndex((next, index) => index > at && AFTER_LETTER.test(plain(next)));
+    const end = lines.findIndex((next, index) => index > at && endsDocument(plain(next)));
     const body = lines.slice(at + 1, end < 0 ? undefined : end).map(plain).join("\n");
     // A section of an analysis with such a name, or a mention, is no document: it has paragraphs or the operative words.
     if (rule.shape === "STATEMENT" ? body.length < 150 || !rule.words!.test(body) : body.length < 400 || !divided(body)) continue;
@@ -693,7 +696,7 @@ function documentIn(text: string): { doc: Doc; notes: string; rule: Rule } | nul
   // A contract under a name of its own: the parties conclude it and it is divided into paragraphs.
   const at = lines.findIndex((line) => /^\s{0,3}#{1,2}\s+\p{Lu}/u.test(line) || (capitals(plain(line)) && plain(line).length > 3));
   if (at >= 0 && !/[.?!:;,]$|(?<!\p{L})(?:analiz|opini|raport|ocen|porównani|uwag)/iu.test(plain(lines[at]!))) {
-    const end = lines.findIndex((next, index) => index > at && AFTER_LETTER.test(plain(next)));
+    const end = lines.findIndex((next, index) => index > at && endsDocument(plain(next)));
     const body = lines.slice(at + 1, end < 0 ? undefined : end).map(plain).join("\n");
     if ((body.match(UNIT) ?? []).length >= 3 && /zawart\p{L}+[^\n]{0,80}(?:po)?między/iu.test(body.slice(0, 1_500))) {
       const title = plain(lines[at]!);
