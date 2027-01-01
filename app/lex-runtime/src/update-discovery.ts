@@ -169,8 +169,10 @@ function chooseAssets(
         .filter((asset): asset is VerifiedReleaseAsset => Boolean(asset))
     : [];
 
-  // macOS: the online .pkg of the same release (the Windows .exe never applies).
-  const installer = process.platform === "darwin"
+  // macOS: the online .pkg, Linux: the .deb of the same release (the Windows .exe never applies).
+  const installer = process.platform === "linux"
+    ? assets.find((asset) => /lex.?machina.*linux.*\.deb$/i.test(asset.name))
+    : process.platform === "darwin"
     ? assets.find((asset) => /lex.?machina.*macos.*online.*\.pkg$/i.test(asset.name)) ??
       assets.find((asset) => /lex.?machina.*macos.*\.pkg$/i.test(asset.name) && !/offline/i.test(asset.name))
     // Windows: the online installer only. The offline package (1.5 GB, a self-extracting

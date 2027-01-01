@@ -14,6 +14,7 @@ describe("release version", () => {
     expect(version).toMatch(/^\d+\.\d+\.\d+$/u);
     const found = {
       "installer/macos-release-source.json": json("installer/macos-release-source.json").applicationVersion,
+      "installer/linux-release-source.json": json("installer/linux-release-source.json").applicationVersion,
       "installer/windows-release-source.json": json("installer/windows-release-source.json").applicationVersion,
       "installer/macos/distribution.xml": /<pkg-ref id="pl\.lexmachina\.desktop" version="([^"]+)"/u.exec(read("installer/macos/distribution.xml"))?.[1],
       "lex-version.yaml": /^application_version:\s*"([^"]+)"/mu.exec(read("lex-version.yaml"))?.[1],

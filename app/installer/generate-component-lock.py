@@ -1,6 +1,6 @@
-"""Component lock for the macOS install (same schema as generate-component-lock.ps1).
+"""Component lock for the macOS and Linux installs (same schema as generate-component-lock.ps1).
 
-The code (app, corpus, workers, sidecar) is inside the app bundle and the
+The code (app, corpus, workers, sidecar) is inside the app bundle (Linux: /usr/lib) and the
 downloaded components (node, python, models) in the components root; the lock
 lives in the components root. Paths under node/, python/ and models/ belong to
 the components root, all other paths to the code root (runtime_sidecar.rs).
@@ -95,7 +95,7 @@ def main() -> int:
         "installerInputs": {name: manifest["runtime"][name] for name in ("node", "python")},
         "status": "INSTALLED_COMPONENT_LOCK",
         "applicationVersion": manifest.get("applicationVersion", "UNKNOWN"),
-        "target": "macos-arm64",
+        "target": manifest.get("target", "macos-arm64"),
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "sourceRepository": "michaleiatrak-star/Lex-Machina",
         "networkRequiredAtInstall": True,

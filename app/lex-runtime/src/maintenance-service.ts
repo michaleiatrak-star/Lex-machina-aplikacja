@@ -1146,6 +1146,10 @@ export class MaintenanceService {
     }
     // The desktop verifies the staged package again immediately before installing it.
     const macos = process.platform === "darwin";
+    // Linux: the package manager installs the .deb (administrator's password), from the release page.
+    if (process.platform === "linux" && /\.deb$/i.test(status.installer.name)) {
+      throw new Error("APPLICATION_UPDATE_MANUAL_INSTALL_REQUIRED");
+    }
     if (macos ? !/\.pkg$/i.test(status.installer.name) : this.installerVerifier.ready?.() === false) {
       throw new Error("APPLICATION_UPDATE_MANUAL_INSTALL_REQUIRED");
     }

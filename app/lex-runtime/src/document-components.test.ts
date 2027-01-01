@@ -30,7 +30,7 @@ describe("on-demand document components", () => {
   });
 });
 
-it.skipIf(process.platform !== "darwin")("runs the fixed local installer once and waits for its verified result", async () => {
+it.skipIf(process.platform === "win32")("runs the fixed local installer once and waits for its verified result", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const path = await import("node:path");
@@ -41,7 +41,7 @@ it.skipIf(process.platform !== "darwin")("runs the fixed local installer once an
     mkdirSync(path.join(root, "bootstrap"));
     writeFileSync(path.join(root, "release-source.json"), JSON.stringify({ applicationVersion: "1" }));
     writeFileSync(path.join(root, "base-component-lock.json"), JSON.stringify({ applicationVersion: "1" }));
-    writeFileSync(path.join(root, "bootstrap/macos-online-bootstrap.sh"), `#!/bin/bash\nset -e\nsleep 0.15\nfor name in PP-LCNet_x1_0_doc_ori UVDoc PP-LCNet_x1_0_textline_ori PP-OCRv6_medium_det PP-OCRv6_medium_rec; do mkdir -p "$2/models/paddle/official_models/$name"; touch "$2/models/paddle/official_models/$name/inference.pdiparams" "$2/models/paddle/official_models/$name/inference.yml"; done\nfor name in tokenize ner pretrain; do mkdir -p "$2/models/stanza/pl/$name"; touch "$2/models/stanza/pl/$name/model.pt"; done\nprintf '{"applicationVersion":"1","setupTier":"full"}' > "$2/component-lock.json"\n`);
+    writeFileSync(path.join(root, `bootstrap/${process.platform === "darwin" ? "macos" : "linux"}-online-bootstrap.sh`), `#!/bin/bash\nset -e\nsleep 0.15\nfor name in PP-LCNet_x1_0_doc_ori UVDoc PP-LCNet_x1_0_textline_ori PP-OCRv6_medium_det PP-OCRv6_medium_rec; do mkdir -p "$2/models/paddle/official_models/$name"; touch "$2/models/paddle/official_models/$name/inference.pdiparams" "$2/models/paddle/official_models/$name/inference.yml"; done\nfor name in tokenize ner pretrain; do mkdir -p "$2/models/stanza/pl/$name"; touch "$2/models/stanza/pl/$name/model.pt"; done\nprintf '{"applicationVersion":"1","setupTier":"full"}' > "$2/component-lock.json"\n`);
     const components = new DocumentComponents();
     expect(components.status().phase).toBe("missing");
     expect(components.beginDocumentRequest()).toBeNull();

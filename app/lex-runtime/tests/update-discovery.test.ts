@@ -186,6 +186,7 @@ describe("GitHub release update discovery", () => {
           asset("Lex-Machina-99.0.0-macOS-arm64-Online.pkg", "a"),
           asset("Lex-Machina-99.0.0-Offline-x64-Setup.exe", "e"),
           asset("Lex-Machina-99.0.0-Online-x64-Setup.exe", "b"),
+          asset("Lex-Machina-99.0.0-Linux-x64.deb", "9"),
           asset("SHA256SUMS.txt", "c")
         ]
       }]), { status: 200 });
@@ -199,6 +200,8 @@ describe("GitHub release update discovery", () => {
     });
     const expected = process.platform === "darwin"
       ? "Lex-Machina-99.0.0-macOS-arm64-Online.pkg"
+      : process.platform === "linux"
+      ? "Lex-Machina-99.0.0-Linux-x64.deb"
       : "Lex-Machina-99.0.0-Online-x64-Setup.exe";
     expect(result.installer?.name).toBe(expected);
   });

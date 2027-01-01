@@ -1,4 +1,4 @@
-"""Synthetic macOS installation tests. No real downloads, Keychain or user data."""
+"""Synthetic macOS and Linux installation tests (each on its own system). No real downloads, Keychain or user data."""
 import hashlib
 import json
 import os
@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 INSTALLER = Path(__file__).resolve().parent
+SCRIPT = 'macos-online-bootstrap.sh' if sys.platform == 'darwin' else 'linux-online-bootstrap.sh'
 
 class BootstrapTests(unittest.TestCase):
     def setUp(self):
@@ -19,7 +20,7 @@ class BootstrapTests(unittest.TestCase):
         self.root = self.base / 'components with spaces'
         self.code.mkdir(); self.root.mkdir()
         bootstrap = self.code / 'bootstrap'; bootstrap.mkdir()
-        for name in ('macos-online-bootstrap.sh', 'macos-component-state.py', 'macos-model-state.py', 'generate-component-lock.py'):
+        for name in (SCRIPT, 'macos-component-state.py', 'macos-model-state.py', 'generate-component-lock.py'):
             shutil.copy(INSTALLER / name, bootstrap / name)
         (bootstrap / 'verify-python-package-set.py').write_text('import os,sys\nsys.exit(int(os.environ.get("TEST_PACKAGES_FAIL", "0")))\n')
         (bootstrap / 'prefetch-release-models.py').write_text('''import os,sys
@@ -51,7 +52,7 @@ exec '{sys.executable}' "$@"
         for kind in ('tokenize','ner','pretrain'):
             p=self.root/'models/stanza/pl'/kind/'default.pt';p.parent.mkdir(parents=True,exist_ok=True);p.write_text('valid')
         manifest={'applicationVersion':'0.1.70','runtime':{'node':{'version':'24.21.0','sha256':'a'*64,'url':'https://invalid.test/node'},'python':{'version':'3.13.16','sha256':'b'*64,'url':'https://invalid.test/python'}},'models':{'paddle':self.names}}
-        (self.code/'release-source.json').write_text(json.dumps(manifest))
+        (self.code/'release-source.json').write_text(json.dumps(manifest,indent=2))
         (self.code/'release-requirements.txt').write_text('')
         self.bin=self.base/'bin';self.bin.mkdir()
         self.executable(self.bin/'curl', '#!/bin/bash\necho "UNEXPECTED_DOWNLOAD" >&2\nexit 99\n')
@@ -61,7 +62,7 @@ exec '{sys.executable}' "$@"
     def executable(self,path,text):
         path.parent.mkdir(parents=True,exist_ok=True);path.write_text(text);path.chmod(0o755)
     def run_bootstrap(self, **env):
-        return subprocess.run(['/bin/bash',str(self.code/'bootstrap/macos-online-bootstrap.sh'),str(self.code),str(self.root)],env={**os.environ,'PATH':str(self.bin)+':'+os.environ['PATH'],**env},capture_output=True,text=True,timeout=30)
+        return subprocess.run(['/bin/bash',str(self.code/'bootstrap'/SCRIPT),str(self.code),str(self.root)],env={**os.environ,'PATH':str(self.bin)+':'+os.environ['PATH'],**env},capture_output=True,text=True,timeout=30)
     def test_ready_installation_downloads_nothing_even_without_optional_model(self):
         for _ in range(2):
             result=self.run_bootstrap()
