@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { COURT_BASE } from "../src/courts/court-base-data.js";
 import { COURT_BASE_AMENDMENTS } from "../src/courts/court-base-amendments.js";
 import { amendmentsInForce, applyCourtAmendments, regionalCourt, type CourtBase } from "../src/courts/court-base.js";
+
+// The base takes the amendments in force on the day it is loaded: loaded here as on the day before the first of them.
+vi.hoisted(() => vi.setSystemTime(new Date("2026-12-31T12:00:00Z")));
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const copy = (): CourtBase => JSON.parse(JSON.stringify(COURT_BASE)) as CourtBase;
 
