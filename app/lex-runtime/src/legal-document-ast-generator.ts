@@ -415,7 +415,8 @@ export function unverifiedOnlySession(result: SessionResult): boolean {
     !(result.audit.missing?.length) &&
     (result.audit.violations ?? []).every((violation) => violation === "blocked_event_present") &&
     !(result.workflow?.missingResources.length) &&
-    result.blockedReferences.length > 0 &&
+    // None listed: the only marked references are the case's own signatures, amounts or terms, which the list leaves out.
+    // Refused for that, a finished letter went to the model twice, the whole prompt anew each time (live lawsuit 2027-01-01).
     result.blockedReferences.every((reference) => UNVERIFIED_STATUSES.has(reference.status)) &&
     events.every((event) => event.status !== "BLOCKED" || verificationOnlyBlock(event))
   );
@@ -819,7 +820,9 @@ export class LegalDocumentAstGenerator {
           // Why the saved draft needed the model after all (codes only, no text of the letter).
           console.warn(
             "PRESET_MARKUP_FALLBACK",
-            `status=${result.status} finalization=${result.finalization} audit=${result.audit.result}${parseError ? ` parse=${parseError}` : ""}`,
+            `status=${result.status} finalization=${result.finalization} audit=${result.audit.result}${parseError ? ` parse=${parseError}` : ""}` +
+              ` missing=${(result.audit.missing ?? []).slice(0, 4).join("|")} violations=${(result.audit.violations ?? []).slice(0, 4).join("|")}` +
+              ` refused=${(result[SESSION_EXECUTION_INTERNAL]?.auditEvents ?? []).filter((event) => event.status === "BLOCKED").slice(0, 6).map((event) => `${event.type}:${String(event.target).slice(0, 60)}`).join("|")}`,
             (result.blockedReferences ?? []).slice(0, 8).map((reference) => reference.status).join(",")
           );
           preset = null;
@@ -839,7 +842,7 @@ export class LegalDocumentAstGenerator {
       ) {
         const warned = warningDraftSession(result);
         if (!warned && !unverifiedOnlySession(result)) throw blockedSessionDiagnostic(result);
-        if (!request.acceptUnverified) {
+        if (!request.acceptUnverified && (warned || result.blockedReferences.length > 0)) {
           // The same decision as at the export gate: a draft with these references named.
           throw new ExportGateBlockedError(
             "READY_DOCUMENT_EXPORT_GATE_BLOCKED",
@@ -980,7 +983,7 @@ export class LegalDocumentAstGenerator {
         if (result.status !== "DRAFT_PRESENTABLE" || result.finalization !== "PASS" || result.audit.result !== "PASS" || !result.answer) {
           const warned = warningDraftSession(result);
           if (!warned && !unverifiedOnlySession(result)) throw blockedSessionDiagnostic(result);
-          if (!request.acceptUnverified) {
+          if (!request.acceptUnverified && (warned || result.blockedReferences.length > 0)) {
             throw new ExportGateBlockedError(
               "READY_DOCUMENT_EXPORT_GATE_BLOCKED",
               [warned ? "DRAFT_WARNINGS_REQUIRE_HUMAN_DECISION" : "UNVERIFIED_REFERENCE_REQUIRES_HUMAN_DECISION"],

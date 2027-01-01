@@ -17,8 +17,11 @@ const SN = JSON.stringify({
   tresc: "Udział w składzie sądu neosędziów nie powoduje automatycznie nieważności orzeczenia; konieczna jest ocena okoliczności konkretnej sprawy."
 });
 class SnOnly extends LegalFederationToolRuntime {
+  constructor(private readonly filler = "") {
+    super();
+  }
   override async runTools(calls: NormalizedToolCall[]): Promise<NormalizedToolResult[]> {
-    return calls.map((call) => ({ tool_use_id: call.id, content: SN }));
+    return calls.map((call) => ({ tool_use_id: call.id, content: this.filler ? JSON.stringify({ ...JSON.parse(SN), uzasadnienie: this.filler }) : SN }));
   }
 }
 const WRONG = "Uchwała SN I KZP 3/24 (siedmiu sędziów): każde orzeczenie wydane z udziałem neosędziów jest nieważne.";
@@ -26,7 +29,7 @@ const RIGHT = "Uchwała SN I KZP 3/24 (siedmiu sędziów): udział neosędziów 
 const verdict = (claim: string, quote: string, reason?: string) =>
   JSON.stringify({ verdicts: [{ signature: "I KZP 3/24", topic: "MATCH", claim, reason: reason ?? (claim === "SUPPORTED" ? "Zgodne z uchwałą." : "Uchwała stwierdza odwrotnie."), quote }] });
 
-async function run(options: { correction: string; secondVerdict: string; firstQuote?: string; firstReason?: string }) {
+async function run(options: { correction: string; secondVerdict: string; firstQuote?: string; firstReason?: string; filler?: string }) {
   const calls: ProviderStreamParams[] = [];
   const judged: ProviderStreamParams[] = [];
   const providers = new ProviderRegistry();
@@ -47,7 +50,7 @@ async function run(options: { correction: string; secondVerdict: string; firstQu
       return { fullText: String(received.messages.at(-1)?.content).startsWith("KONTROLA ZGODNOŚCI Z PYTANIEM") ? options.correction : WRONG };
     }
   });
-  const result = await new SafeSessionExecutor(registry, new ProviderGateway(providers), undefined, undefined, undefined, new SnOnly()).execute({
+  const result = await new SafeSessionExecutor(registry, new ProviderGateway(providers), undefined, undefined, undefined, new SnOnly(options.filler)).execute({
     query: "Na SN wyszukaj orzeczenia dotyczącego neosędziów",
     provider: "openai",
     model: "account/openai/default",
@@ -92,4 +95,15 @@ describe("semantic check of a cited judgment in a turn", () => {
     });
     expect(calls.some((call) => String(call.messages.at(-1)?.content).startsWith("KONTROLA ZGODNOŚCI Z PYTANIEM"))).toBe(true);
   });
+
+  it("a long ruling doubted on its excerpt is read whole before it is marked (live lawsuit 2027-01-01)", async () => {
+    const filler = Array.from({ length: 300 }, (_, index) => `Zdanie porządkowe numer ${index} opisuje przebieg rozprawy przed sądem.`).join(" ") + " Ostatnie zdanie uzasadnienia.";
+    const settled = await run({ correction: RIGHT, filler, secondVerdict: verdict("SUPPORTED", "konieczna jest ocena okoliczności konkretnej sprawy") });
+    expect(settled.judged).toHaveLength(2);
+    expect(String(settled.judged[0]!.messages[0]!.content)).not.toContain("Zdanie porządkowe numer 150 ");
+    expect(String(settled.judged[1]!.messages[0]!.content)).toContain("Zdanie porządkowe numer 150 ");
+    expect(settled.result.answer).not.toContain("⚠️ Kontrola aplikacji: I KZP 3/24");
+    const stillWrong = await run({ correction: RIGHT, filler, secondVerdict: verdict("UNSUPPORTED", "nie powoduje automatycznie nieważności orzeczenia") });
+    expect(stillWrong.result.answer).toContain("⚠️ Kontrola aplikacji: I KZP 3/24");
+  }, 60_000);
 });

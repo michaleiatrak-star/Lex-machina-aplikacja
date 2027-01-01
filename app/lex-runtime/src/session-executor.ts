@@ -394,7 +394,7 @@ import { answerContractLines, answerLetterLines, answerLetterMarkup, contractTex
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { keepReadFigures, readFiguresText } from "./read-figures.js";
 import { earlierCountedKeys, earlierNoticeRates, earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
-import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
+import { AUTHORITY_RULE, FULL_READING_CHARS, secondReading, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
 import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
 import { chooseProvisions, questionLanguage, statuteRouting, statuteWords } from "./national-rag/own-language.js";
@@ -6944,7 +6944,20 @@ export class SafeSessionExecutor implements SessionExecutor {
         // A local model judges too (2026-11-09: without it Bielik's claims passed on the lexical check only).
         if (!documents.length) return null;
         try {
-          return parseSemanticVerdicts(await judge(JUDGE_SYSTEM, semanticJudgePrompt(topic, documents, { roles: true })), documents);
+          const check = parseSemanticVerdicts(await judge(JUDGE_SYSTEM, semanticJudgePrompt(topic, documents, { roles: true })), documents);
+          // A local model's window does not take a whole ruling.
+          const again = request.model.startsWith("local/") ? [] : secondReading(check, documents);
+          if (!again.length) return check;
+          const whole = await Promise.all(again.map(async (document) => {
+            try {
+              return parseSemanticVerdicts(await judge(JUDGE_SYSTEM, semanticJudgePrompt(topic, [document], { roles: true, budget: FULL_READING_CHARS })), [document]).verdicts;
+            } catch {
+              return [];
+            }
+          }));
+          const reread = whole.flat();
+          const settled = new Set(reread.map((verdict) => verdict.signature));
+          return { verdicts: [...check.verdicts.filter((verdict) => !settled.has(verdict.signature)), ...reread], rejected: check.rejected.filter((signature) => !settled.has(signature)) };
         } catch {
           return null;
         }

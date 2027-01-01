@@ -32,4 +32,12 @@ describe("a roman numeral is no name (replica 2026-12-22)", () => {
     const entity = { type: "person", canonical: "Tom III", gender: "m1", number: "sg", forms: { NOM: form("Tom III"), GEN: form("Toma III") } };
     expect(surnameMentions("III. Istotność wniosków. Pozwany III.", [entity] as never, () => false)).toEqual([]);
   });
+
+  it("a heading's number and a common word that is also a surname are no person (live lawsuit 2027-01-01)", async () => {
+    const recognizer = { recognize: async (text: string) => [...text.matchAll(/I\. Pożyczka|I\. Nowak|Pożyczka(?= ze)/gu)].map((match) => ({ start: match.index!, end: match.index! + match[0].length, kind: "PERSON" as const, value: match[0], confidence: 0.9, source: "AUTO" as const })) };
+    const pseudonymizer = new LocalPolishPseudonymizer(new PseudonymizationVault(), recognizer as never);
+    const draft = "### I. Pożyczka z 10 marca 2025 r.\n\nPozwany nie zwrócił pożyczki.\n\n### II. Pożyczka ze stycznia 2026 r.";
+    expect((await pseudonymizer.pseudonymize(draft)).text).toBe(draft);
+    expect((await pseudonymizer.pseudonymize("I. Nowak zeznał, że zapłacił. II część zeznań dalej.")).text).not.toContain("Nowak");
+  });
 });
