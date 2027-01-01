@@ -99,7 +99,10 @@ export function validateLocalHybridDocument(
   // "A step was stopped by a check" stood under a complete contract with one unconfirmed term in its list of changes
   // (live run 2026-12-31): references left unconfirmed are named as that, a step really stopped as before.
   const blocked = context.auditEvents.filter((event) => event.status === "BLOCKED");
-  if (blocked.some((event) => !verificationOnlyBlock(event))) found.push("SOURCE_SESSION_BLOCKED_EVENT");
+  // A source that refused one look-up (a court's page, an act, a register) stops no step: the work went on, and what it
+  // left unconfirmed carries its own ⚠️ (a complete lease, live run 2027-01-01).
+  const refusedLookUp = (event: AuditEvent) => event.type === "tool_decision" || (event.type === "resource_read" && event.target.startsWith("core-law:"));
+  if (blocked.some((event) => !verificationOnlyBlock(event) && !refusedLookUp(event))) found.push("SOURCE_SESSION_BLOCKED_EVENT");
   else if (blocked.length && !context.acceptedUnverifiedSource) found.push("SOURCE_SESSION_UNVERIFIED");
   if (
     context.usedDocumentContext &&

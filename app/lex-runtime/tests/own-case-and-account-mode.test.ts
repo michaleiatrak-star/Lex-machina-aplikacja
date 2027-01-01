@@ -69,6 +69,13 @@ describe("HYBRID-VAL before the file warns instead of refusing (2026-11-20)", ()
     expect(hybridWarningTexts(report.warnings)[1]).toContain("bez potwierdzenia w źródle");
     const stopped = { ...context(true), auditEvents: [{ type: "resource_read", target: "shared/BRAK.md", status: "BLOCKED" } as never] };
     expect(validateLocalHybridDocument("Wnoszę.", stopped).warnings).toContain("SOURCE_SESSION_BLOCKED_EVENT");
+    // One refused look-up in a source stops no step; an unread document of the case does.
+    const one = (type: string, target: string) => validateLocalHybridDocument("Wnoszę.", { ...context(true), auditEvents: [{ type, target, status: "BLOCKED" } as never] }).warnings;
+    for (const [type, target] of [["tool_decision", "federated-legal:eurlex"], ["resource_read", "core-law:DU/2026/795"]] as const) {
+      expect(one(type, target)).not.toContain("SOURCE_SESSION_BLOCKED_EVENT");
+      expect(one(type, target)).toContain("SOURCE_SESSION_UNVERIFIED");
+    }
+    expect(one("resource_read", "local-document:d1")).toContain("SOURCE_SESSION_BLOCKED_EVENT");
   });
 
   it("only an empty document is refused", () => {
