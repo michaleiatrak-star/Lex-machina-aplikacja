@@ -2433,6 +2433,17 @@ export function verifiedLedgerMarkers(ledger: VerificationLedger): Set<string> {
   );
 }
 
+/**
+ * The mark of a verified source on its line. In a table row it stands at the source it marks: in the last cell it read
+ * as a mark of "wysoka" or "★★★" (live court analysis 2026-12-31); there only when the row does not name the source
+ * word for word.
+ */
+function withOwnMark(line: string, claim: string | undefined, marker: string): string {
+  if (!/\|\s*$/u.test(line)) return `${line.trimEnd()} ${marker}`;
+  const placed = claim ? insertMarkersAfterClaims(line, new Map([[1, [{ claim, marker }]]])) : line;
+  return placed !== line ? placed : line.replace(/\s*\|\s*$/u, ` ${marker} |`);
+}
+
 export function addMissingVerificationMarkers(
   text: string,
   report: FinalizationReport,
@@ -2442,6 +2453,7 @@ export function addMissingVerificationMarkers(
   )
 ): string {
   const byLine = new Map<number, Set<string>>();
+  const claimed = new Map<string, string>();
   const mismatched = new Set<number>();
   for (const finding of report.findings) {
     if (finding.status !== "MISSING_VERIFICATION_MARKER" && finding.status !== "VERIFICATION_MARKER_MISMATCH") continue;
@@ -2450,6 +2462,7 @@ export function addMissingVerificationMarkers(
     const marker = finding.record ? expectedVerificationMarker(finding.record) : null;
     if (!marker) continue;
     byLine.set(finding.reference.line, (byLine.get(finding.reference.line) ?? new Set()).add(marker));
+    claimed.set(`${finding.reference.line}|${marker}`, finding.reference.span ?? finding.reference.claim);
     if (finding.status === "VERIFICATION_MARKER_MISMATCH") mismatched.add(finding.reference.line);
   }
   if (byLine.size === 0) return text;
@@ -2474,10 +2487,7 @@ export function addMissingVerificationMarkers(
     const current = lines[line - 1] ?? "";
     const missing = [...markers].filter((marker) => !current.includes(marker));
     if (missing.length === 0) continue;
-    const insert = missing.join(" ");
-    lines[line - 1] = /\|\s*$/u.test(current)
-      ? current.replace(/\s*\|\s*$/u, ` ${insert} |`)
-      : `${current.trimEnd()} ${insert}`;
+    lines[line - 1] = missing.reduce((text, marker) => withOwnMark(text, claimed.get(`${line}|${marker}`), marker), current);
   }
   return lines.join("\n");
 }
@@ -2501,6 +2511,8 @@ function caseMarkerFor(reference: DetectedLegalReference): string {
 }
 export const UNCONFIRMED_CASE_EVIDENCE_MARKER_TEXT = "⚠️ [NIEWERYFIKOWANE: brak potwierdzenia w tekście orzeczenia]";
 export const UNSUPPORTED_CASE_PROPOSITION_MARKER_TEXT = "⚠️ [NIEWERYFIKOWANE: teza nie wynika z tekstu orzeczenia]";
+/** No check says the sentence is unsupported, and the quotation beside it is the ruling's own text: only that sentence is open. */
+export const UNCHECKED_CASE_PROPOSITION_MARKER_TEXT = "⚠️ [NIEWERYFIKOWANE: cytat zgodny; zdania przed nim nie porównano z orzeczeniem]";
 
 const BLOCKING_FINDINGS = new Set<FinalizationFinding["status"]>([
   "MISSING_LEDGER_RECORD",
@@ -2535,8 +2547,8 @@ export function softenRemainingBlockers(
   const lines = text.split(/\r?\n/u);
   const marked = new Set<string>();
   const evidence = [
-    ...report.caseQuoteFindings.filter((item) => item.status !== "VERIFIED").map((item) => ({ line: item.line, token: new RegExp(`✅\\s*\\[CASE-QUOTE:${item.evidenceHash}\\]`, "gu"), record: item.record, claim: false, marker: UNCONFIRMED_CASE_EVIDENCE_MARKER_TEXT })),
-    ...report.caseSupportFindings.filter((item) => item.status !== "SUPPORTED").map((item) => ({ line: item.line, token: new RegExp(`🔗\\s*\\[CASE-SUPPORT:${item.evidenceHash}\\]`, "gu"), record: item.record, claim: true, marker: UNSUPPORTED_CASE_PROPOSITION_MARKER_TEXT }))
+    ...report.caseQuoteFindings.filter((item) => item.status !== "VERIFIED").map((item) => ({ line: item.line, token: new RegExp(`✅\\s*\\[CASE-QUOTE:${item.evidenceHash}\\]`, "gu"), record: item.record, claim: false, open: false, marker: UNCONFIRMED_CASE_EVIDENCE_MARKER_TEXT })),
+    ...report.caseSupportFindings.filter((item) => item.status !== "SUPPORTED").map((item) => ({ line: item.line, token: new RegExp(`🔗\\s*\\[CASE-SUPPORT:${item.evidenceHash}\\]`, "gu"), record: item.record, claim: true, open: item.status === "MISSING_CASE_SUPPORT_LEDGER", marker: UNSUPPORTED_CASE_PROPOSITION_MARKER_TEXT }))
   ];
   for (const item of evidence) {
     const current = lines[item.line - 1] ?? "";
@@ -2546,7 +2558,8 @@ export function softenRemainingBlockers(
       continue;
     }
     item.token.lastIndex = 0;
-    const next = current.replace(item.token, item.marker);
+    const unchecked = item.open && verbatim(current) && /„[^”]{30,}”/u.test(current);
+    const next = current.replace(item.token, unchecked ? UNCHECKED_CASE_PROPOSITION_MARKER_TEXT : item.marker);
     if (next !== current) {
       lines[item.line - 1] = next;
       marked.add(item.record?.caseSignature ?? item.record?.claim ?? "cytat z orzeczenia");
@@ -2572,8 +2585,7 @@ export function softenRemainingBlockers(
     // A reference read and verified whose ✅ only is missing gets it: never "not confirmed in case-law databases" beside
     // a ruling the same answer lists as verified (objection of 2026-12-26: III CZP 42/04, art. 481 KC).
     if (own && finding.status === "MISSING_VERIFICATION_MARKER" && !finding.wrongDate) {
-      const current = lines[line - 1] ?? "";
-      lines[line - 1] = /\|\s*$/u.test(current) ? current.replace(/\s*\|\s*$/u, ` ${own} |`) : `${current.trimEnd()} ${own}`;
+      lines[line - 1] = withOwnMark(lines[line - 1] ?? "", finding.reference.span ?? finding.reference.claim, own);
       continue;
     }
     const claim = finding.reference.span ?? finding.reference.claim;
@@ -2676,6 +2688,7 @@ export function tidyEvidenceMarkers(text: string): string {
     .split("\n")
     .map((line) => {
       // The proposition's marker once, at the end of the line.
+      if (line.includes(UNCHECKED_CASE_PROPOSITION_MARKER_TEXT)) line = `${line.split(UNCHECKED_CASE_PROPOSITION_MARKER_TEXT).map((part) => part.replace(/[ \t]+$/u, "")).join("").trimEnd()} ${UNCHECKED_CASE_PROPOSITION_MARKER_TEXT}`;
       if (line.includes(proposition)) line = `${line.split(proposition).map((part) => part.replace(/[ \t]+$/u, "")).join("").trimEnd()} ${proposition}`;
       if (!line.includes(marker)) return line;
       const bare = line.split(marker).map((part, index, parts) => (index < parts.length - 1 ? part.replace(/[ \t]+$/u, "") : part)).join("");
