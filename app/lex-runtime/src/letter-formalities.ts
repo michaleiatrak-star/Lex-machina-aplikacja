@@ -57,7 +57,8 @@ const CRIME_REPORT = /zawiadomieni\p{L}*\s+o\s+(?:\p{L}+\s+){0,4}(?:przestęp|po
 
 type Letter = { above: string; header: string; title: string; body: string; whole: string; court: string };
 
-export const plain = (line: string): string => line.replace(/^\s{0,3}(?:#{1,6}\s+|>\s?)/u, "").replace(/\*\*|__/gu, "").replace(/<br\s*\/?>|&nbsp;/giu, " ").replace(/^\s*\|\s*|\s*\|\s*$/gu, "").trim();
+// "________" is a place to sign or to fill in, not two marks of bold.
+export const plain = (line: string): string => line.replace(/^\s{0,3}(?:#{1,6}\s+|>\s?)/u, "").replace(/\*\*|(?<!_)__(?!_)/gu, "").replace(/<br\s*\/?>|&nbsp;/giu, " ").replace(/^\s*\|\s*|\s*\|\s*$/gu, "").trim();
 export function capitals(line: string): boolean {
   const letters = [...line.replace(/\[[^\]]*\]/gu, "")].filter((char) => /\p{L}/u.test(char));
   return letters.length >= 5 && line.length <= 200 && letters.filter((char) => char === char.toLocaleUpperCase("pl")).length / letters.length >= 0.85;

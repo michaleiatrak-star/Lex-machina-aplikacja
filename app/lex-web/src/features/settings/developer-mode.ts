@@ -397,6 +397,10 @@ function withoutCheckpointTables(lines: string[]): string[] {
       const rows = lines.slice(index + 2, end);
       if (rows.length > 2 && rows.every((row) => CHECKPOINT_ROW.test(row)) && !rows.some((row) => /⛔|❌|⚠️/u.test(row))) {
         index = end - 1;
+        // "## Ślad kroków" opened the table and stood alone without it (live contract 2027-01-01).
+        let heading = out.length - 1;
+        while (heading >= 0 && !out[heading]!.trim()) heading -= 1;
+        if (heading >= 0 && HEADING_ONLY.test(out[heading]!) && /krok|etap|checkpoint|ślad|przebieg/iu.test(out[heading]!)) out.splice(heading);
         continue;
       }
     }

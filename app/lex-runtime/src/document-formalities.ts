@@ -29,8 +29,14 @@ const has = (doc: Doc, pattern: RegExp): boolean => pattern.test(doc.whole);
 
 /** Both parties sign on their own lines or under their role names. */
 const SIGN_ROLES = /^(?:[|\s_.…-]*(?:Zamawiając|Wykonawc|Wynajmując|Najemc|Sprzedając|Sprzedawc|Kupując|Zleceniodawc|Zleceniobiorc|Pożyczkodawc|Pożyczkobiorc|Pracodawc|Pracownik|Licencjodawc|Licencjobiorc|Darczyńc|Obdarowan|Poręczyciel|Wierzyciel|Dłużnik|Administrator|Procesor|Podmiot\s+przetwarzając|Usługodawc|Usługobiorc|Zlecając|Wydzierżawiając|Dzierżawc|Strona|Przyjmując|Zbywc|Nabywc|Cedent|Cesjonariusz|Finansując|Korzystając|Twórc|Autor|Ujawniając|Otrzymując|Udostępniając|Odbiorc|Inwestor|Podwykonawc|Wspólni|Partner|Franczyzodawc|Franczyzobiorc|Agent|Dając)\p{L}*[^\p{L}\n]*){1,3}/u;
+// "ZAMAWIAJĄCY: ________": a party's name or role with the place to sign, on its line.
+const SIGN_LINE = /^[|\s*]*\p{Lu}[^\n|]{0,60}?[:|\s]\s*(?:_{5,}|\.{5,}|…{2,})[|\s*_.…]*$/u;
 function contractSigned(doc: Doc): boolean {
   const lines = doc.body.split("\n").filter((line) => line !== "");
+  // The parties sign under the last paragraph; the attachments written out after them may run for pages, and the contract
+  // with its two signature lines was told it had none (live contract 2027-01-01).
+  const last = lines.findLastIndex((line) => /^[\s*#]*§\s*\d+/u.test(line));
+  if (last >= 0 && lines.slice(last).some((line) => SIGN_LINE.test(line))) return true;
   return signed(doc.body) || /podpis(?:y|ano)?\s+(?:stron|:)|(?:…|\.{3}|_){4,}/iu.test(lines.slice(-40).join("\n")) || lines.slice(-20).some((line) => line.length <= 90 && SIGN_ROLES.test(line));
 }
 

@@ -8115,7 +8115,9 @@ export class SafeSessionExecutor implements SessionExecutor {
         const failing = blocked.filter((name) => !(anchored.length && name === names.CASE_SIGNATURES));
         const read = anchored.length ? [`orzeczenia oznaczone 🟨 (${anchored.slice(0, 6).join(", ")}${anchored.length > 6 ? " i inne" : ""}) pobrano z bazy sądu, ale ich tezy nie potwierdzono dosłownym cytatem — przeczytaj je przed powołaniem`] : [];
         if (!failing.length) return read;
-        const failed = [...new Set(open.filter((finding) => !finding.reference.lineText.includes("⚠️") && !anchored.includes(finding.reference.claim)).map((finding) => finding.reference.claim))];
+        // Those marked ⚠️ are named as well: the mark may stand in a control line the reader's view leaves out (live
+        // contract 2027-01-01).
+        const failed = [...new Set(open.filter((finding) => !anchored.includes(finding.reference.claim) && citedClaim(finding)).map((finding) => finding.reference.claim))];
         return [...read, `kontrola ${failing.join(", ")} nie przeszła — sprawdź ${failed.length ? `${failed.slice(0, 6).join(", ")}${failed.length > 6 ? " i inne" : ""} oraz miejsca oznaczone ⚠️` : "oznaczone miejsca"}, zanim oprzesz się na odpowiedzi lub złożysz pismo`];
       })(),
       ...(statusConsistencyBlocked ? ["ten sam przepis ma w odpowiedzi różne oznaczenia weryfikacji — przyjmij ostrożniejsze (⚠️)"] : []),

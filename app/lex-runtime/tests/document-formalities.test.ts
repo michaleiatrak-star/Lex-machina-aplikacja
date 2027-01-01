@@ -13,6 +13,13 @@ const contract = (title: string, paragraphs: string[], o: { parties?: string; si
 
 describe("contracts", () => {
   const work = ["Przedmiotem umowy jest wykonanie strony internetowej.", "Wynagrodzenie wynosi 5 000 zł brutto."];
+  it("finds the signature lines above attachments written out in full", () => {
+    const attachments = "Załącznik nr 2 – harmonogram\n\n" + Array.from({ length: 60 }, (_, index) => `Zadanie ${index + 1}: opis czynności wykonawcy.`).join("\n");
+    const list = "Załączniki stanowią część umowy:\n- załącznik nr 1 – opis,\n- załącznik nr 2 – harmonogram.";
+    expect(missing(contract("UMOWA O DZIEŁO", work, { sign: `${list}\n\nZAMAWIAJĄCY: ________________________\n\nWYKONAWCA: ________________________\n\n${attachments}` }))).toEqual([]);
+    expect(missing(contract("UMOWA O DZIEŁO", work, { sign: `${list}\n\n${attachments}` }))).toContain("miejsce na podpis");
+  });
+
   it("accepts a complete contract and names each missing element", () => {
     expect(documentFormalities(contract("UMOWA O DZIEŁO", work))).toEqual({ kind: "umowa", missing: [], form: [] });
     expect(missing(contract("UMOWA O DZIEŁO", [work[0]!, "Strony współpracują przy wykonaniu dzieła."]))).toEqual([expect.stringMatching(/wynagrodzenie/)]);
