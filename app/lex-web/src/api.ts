@@ -2115,7 +2115,7 @@ export type CaseRecordView = {
   matrices: Array<{
     kind: "ZEZNANIA" | "DOKUMENTY";
     at: string;
-    rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord?: boolean; cells: Array<{ record: string; values: string[] }> }>;
+    rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord?: boolean; settle?: string[]; cells: Array<{ record: string; values: string[] }> }>;
   }>;
   // The court analysis's fact-norm and strategic matrices, kept from the chat's answers.
   analysisMatrices?: Array<{ kind: "FAKT_NORMA" | "STRATEGICZNA"; at: string; columns: string[]; rows: string[][]; notes: Array<{ label: string; text: string }> }>;

@@ -5,11 +5,14 @@
 // then the application checks every quote against the record, drops what it cannot find, and
 // lays the facts out: topic × attribute × record, a difference marked where the values differ.
 // Word matching (witness-statements.ts testimonyMatrix) stays the fallback.
+import { SETTLE_FIELDS, SETTLE_REQUEST, settleKind, type SettleKind } from "./facts-to-settle.js";
 import { continuesPipeline } from "./pleading-standard.js";
 import { transliteratedName } from "./witness-statements.js";
 import type { WitnessStatement } from "./witness-statements.js";
 
-export type DescribedFact = { topic: string; attribute: string; value: string; record: string; quote: string; documentId: string; chunkIndex: number };
+export type DescribedFact = { topic: string; attribute: string; value: string; record: string; quote: string; documentId: string; chunkIndex: number;
+  // A fact the pleading may not pass over in silence (facts-to-settle.ts): its kind and whose conduct it is.
+  settle?: SettleKind; who?: string };
 // inRecord: one document gives this attribute two values that do not say the same (a witness changing
 // the hour within one protocol): a difference too, though there is no second document (test 2026-12-20).
 export type FactRow = { topic: string; attribute: string; cells: Array<{ record: string; facts: DescribedFact[] }>; differs: boolean; inRecord?: boolean };
@@ -88,7 +91,9 @@ export function verifiedFacts(reply: string, statements: readonly WitnessStateme
       dropped += 1;
       continue;
     }
-    facts.push({ topic, attribute, value, record, quote, documentId: source.documentId, chunkIndex: source.chunkIndex });
+    const settle = settleKind(item.waga);
+    const who = settle ? String(item.kto ?? "").trim().slice(0, 80) : "";
+    facts.push({ topic, attribute, value, record, quote, documentId: source.documentId, chunkIndex: source.chunkIndex, ...(settle ? { settle } : {}), ...(who ? { who } : {}) });
   }
   return { facts, dropped };
 }
@@ -420,7 +425,8 @@ export function recordFactRequest(record: string, units: readonly WitnessStateme
     `Jesteś asystentem prawnika. Etap 2 budowy macierzy faktów: opisz, co ${scope === "witness" ? "świadek zeznał w tym protokole" : "stwierdza ten dokument"} o każdym temacie z listy.`,
     "Używaj DOKŁADNIE nazw tematów i cech z listy, żeby fakty z różnych dokumentów dało się porównać; nowy temat tylko wtedy, gdy ważnego faktu nie da się przypisać do żadnego z listy. Temat, o którym dokument nie mówi, pomiń.",
     "Ustalenie, ocenę i twierdzenie zapisz jako osobne cechy. Wypowiedź z zaimkiem przypisz do tematu poprzedniej. Gdy dokument powołuje się na inny dokument albo dowód, cecha „dokument powołany”; gdy mówi, skąd wie, cecha „źródło wiedzy”. Pomiń pouczenia, nagłówki i dane adresowe. Nie dodawaj faktów spoza dokumentu.",
-    'Zwróć WYŁĄCZNIE wiersze JSON, jeden obiekt w wierszu: {"temat": "...", "cecha": "...", "wartosc": "najwyżej 12 słów", "cytat": "DOSŁOWNY fragment dokumentu, min. 3 słowa"}'
+    ...(scope === "documents" ? [SETTLE_REQUEST] : []),
+    `Zwróć WYŁĄCZNIE wiersze JSON, jeden obiekt w wierszu: {"temat": "...", "cecha": "...", "wartosc": "najwyżej 12 słów", "cytat": "DOSŁOWNY fragment dokumentu, min. 3 słowa"}${scope === "documents" ? SETTLE_FIELDS : ""}`
   ].join("\n");
   const user = [
     "Tematy i cechy:",
@@ -552,7 +558,8 @@ export function coverageRequest(part: string, units: readonly WitnessStatement[]
     "Jesteś asystentem prawnika. KONTROLA POKRYCIA macierzy faktów: z tego dokumentu (albo jego części) nie opisano dotąd żadnego faktu, a materiału nie wolno pominąć.",
     "Przeczytaj go jeszcze raz w całości. Opisz każdy fakt istotny dla tematów z listy; zdarzenie, oświadczenie albo informację ważną dla sprawy, której nie da się przypisać do tematu, zapisz pod nowym tematem.",
     `Tylko gdy dokument naprawdę nie zawiera żadnego faktu do tematów (np. sama koperta, pouczenie, potwierdzenie odbioru), zwróć jeden wiersz {"brak": "${NO_FACTS_ANSWER}", "powod": "czego dotyczy dokument, najwyżej 15 słów"}.`,
-    'Fakty zwróć WYŁĄCZNIE jako wiersze JSON, jeden obiekt w wierszu: {"temat": "...", "cecha": "...", "wartosc": "najwyżej 12 słów", "cytat": "DOSŁOWNY fragment dokumentu, min. 3 słowa"}'
+    SETTLE_REQUEST,
+    `Fakty zwróć WYŁĄCZNIE jako wiersze JSON, jeden obiekt w wierszu: {"temat": "...", "cecha": "...", "wartosc": "najwyżej 12 słów", "cytat": "DOSŁOWNY fragment dokumentu, min. 3 słowa"}${SETTLE_FIELDS}`
   ].join("\n");
   const user = ["Tematy i cechy:", ...topics.map((topic) => `- ${topic.topic}: ${topic.attributes.join(", ") || "(cechy według treści)"}`), "", `## ${part}`, unitList(units, part)].join("\n");
   return { system, user };

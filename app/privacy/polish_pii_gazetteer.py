@@ -247,6 +247,38 @@ def lettered_row(text: str, start: int, surname: str) -> bool:
     return len(letters) >= 3 and (before in letters or after in letters)
 
 
+# What a single letter labels: "część A", "pkt B", "wariant C", "budynek D".
+LETTER_LABEL = re.compile(
+    r"(?<![\w])(?:częś(?:ć|ci|cią)|cz\.|punk(?:t|tu|cie|tem)|pkt\.?|lit\.?|liter(?:a|y|ą|ze|ę)|poz\.?|pozycj\w{1,3}|zał\.?|załącznik\w{0,3}|"
+    r"wariant\w{0,3}|wersj\w{1,2}|etap\w{0,3}|faz(?:a|y|ie|ę|ą)|grup(?:a|y|ie|ę|ą)|kategori\w{1,2}|klas(?:a|y|ie|ę|ą)|typ(?:u|ie|em)?|rodzaj\w{0,3}|"
+    r"stref(?:a|y|ie|ę|ą)|sekcj\w{1,2}|segmen\w{1,4}|sektor\w{0,3}|blok(?:u|iem)?|budyn\w{2,5}|klat(?:ka|ki|ce|kę|ką)|hal(?:a|i|ę|ą)|lokal(?:u|em)?|"
+    r"działk\w{1,2}|działce|tabel(?:a|i|ę|ą)|kolumn(?:a|y|ie|ę|ą)|rysun\w{2,4}|moduł\w{0,3}|zadani\w{1,3}|pakie\w{1,3}|zestaw\w{0,3}|"
+    r"seri\w{1,2}|sal(?:a|i|ę|ą)|poziom\w{0,3}|aneks\w{0,3}|podpunk\w{1,4}|tom(?:u|ie|em)?|rubry\w{2,3}|wiersz\w{0,3})\s+$",
+    re.IGNORECASE,
+)
+
+
+def letter_ends_sentence(text: str, start: int, surname: str, end: int) -> bool:
+    """ "ilości z części A. Cen nie sprawdzałam": the letter names a part and its dot ends the sentence.
+
+    Masked as an initial and a surname, it took the object out of the sentence. Only a letter after the
+    thing it labels, then a common noun few persons bear, which the same letter does not
+    introduce elsewhere: "w budynku A. Kowalski widział" and "w lokalu C. Lis zeznał" stay persons.
+    """
+    if not re.match(r"[A-Z]\.\s", text[start:]) or not LETTER_LABEL.search(text[max(0, start - 30) : start]):
+        return False
+    if sum(surname_base.default_base().counts(surname) or (0,)) >= 1000:
+        return False
+    if not any(tag.startswith("subst:") and not set(types) & {"imię", "nazwisko", "nazwa_geograficzna"}
+               for _s, _e, (_o, _lemma, tag, types, _q) in ANALYZER.analyse(surname.lower())):
+        return False
+    name = re.compile(rf"(?<![\w.]){re.escape(text[start])}\.\s?{re.escape(surname)}(?![\w])")
+    return not any(
+        match.start() != start and not LETTER_LABEL.search(text[max(0, match.start() - 30) : match.start()])
+        for match in name.finditer(text)
+    )
+
+
 def surname_keys(word: str, in_surname_position: bool = False) -> set[str]:
     """Keys shared by every case form of a surname.
 
@@ -639,7 +671,8 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
     for match in re.finditer(rf"(?<![\w.])(?:[{UPPER}]\.\s?){{1,2}}\s?([{UPPER}][^\W\d_]+(?:-[{UPPER}][^\W\d_]+)?)", text):
         surname = match.group(1)
         g, s, u, c, geo, _ = word_class(surname)
-        if s and (opens_heading(text, match.start(), surname, match.end()) or lettered_row(text, match.start(), surname)):
+        if s and (opens_heading(text, match.start(), surname, match.end()) or lettered_row(text, match.start(), surname)
+                  or letter_ends_sentence(text, match.start(), surname, match.end())):
             continue
         if (s or u) and not any(match.start() < be and bs < match.end() for bs, be in blocked + spans):
             spans.append((match.start(), match.end()))

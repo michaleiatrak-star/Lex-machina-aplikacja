@@ -216,6 +216,7 @@ export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refre
                           <td>
                             {row.attribute}
                             {row.differs ? <strong> {row.inRecord ? t("(różnica w tym samym dokumencie)") : t("(różnica)")}</strong> : null}
+                            {row.settle?.length ? <strong> {t("(do rozliczenia w piśmie: {kinds})", { kinds: row.settle.map((kind) => t(kind.toLowerCase())).join(", ") })}</strong> : null}
                           </td>
                           {records.map((name) => (
                             <td key={name}>{row.cells.find((cell) => cell.record === name)?.values.join("; ") ?? "—"}</td>
