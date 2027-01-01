@@ -35,8 +35,8 @@ describe("a true quotation of a ruling", () => {
   it("a claim next to a true quotation keeps its warning", () => {
     const claim = `SN przesądził tę zasadę. „${QUOTE}” 🔗 [CASE-SUPPORT:aaaaaaaaaaaaaaaaaaaa] (sygn. III CSK 99/21)`;
     const support = (text: string) => softenRemainingBlockers(text, { ...new FinalizationGate().evaluate(text, new VerificationLedger()) }, () => true).text;
-    expect(support(claim)).toContain("teza nie wynika z tekstu orzeczenia");
-    expect(support(claim.replace("SN przesądził tę zasadę. ", "- "))).not.toContain("teza nie wynika");
+    expect(support(claim)).toContain("⚠️ [NIEWERYFIKOWANE: cytat zgodny; zdania przed nim nie porównano z orzeczeniem]");
+    expect(support(claim.replace("SN przesądził tę zasadę. ", "- "))).not.toContain("nie porównano");
   });
 
   it("the application's mark inside the quotation changes nothing", () => {

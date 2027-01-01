@@ -177,11 +177,34 @@ export async function writeCopy(name: string, text: string): Promise<void> {
 // The oldest saved state a verification had to rest on, by its fetcher (one wrapper for each verification).
 const SAVED_STATE_USED = new WeakMap<EuFetch, string>();
 
+// Articles of one act are verified side by side with the same questions about the act: asked once, kept ten minutes.
+const ORIGINAL = new WeakMap<EuFetch, EuFetch>();
+const ANSWERS = new WeakMap<EuFetch, Map<string, { at: number; rows: Promise<SparqlRows> }>>();
+const ANSWER_KEPT_MS = 10 * 60_000;
+
+function sharedAnswer(fetcher: EuFetch, query: string): Promise<SparqlRows> {
+  const owner = ORIGINAL.get(fetcher) ?? fetcher;
+  const held = ANSWERS.get(owner) ?? new Map<string, { at: number; rows: Promise<SparqlRows> }>();
+  ANSWERS.set(owner, held);
+  const hit = held.get(query);
+  if (hit && Date.now() - hit.at < ANSWER_KEPT_MS) return hit.rows;
+  const rows = askSparql(fetcher, query).catch(async (error: unknown) => {
+    // A gateway error of a busy server passes: asked once more.
+    if (!/CELLAR_SPARQL_HTTP_50[234]/u.test(String(error))) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    return askSparql(fetcher, query);
+  });
+  const entry = { at: Date.now(), rows };
+  held.set(query, entry);
+  rows.catch(() => { if (held.get(query) === entry) held.delete(query); });
+  return rows;
+}
+
 async function sparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
   const name = `stan-${createHash("sha256").update(query).digest("hex").slice(0, 32)}.json`;
   let rows: SparqlRows;
   try {
-    rows = await askSparql(fetcher, query);
+    rows = await sharedAnswer(fetcher, query);
   } catch (error) {
     let saved: { at: string; rows: SparqlRows } | null = null;
     try {
@@ -198,7 +221,21 @@ async function sparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
   return rows;
 }
 
+// Cellar leaves a question hanging at random: the same one took 0.5 s and 32 s within a minute (2027-01-01), and the
+// check of later amendments to the GDPR was lost. Not answered in five seconds, it is asked once more beside the first.
+const SECOND_ASK_MS = 5_000;
 async function askSparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
+  const first = askOnce(fetcher, query);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<"SLOW">((resolve) => { timer = setTimeout(() => resolve("SLOW"), SECOND_ASK_MS); });
+  const quick = await Promise.race([first, slow]).finally(() => clearTimeout(timer));
+  if (quick !== "SLOW") return quick;
+  return Promise.any([first, askOnce(fetcher, query)]).catch((error: unknown) => {
+    throw error instanceof AggregateError ? error.errors[0] : error;
+  });
+}
+
+async function askOnce(fetcher: EuFetch, query: string): Promise<SparqlRows> {
   const response = await fetcher(SPARQL, {
     method: "POST",
     headers: { Accept: "application/sparql-results+json", "Content-Type": "application/x-www-form-urlencoded" },
@@ -212,6 +249,8 @@ async function askSparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
 
 export type EuActState = {
   inForce: boolean | null;
+  /** The earliest date of entry into force; a later one is the start of application of a part. */
+  entryIntoForce?: string | null;
   endOfValidity: string | null;
   title: string | null;
   // Consolidated versions by their date (02016R0679-20160504 -> 2016-05-04), oldest first.
@@ -224,10 +263,11 @@ export async function euActState(fetcher: EuFetch, celex: string): Promise<EuAct
     fetcher,
     `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT (SAMPLE(?f) AS ?inforce) (MAX(STR(?e)) AS ?end) (SAMPLE(?t) AS ?title) WHERE {
+SELECT (SAMPLE(?f) AS ?inforce) (MAX(STR(?e)) AS ?end) (MIN(STR(?s)) AS ?start) (SAMPLE(?t) AS ?title) WHERE {
   ?work cdm:resource_legal_id_celex "${celex}"^^xsd:string .
   OPTIONAL { ?work cdm:resource_legal_in-force ?f . }
   OPTIONAL { ?work cdm:resource_legal_date_end-of-validity ?e . }
+  OPTIONAL { ?work cdm:resource_legal_date_entry-into-force ?s . }
   OPTIONAL { ?x cdm:expression_belongs_to_work ?work ;
     cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/POL> ;
     cdm:expression_title ?t . }
@@ -235,10 +275,17 @@ SELECT (SAMPLE(?f) AS ?inforce) (MAX(STR(?e)) AS ?end) (SAMPLE(?t) AS ?title) WH
   );
   const row = base[0];
   if (!row || (!row.inforce && !row.title && !row.end)) return null;
+  // From the act to its consolidations: the prefix alone scanned every CELEX number, 504 after 10 s or no answer in 40 s,
+  // and the GDPR stayed unverified in a finished contract (live run 2027-01-01); by the relation it takes about a second.
   const versions = await sparql(
     fetcher,
     `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
-SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(STRSTARTS(STR(?c), "0${celex.slice(1)}-")) } LIMIT 200`
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?c WHERE {
+  ?work cdm:resource_legal_id_celex "${celex}"^^xsd:string .
+  ?w cdm:act_consolidated_consolidates_resource_legal|cdm:act_consolidated_based_on_resource_legal ?work ; cdm:resource_legal_id_celex ?c .
+  FILTER(STRSTARTS(STR(?c), "0${celex.slice(1)}-"))
+} LIMIT 200`
   );
   const consolidated = versions
     .map((item) => item.c?.value ?? "")
@@ -251,7 +298,9 @@ SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(STRSTARTS(
   // (jamarpl21/prawo-pl-eli eurlex api.md); 1001-01-01 stands for an undetermined date.
   const end = row.end?.value && !row.end.value.startsWith("9999") && !row.end.value.startsWith("1001") ? row.end.value.slice(0, 10) : null;
   const inForce = row.inforce?.value === "true" || row.inforce?.value === "1" ? true : row.inforce?.value === "false" || row.inforce?.value === "0" ? false : null;
-  return { inForce, endOfValidity: end, title: row.title?.value ?? null, consolidated };
+  // The later dates are those its parts start to apply from; 1001-01-01 stands for an undetermined one.
+  const start = row.start?.value && !row.start.value.startsWith("1001") ? row.start.value.slice(0, 10) : null;
+  return { inForce, entryIntoForce: start, endOfValidity: end, title: row.title?.value ?? null, consolidated };
 }
 
 export type EuRepeal = { celex: string; from: string | null };
@@ -308,8 +357,22 @@ SELECT ?cx (STR(?d) AS ?adopted) (MAX(STR(?f)) AS ?inforce) WHERE {
 
 /** Whether an amending act's text names article `article` ("w art. 6 ust. 1", "art. 6 otrzymuje brzmienie"). */
 export function amendmentNamesArticle(html: string, article: string): boolean {
-  const number = article.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(`(?:^|[^\\p{L}])art\\.\\s*${number}(?![0-9\\p{L}])`, "iu").test(readable(html));
+  return namedAt(readable(html), article) !== null;
+}
+
+// "art. 6", "art. 4, 6 i 28", "art. 12–22": where the text names the article, alone, in a list or in a range.
+const NAMED_ARTICLES = /(?<!\p{L})art\.\s*(\d+\p{L}*(?:\s*(?:,|–|-|(?<!\p{L})(?:i|oraz|lub|albo)(?!\p{L}))\s*\d+\p{L}*)*)/giu;
+function namedAt(text: string, article: string): number | null {
+  const wanted = article.toLowerCase();
+  const number = Number.parseInt(wanted, 10);
+  for (const match of text.matchAll(NAMED_ARTICLES)) {
+    const list = match[1]!.toLowerCase();
+    if ([...list.matchAll(/\d+\p{L}*/gu)].some((item) => item[0] === wanted)) return match.index;
+    for (const range of list.matchAll(/(\d+)\p{L}*\s*[–-]\s*(\d+)/gu)) {
+      if (number >= Number(range[1]) && number <= Number(range[2])) return match.index;
+    }
+  }
+  return null;
 }
 
 function readable(html: string): string {
@@ -528,6 +591,7 @@ export async function verifyEuArticle(args: {
   if (!euAct(args.claim)) args = { ...args, claim: `${args.claim.trim()} ${euActCited(args.act)}` };
   const article = /\bart(?:ykuł\p{L}*|\.)?\s*(\d+[a-z]*)/iu.exec(superscriptsAsCaret(args.claim))?.[1]?.toLowerCase() ?? null;
   const fetcher: EuFetch = (input, init) => args.fetcher(input, init);
+  ORIGINAL.set(fetcher, args.fetcher);
   if (TREATY.test(args.act.celex)) return verifyTreatyArticle(args, article);
   const state = await euActState(fetcher, args.act.celex);
   const applicable = (state?.consolidated ?? []).filter((version) => version.date <= args.today);
@@ -613,12 +677,30 @@ export async function verifyEuArticle(args: {
     return unverified(`Po wersji ${version} weszło w życie ${inForceNow.length} aktów zmieniających (${inForceNow.map(label).join(", ")}); ` +
       "wersja skonsolidowana ich nie obejmuje, a nie wszystkie sprawdzono.");
   }
+  // A change not in force yet is read as well: "the wording may change" stood at every article of an act with one
+  // change ahead, and the reader was left to find out which articles it names (live contract 2027-01-01).
+  const ahead = { named: [] as string[], other: [] as string[], unread: [] as string[] };
+  for (const [index, item] of pending.entries()) {
+    try {
+      if (index >= 5) throw new Error("NOT_READ");
+      const amending = readable(await actText(args.fetcher, item.celex));
+      const at = namedAt(amending, article);
+      if (at === null) ahead.other.push(label(item));
+      else ahead.named.push(`${label(item)}: „${amending.slice(Math.max(0, at - 100), at + 700).replace(/\s+/gu, " ").trim()}…”`);
+    } catch {
+      ahead.unread.push(label(item));
+    }
+  }
+  const startsLater = state.entryIntoForce && state.entryIntoForce > args.today ? state.entryIntoForce : null;
   const savedState = SAVED_STATE_USED.get(fetcher);
   const notes = [
     withoutText.length ? `[Cellar nie ma tekstu wersji ${withoutText.join(", ")}; podano ${version}. Zmiany po tej wersji sprawdzono, sprostowań nie.]` : "",
     savedState ? `[Cellar teraz nie odpowiada: obowiązywanie i zmiany aktu sprawdzono ostatnio ${savedState.slice(0, 10)}; podaj tę datę w odpowiedzi.]` : "",
     untouched.length ? `[Zmiany po wersji ${version} w mocy: ${untouched.map(label).join(", ")}; ich tekst nie wymienia art. ${article}.]` : "",
-    pending.length ? `[Zmiany wchodzące w życie później: ${pending.map(label).join(", ")}; brzmienie art. ${article} może się zmienić.]` : "",
+    startsLater ? `[Akt wchodzi w życie dopiero ${startsLater}: dziś jeszcze nie obowiązuje. Podaj tę datę i nie przedstawiaj go jako prawa obowiązującego.]` : "",
+    ahead.named.length ? `[Zmiany wchodzące w życie później, których tekst wymienia art. ${article}; sprawdź, czy dotyczą tego aktu, i podaj datę: ${ahead.named.join("; ")}]` : "",
+    ahead.other.length ? `[Zmiany wchodzące w życie później: ${ahead.other.join(", ")}; ich tekst nie wymienia art. ${article}.]` : "",
+    ahead.unread.length ? `[Zmiany wchodzące w życie później: ${ahead.unread.join(", ")}; brzmienie art. ${article} może się zmienić (tekstu zmiany nie odczytano).]` : "",
     repealAhead.length ? `[Akt zostanie uchylony: ${repealLabel(repealAhead)}.]` : "",
     repeals === null ? "[Nie sprawdzono, czy akt uchylono (Cellar nie odpowiedział).]" : "",
     amendmentsAfter === null ? `[Nie sprawdzono zmian po wersji ${version} (Cellar nie odpowiedział); wersja skonsolidowana może nie obejmować najnowszych zmian.]` : ""
@@ -626,8 +708,14 @@ export async function verifyEuArticle(args: {
   const header = (version.startsWith("0")
     ? `[Wersja skonsolidowana ${version} (EUR-Lex/Cellar); tekst skonsolidowany ma charakter dokumentacyjny, wiążący jest tekst w Dz.U. UE.]`
     : `[Tekst ogłoszony ${version} (EUR-Lex/Cellar); ${withoutText.length ? "wersja skonsolidowana bez tekstu w Cellar" : "brak wersji skonsolidowanej na ten dzień"}.]`) + (notes ? `\n${notes}` : "");
+  // The act in force, its consolidated versions, repeals and later amendments were asked about just now (or on the day
+  // of the saved state): that is the check of its currency. Left out, every answer with a confirmed article of the GDPR
+  // was shown as "weryfikacja nie jest kompletna", and a finished contract had no file (live run 2027-01-01).
+  const currency = repeals !== null && amendmentsAfter !== null
+    ? { temporalMode: "CURRENT" as const, temporalFreshnessStatus: "CURRENT" as const, freshnessCheckedAt: savedState ?? args.now }
+    : {};
   return {
-    record: { ...base, status: "VERIFIED", evidence: evidenceOf(header, text, args.claim) },
+    record: { ...base, ...currency, status: "VERIFIED", evidence: evidenceOf(header, text, args.claim) },
     act: args.act,
     version,
     applicationRule: euApplicationRule(html),

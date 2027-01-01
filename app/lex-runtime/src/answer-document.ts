@@ -22,7 +22,8 @@ const MAX_ANSWER_CHARS = 200_000;
 export function answerValidationContext(
   request: Pick<SessionExecutionRequest, "provider" | "model" | "primarySkill" | "documentAttachments">,
   result: { sessionId: string },
-  internal: SessionExecutionInternalState
+  internal: SessionExecutionInternalState,
+  answer?: string
 ): DocumentGenerationValidationContext {
   return {
     schemaVersion: 1,
@@ -35,6 +36,7 @@ export function answerValidationContext(
     ...(internal.caseReferences?.length ? { caseReferences: [...internal.caseReferences] } : {}),
     ...(internal.caseDates?.length ? { caseDates: [...internal.caseDates] } : {}),
     ...(internal.factAmounts?.length ? { factAmounts: [...internal.factAmounts] } : {}),
+    ...(answer === undefined ? {} : { sourceAnswerMarked: answer.includes("\u26a0") }),
     verificationRecords: internal.verificationRecords.map((record) => ({ ...record })),
     auditEvents: internal.auditEvents.map((event) => ({ ...event, ...(event.detail ? { detail: { ...event.detail } } : {}) }))
   };
@@ -221,6 +223,10 @@ const PETITUM = /(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą|wzywam|wzywamy|żą
 const LETTER_START = /^[#=*_\s-]*TREŚĆ\s+PISMA(?![\p{L}])/iu;
 const LETTER_END = /^[-=*_\s]*KONIEC\s+PISMA(?![\p{L}])/iu;
 
+// A heading of a report or of its numbered part: "żądamy obniżenia kary" under "PRZEJŚCIE III: RAPORT ADVERSARIALNY" made
+// the rest of the analysis a letter, its sums replaced with fields (live court analysis 2027-01-01).
+const REPORT_TITLE = /^[#*_\s]*(?:§|(?:RAPORT|PRZEJŚCIE|ANALIZA|OPINIA|EXECUTIVE|WYNIKI?|WERYFIKACJA|AUTOKOREKTA|MAPA|MACIERZ|STRESZCZENIE|PODSUMOWANIE|OCENA|PREDYKCJA|REKOMENDACJE|NOTATKA)(?![\p{L}]))/u;
+
 /** The lines of the answer its letter takes: from the court or the place and date above the title to the report below it. */
 export function answerLetterLines(answer: string): { from: number; to: number } | null {
   const written = (answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "").split("\n");
@@ -228,7 +234,7 @@ export function answerLetterLines(answer: string): { from: number; to: number } 
   // The title with the motions under it, no other title between them: an answer may open with a report under its own
   // capitals and mention motions there, and a letter ends with "wnoszę jak na wstępie".
   let titleAt = lines.findIndex((line, index) => {
-    if (!titleLike(line)) return false;
+    if (!titleLike(line) || REPORT_TITLE.test(line)) return false;
     const next = lines.slice(index + 1, index + 41).findIndex((below) => PETITUM.test(below) || titleLike(below));
     return next >= 0 && PETITUM.test(lines[index + 1 + next]!);
   });

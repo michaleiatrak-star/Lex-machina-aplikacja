@@ -330,7 +330,12 @@ export function carriesDocumentText(text: string): boolean {
 
 const GATE_BLOCK = /^[\s>*#_-]*(?:CN|WYJ|REM)-GATE(?![\p{L}])/u;
 
-export function citedDocuments(answer: string, sources: string[]): CitedDocument[] {
+/**
+ * provisionOf: the claim of the record a cited provision rests on (the finalization gate's own match), null for none.
+ * By the article's number alone "art. 46 PrAut" was judged against art. 46 § 1 KPC read in the same turn, and a true
+ * statement got a warning (live run 2027-01-01).
+ */
+export function citedDocuments(answer: string, sources: string[], provisionOf?: (line: number, claim: string) => string | null | undefined): CitedDocument[] {
   const paragraphs = answer.split(/\n\s*\n/u);
   const cited = new Map<string, CitedDocument>();
   paragraphs.forEach((paragraph, index) => {
@@ -351,13 +356,15 @@ export function citedDocuments(answer: string, sources: string[]): CitedDocument
     for (const reference of detectLegalReferences(answer)) {
       if (reference.kind !== "statute") continue;
       if (/^article/iu.test(reference.claim)) continue; // another country's act: nationalItems (statute-content-check.ts)
-      const claim = comparableClaim(reference.claim);
-      const wording = wordings.get(claim) ?? [...wordings.entries()].find(([key]) => key.startsWith(`${claim} `))?.[1];
+      const restsOn = provisionOf?.(reference.line, reference.claim);
+      if (restsOn === null) continue;
+      const claim = comparableClaim(restsOn ?? reference.claim);
+      const wording = wordings.get(claim) ?? (restsOn ? undefined : [...wordings.entries()].find(([key]) => key.startsWith(`${claim} `))?.[1]);
       const key = `statute:${claim}`;
       if (!wording || cited.has(key)) continue;
-      const about = statuteClaim(paragraphs, reference.lineText, claim);
+      const about = statuteClaim(paragraphs, reference.lineText, comparableClaim(reference.claim));
       if (about === null) continue;
-      cited.set(key, { signature: reference.claim, kind: "statute", claim: about, text: wording });
+      cited.set(key, { signature: restsOn ?? reference.claim, kind: "statute", claim: about, text: wording });
     }
   }
   return [...cited.values()];

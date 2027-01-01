@@ -1,3 +1,5 @@
+import { FinalizationGate, markUnverifiedReferences } from "../src/finalization-gate.js";
+import { VerificationLedger } from "../src/verification-ledger.js";
 import { describe, expect, it } from "vitest";
 import { amountMatches } from "../src/amount-references.js";
 import { evaluateCheckpointOutput } from "../src/process-checkpoint-contract.js";
@@ -152,5 +154,14 @@ ${correction("Wartość przedmiotu sporu: 60 000 zł", `Wartość przedmiotu spo
     expect(fieldUnsourcedFigures(answer("356,71", "60 357"), given(read), stored).figures).toEqual([]);
     expect(fieldUnsourcedFigures(answer("456,71", "60 457"), given(read), stored).figures).toEqual(expect.arrayContaining(["456,71", "60 457"]));
     expect(fieldUnsourcedFigures(answer("356,71", "60 357"), given(), stored).figures).toEqual(expect.arrayContaining(["356,71", "60 357"]));
+  });
+
+  it("finds a placeholder whose provision got the application's mark inside", () => {
+    const text = "Kupujący traci uprawnienia ⚠️[art. 563 § 1 k.c. ⚠️ [NIEWERYFIKOWANE] — WERYFIKACJA W3]. Dalszy tekst.";
+    const out = applyTextEdits(text, [{ from: "⚠️[art. 563 § 1 k.c. — WERYFIKACJA W3] ✅ [VER: art. 563 § 1 KC, 2027-01-01]", to: "(art. 563 § 1 k.c.)" }]);
+    expect(out.missed).toEqual([]);
+    expect(out.text).toBe("Kupujący traci uprawnienia (art. 563 § 1 k.c.). Dalszy tekst.");
+    const marked = markUnverifiedReferences("Kupujący traci uprawnienia ⚠️[art. 563 § 1 k.c. — WERYFIKACJA W3].", new FinalizationGate().evaluate("Kupujący traci uprawnienia ⚠️[art. 563 § 1 k.c. — WERYFIKACJA W3].", new VerificationLedger()));
+    expect(marked).toContain("⚠️[art. 563 § 1 k.c. — WERYFIKACJA W3]");
   });
 });

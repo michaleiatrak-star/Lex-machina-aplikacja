@@ -488,3 +488,13 @@ describe("nesting the file cannot show", () => {
     expect(unzip(rendered.data, "word/footnotes.xml")).not.toContain("2023");
   });
 });
+
+describe("the signatures of a contract", () => {
+  it("stay together and on the page of the last point they sign", async () => {
+    const contract = validateLegalDocumentAst(letterMarkupAst(["@TYTUL: UMOWA", "", "## § 1. Przedmiot", "1. Pierwszy.", "2. Ostatni ustęp.", "", "Zamawiający: ………………………………", "", "Wykonawca: ………………………………"].join("\n"), { documentType: "contract", styleProfile: "lex-classic-clean-v1" }), []).ast;
+    const xml = unzip((await renderer.render("docx", contract)).data, "word/document.xml");
+    const kept = (text: string) => xml.split("<w:p>").find((paragraph) => paragraph.includes(text))!.includes("<w:keepNext/>");
+    expect(["Pierwszy.", "Ostatni ustęp.", "Zamawiający:", "Wykonawca:"].map(kept)).toEqual([false, true, true, false]);
+    expect(xml).toMatch(/<w:pPr>(?:<w:pStyle [^>]*\/>)?<w:keepNext\/><w:numPr>/u);
+  });
+});

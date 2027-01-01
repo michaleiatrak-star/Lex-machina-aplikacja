@@ -71,6 +71,8 @@ describe("weryfikacja artykułu UE", () => {
     const ok = await verifyEuArticle({ ...base, fetcher, claim: "art. 6 ust. 2 RODO" });
     expect(ok.record.status).toBe("VERIFIED");
     expect(ok.version).toBe("02016R0679-20160504");
+    // The act's state was checked with it: without the day of the check every such answer read as not fully verified.
+    expect(ok.record).toMatchObject({ temporalMode: "CURRENT", temporalFreshnessStatus: "CURRENT", freshnessCheckedAt: base.now });
     expect(ok.laterVersions).toEqual(["02016R0679-20991231"]);
     expect(ok.record.sourceUrl).toBe("https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:02016R0679-20160504");
     expect((await verifyEuArticle({ ...base, fetcher, claim: "art. 6 ust. 9 RODO" })).record.status).toBe("UNVERIFIED");
@@ -182,6 +184,32 @@ describe("zmiany po wersji skonsolidowanej", () => {
     expect(result.record.evidence).toMatch(/32026R9002 \(w życie 2026-04-01\); ich tekst nie wymienia art\. 6/u);
     expect(result.record.evidence).toMatch(/wchodzące w życie później: 32026R9003 \(w życie 2027-01-01\)/u);
     expect(result.amendmentsAfter).toHaveLength(2);
+  });
+
+  it("a pending change that names the article: its passage and date are given", async () => {
+    const { record } = await verifyEuArticle({ ...args, fetcher: withAmendments([{ celex: "32026R9005", adopted: "2026-06-04", inForce: "2027-01-01" }], { "32026R9005": AMENDS_6 }) });
+    expect(record.status).toBe("VERIFIED");
+    expect(record.evidence).toMatch(/wymienia art\. 6;[^\]]*32026R9005 \(w życie 2027-01-01\): „[^”]*art\. 6 ust\. 2 otrzymuje brzmienie/u);
+    const other = await verifyEuArticle({ ...args, fetcher: withAmendments([{ celex: "32026R9004", adopted: "2026-06-04", inForce: "2027-01-01" }], { "32026R9004": AMENDS_9 }) });
+    expect(other.record.evidence).toMatch(/32026R9004 \(w życie 2027-01-01\); ich tekst nie wymienia art\. 6/u);
+  });
+
+  it("an act not in force yet says from when", async () => {
+    const act = (start: string) => verifyEuArticle({ ...args, fetcher: async (input: string, init?: RequestInit): Promise<Response> => {
+      if (!input.includes("sparql")) return new Response(NEW, { headers: { "content-type": "application/xhtml+xml" } });
+      const query = new URLSearchParams(String(init?.body)).get("query") ?? "";
+      const bindings = query.includes("MIN(STR(?s))") ? [{ title: { value: "RODO" }, start: { value: start } }] : [];
+      return new Response(JSON.stringify({ results: { bindings } }), { headers: { "content-type": "application/json" } });
+    } });
+    expect((await act("2027-01-18")).record.evidence).toMatch(/wchodzi w życie dopiero 2027-01-18: dziś jeszcze nie obowiązuje/u);
+    expect((await act("2016-05-24")).record.evidence).not.toMatch(/jeszcze nie obowiązuje/u);
+  });
+
+  it("names an article in a list or a range", () => {
+    expect(amendmentNamesArticle("<p>w art. 4, 6 i 28 wprowadza się</p>", "28")).toBe(true);
+    expect(amendmentNamesArticle("<p>art. 12–22 otrzymują brzmienie</p>", "15")).toBe(true);
+    expect(amendmentNamesArticle("<p>art. 12–22 otrzymują brzmienie</p>", "28")).toBe(false);
+    expect(amendmentNamesArticle("<p>w art. 9 ust. 1 i 28 lit. a</p>", "28")).toBe(false);
   });
 
   it("names an article only by its own number", () => {

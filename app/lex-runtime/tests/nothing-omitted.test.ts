@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { documentParts, fullDocumentMatrix, explicitNoFacts, type ModelCall } from "../src/fact-matrix.js";
 import { buildRegister, matrixColumns, registerGaps, registerTable } from "../src/document-register.js";
-import { confirmedSteps, stFinal, verified } from "../src/step-register.js";
+import { confirmedSteps, stFinal, verified, onlyFiguresOfTheNotes } from "../src/step-register.js";
 import { chargeGoal, officialFactGoals, partyCharges, unaddressedCharges } from "../src/pleading-goals.js";
 import { admissions, citedProvisions } from "../src/admission-check.js";
 import { deadlineProvisions } from "../src/deadline-wording.js";
@@ -75,6 +75,16 @@ describe("register D01..DN and the matrix columns", () => {
 });
 
 describe("ST-FINAL from the turn's evidence", () => {
+  it("an estimate marked in the notes does not make the letter a draft; one in the letter, or any other open reference, does", () => {
+    const open = (claim: string, kind = "amount", status = "UNVERIFIED_MARKED") => ({ status, reference: { kind, claim } });
+    const letter = "Wnoszę o zasądzenie 14 789,47 zł. Opłata wynosi 188 zł.";
+    expect(onlyFiguresOfTheNotes([open("31 zł"), open("art. 535 KC", "statute", "VERIFIED")], letter)).toBe(true);
+    expect(onlyFiguresOfTheNotes([open("188 zł")], letter)).toBe(false);
+    expect(onlyFiguresOfTheNotes([open("31 zł"), open("art. 499 KPC", "statute")], letter)).toBe(false);
+    expect(onlyFiguresOfTheNotes([open("31 zł", "amount", "UNVERIFIED_NOT_MARKED")], letter)).toBe(false);
+    expect(onlyFiguresOfTheNotes([open("31 zł")], null)).toBe(false);
+  });
+
   it("is a draft while HYBRID-VALIDATION has not run, verified when every step is confirmed", () => {
     const register = buildRegister([{ documentId: "d1", label: "postanowienie", kind: "POSTANOWIENIE", category: "ORZECZENIE", chars: 100, firstChunk: 0 }], [
       { record: "D01 — postanowienie", documentId: "d1", parts: 1, facts: 3, state: "READ", reasons: [] }

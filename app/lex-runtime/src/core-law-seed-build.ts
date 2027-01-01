@@ -12,8 +12,8 @@
 // application reads those itself with its local OCR.
 import fs from "node:fs";
 import path from "node:path";
-import { CoreLawIndex, extractCoreActs } from "./core-law-index.js";
-import { loadCatalog, plainRefs, refreshEliCatalog } from "./eli-catalog.js";
+import { CoreLawIndex, extractCoreActs, needsAnchorUpgrade } from "./core-law-index.js";
+import { refreshEliCatalog } from "./eli-catalog.js";
 import { prefetchingFetch } from "./eli/prefetch.js";
 import { LocalPaddleOcrEngine } from "./ocr/paddle-ocr-engine.js";
 import { NOT_PREPARED, PreparedOcr } from "./prepared-ocr.js";
@@ -35,18 +35,29 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
   // the acts the act maps name. The installed application keeps checking them daily.
   process.env.LEX_ELI_FULL_CATALOG = fullCatalog ? "1" : "0";
   const started = Date.now();
+  // One pass over all acts took over three hours, past the limit checked between passes only: the job was cut and the
+  // release went out without any copy (0.2.137). The limit now holds inside a pass.
+  const until = started + maxMinutes * 60_000;
   fs.mkdirSync(seedDir, { recursive: true });
   if (fullCatalog) {
     const mapDomains = new Map(extractCoreActs(path.resolve(corpus)).map((ref) => [ref.eli, ref.domains]));
-    for (let part = 0; part < 50 && Date.now() - started < maxMinutes * 60_000; part += 1) {
-      const result = await refreshEliCatalog({ directory: path.resolve(seedDir), mapDomains: (eli) => mapDomains.get(eli) ?? [] }).catch(() => null);
-      if (result?.complete) break;
+    // The amendments of the acts held are checked again one by one (three requests an act): at most a third of the
+    // time, so that the acts with no text yet are read in this run.
+    let budget = Math.round(maxMinutes * 20);
+    for (let part = 0; part < 50 && budget > 0 && Date.now() < until; part += 1) {
+      const result = await refreshEliCatalog({ directory: path.resolve(seedDir), mapDomains: (eli) => mapDomains.get(eli) ?? [], maxRequests: budget }).catch(() => null);
+      budget -= result?.requests ?? 0;
+      if (result && (result.complete || result.requests > 0)) break;
       await new Promise((resolve) => setTimeout(resolve, 30_000));
     }
   }
-  const ahead = plainRefs(loadCatalog(path.resolve(seedDir))).map((act) => act.eli).filter((eli) => !fs.existsSync(path.join(seedDir, `${eli.replaceAll("/", "_")}.json`)));
-  const index = new CoreLawIndex(path.resolve(seedDir), prefetchingFetch(globalThis.fetch.bind(globalThis) as never, ahead) as never, undefined, undefined, undefined, options.ocr ?? null);
+  let fetcher = globalThis.fetch.bind(globalThis) as (url: string, init?: RequestInit) => Promise<Response>;
+  const index = new CoreLawIndex(path.resolve(seedDir), ((url: string, init?: RequestInit) => fetcher(url, init)) as never, undefined, undefined, undefined, options.ocr ?? null);
   index.load(path.resolve(corpus));
+  // Read ahead what the pass reads: acts not held and, after a change of the reading rules, acts held that are read again.
+  const acts = index.summaries().map((act) => ({ eli: act.eli, held: index.record(act.currentEli ?? act.eli) }));
+  const ahead = [...acts.filter((act) => !act.held).map((act) => act.eli), ...acts.flatMap((act) => (act.held && needsAnchorUpgrade(act.held) ? [act.held.eli] : []))];
+  fetcher = prefetchingFetch(fetcher as never, [...new Set(ahead)]) as never;
   // A scan whose pages are not in --ocr-pages is asked once more with this version's code (its pages, a
   // transcription or a consolidated text may be known now), further passes cannot get it, the installed
   // application reads it with its local OCR. Only acts ELI may still give are retried.
@@ -57,10 +68,10 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
   for (let pass = 0; pass < (fullCatalog ? 30 : 6) && Date.now() - started < maxMinutes * 60_000; pass += 1) {
     const left = missing().map((act) => act.eli);
     if (pass > 0 && left.length === 0) break;
-    await index.refresh(pass === 0 ? (options.only?.length ? { force: true, only: options.only } : { allUpgrades: true }) : { force: true, only: left });
+    await index.refresh(pass === 0 ? (options.only?.length ? { force: true, only: options.only, until } : { allUpgrades: true, until }) : { force: true, only: left, until });
     const scans = pass === 0 ? index.summaries().filter((act) => wanted(act) && scanOnly(act)).map((act) => act.eli) : [];
-    if (scans.length) await index.refresh({ force: true, only: scans });
-    if (missing().length === 0) break;
+    if (scans.length) await index.refresh({ force: true, only: scans, until });
+    if (missing().length === 0 || Date.now() >= until) break;
     await new Promise((resolve) => setTimeout(resolve, 30_000));
   }
   // Collision clauses between the acts (lex specialis), kept as collisions.json: the installed copy

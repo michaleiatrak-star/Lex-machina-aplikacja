@@ -21,6 +21,8 @@ export type DocumentGenerationValidationContext = {
   // Values the case itself states (user's messages, case documents): not statutory amounts.
   factAmounts?: string[];
   auditEvents: AuditEvent[];
+  // Whether the answer the file is made from holds a ⚠️; absent where the text is not at hand.
+  sourceAnswerMarked?: boolean;
   // The source session was blocked only by unverified legal references (DRAFT_PRESENTABLE,
   // DEGRADED) and the user chose a draft with them named (ZAKAZ-14, decision "a").
   // warnings: a structured draft shown over soft warnings (session draftWarnings), named at the head.
@@ -57,7 +59,9 @@ export function auditKeepsAnswer(
 ): boolean {
   if (audit.result === "PASS") return true;
   return (
-    finalization === "DEGRADED" &&
+    // PASS as well: every citation confirmed and one step of the source check unfinished. The better answer had no file, the one
+    // with a warning had it (corrected contract, two live runs of 2027-01-01).
+    (finalization === "DEGRADED" || finalization === "PASS") &&
     (audit.missing ?? []).length === 0 &&
     (audit.violations ?? []).length > 0 &&
     (audit.violations ?? []).every((violation) => violation === "blocked_event_present") &&
@@ -99,8 +103,13 @@ export function validateLocalHybridDocument(
   // "A step was stopped by a check" stood under a complete contract with one unconfirmed term in its list of changes
   // (live run 2026-12-31): references left unconfirmed are named as that, a step really stopped as before.
   const blocked = context.auditEvents.filter((event) => event.status === "BLOCKED");
-  if (blocked.some((event) => !verificationOnlyBlock(event))) found.push("SOURCE_SESSION_BLOCKED_EVENT");
-  else if (blocked.length && !context.acceptedUnverifiedSource) found.push("SOURCE_SESSION_UNVERIFIED");
+  // A source that refused one look-up (a court's page, an act, a register) stops no step: the work went on, and what it
+  // left unconfirmed carries its own ⚠️ (a complete lease, live run 2027-01-01).
+  const refusedLookUp = (event: AuditEvent) => event.type === "tool_decision" || (event.type === "resource_read" && event.target.startsWith("core-law:"));
+  if (blocked.some((event) => !verificationOnlyBlock(event) && !refusedLookUp(event))) found.push("SOURCE_SESSION_BLOCKED_EVENT");
+  // A look-up refused and then answered by another (an EU act found at the second try) left nothing to check: the file sent the
+  // lawyer to look for a ⚠️ the answer did not have (corrected contract with every check passed, live run 2027-01-01).
+  else if (blocked.length && !context.acceptedUnverifiedSource && !(context.sourceAnswerMarked === false && blocked.every((event) => event.type !== "gate"))) found.push("SOURCE_SESSION_UNVERIFIED");
   if (
     context.usedDocumentContext &&
     !context.auditEvents.some(

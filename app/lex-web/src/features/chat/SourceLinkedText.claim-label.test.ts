@@ -57,4 +57,10 @@ describe("verifiedClaimLabel: znacznik w osobnej kolumnie tabeli", () => {
     expect(verifiedClaimLabel(PAGE, "art. 117¹ KC ✅ ", read)).toBeNull();
     expect(verifiedClaimLabel(PAGE, "✅ ", read)).toBeNull();
   });
+
+  it("one judgment read twice is named once", () => {
+    const url = "https://www.sn.pl/orzeczenie.pdf";
+    const read = ["I CSK 748/12", "sygn. I CSK 748/12"].map((claim) => ({ claim, url }));
+    expect(verifiedClaimLabel(url, "Wyrok SN z 27.09.2013, I CSK 748/12 ✅ ", read)).toBe("sygn. I CSK 748/12");
+  });
 });

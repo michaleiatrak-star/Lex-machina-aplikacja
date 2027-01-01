@@ -236,6 +236,39 @@ describe("an objection to an order for payment", () => {
     expect(open("13 812,00", "14 890")).toEqual(["13 812,00 zł", "14 890 zł", "750 zł"]);
   });
 
+  it("recognises a total of the answer's own table and of a written subtraction, and no wrong total", () => {
+    const ledger = new VerificationLedger();
+    for (const key of ["122040Z", "60000Z", "41440Z", "425,07Z"]) ledger.addFactAmount(key);
+    const open = (total: string, partial: string) => new FinalizationGate().evaluate([
+      `Żądanie: ${total} zł z odsetkami od 17 czerwca 2025 r.`,
+      "| Pozycja | Kwota |",
+      "|---|---|",
+      "| Reszta wynagrodzenia | 122 040,00 zł |",
+      "| Pozycja dodatkowa | 713,43 zł |",
+      "| Rekompensata | 425,07 zł |",
+      `| Razem | ${total} zł |`,
+      `| Wyrok częściowy na ${partial} zł z odsetkami | najniższa kwota: 174 660 − 60 000 − 41 440 |`
+    ].join("\n"), ledger).findings.filter((item) => item.reference.kind === "amount" && item.status !== "VERIFIED").map((item) => item.reference.claim);
+    expect(open("123 178,50", "73 220")).toEqual([]);
+    expect(open("123 187,50", "73 320")).toEqual(expect.arrayContaining(["123 187,50 zł", "73 320 zł"]));
+  });
+
+  it("recognises the sum of a table's rows from one period on, to the grosz", () => {
+    const ledger = new VerificationLedger();
+    ledger.addFactAmount("1099,72Z");
+    const open = (total: string) => new FinalizationGate().evaluate([
+      "| Okres | Odsetki |",
+      "|---|---|",
+      "| 17–30.06.2025 | 1 099,72 zł |",
+      "| 01–14.07.2025 | 1 064,81 zł |",
+      "| 15.07–31.12.2025 | 8 668,18 zł |",
+      "",
+      `Odsetki razem: ${total} zł przy krótszym terminie.`
+    ].join("\n"), ledger).findings.filter((item) => item.reference.kind === "amount" && item.status !== "VERIFIED" && item.reference.line === 7).map((item) => item.reference.claim);
+    expect(open("10 832,71")).toEqual([]);
+    expect(open("10 823,71")).toEqual(["10 823,71 zł"]);
+  });
+
   it("adds no second journal address when the letter defines the act with its own", () => {
     const ledger = new VerificationLedger();
     ledger.add(article as never);
@@ -303,6 +336,8 @@ describe("the file of a letter with a reference left marked", () => {
   });
 
   it("another blocked gate, a missing step or a blocked finalization still keeps nothing", () => {
+    // Every citation confirmed, only the gates of the source check red: the answer is kept too.
+    expect(auditKeepsAnswer(audit, "PASS", events)).toBe(true);
     expect(auditKeepsAnswer(audit, "BLOCKED", events)).toBe(false);
     expect(auditKeepsAnswer({ ...audit, missing: ["provider_end"] }, "DEGRADED", events)).toBe(false);
     expect(auditKeepsAnswer({ ...audit, violations: ["router_not_first_skill"] }, "DEGRADED", events)).toBe(false);

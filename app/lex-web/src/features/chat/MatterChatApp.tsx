@@ -4626,7 +4626,7 @@ export default function MatterChatApp({
             role: "assistant",
             content:
               (stage === "FINAL"
-                ? t("Gotowy dokument pisma jest poniżej: pobierz, obejrzyj i edytuj albo otwórz w edytorze.")
+                ? t("Gotowy dokument jest poniżej: pobierz, obejrzyj i edytuj albo otwórz w edytorze.")
                 : t("Szkic pisma jako plik .docx jest poniżej. Po zakończeniu kolejnych etapów powstanie wersja gotowa.")) +
               documentWarningsText(generated.warnings) + letterheadText(generated.letterhead),
             meta: "dokument: " + generated.artifact.filename,

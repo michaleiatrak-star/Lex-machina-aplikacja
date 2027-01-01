@@ -25,7 +25,9 @@ export function verifiedClaimLabel(url: string, before: string, sources: SourceC
   const all = [...new Set(sources.filter((item) => item.url === url).map((item) => item.claim))];
   // A judgment's page holds its docket number and each passage quoted from it: the label is the number,
   // never the passages (run of 2026-12-31: two whole quotations inside every mark of one judgment).
-  const dockets = all.filter((claim) => DOCKET_CLAIM.test(claim));
+  // "sygn. I CSK 748/12" and "I CSK 748/12" are one number, named once.
+  const docket = (claim: string) => claim.replace(/^sygn\.?\s*(?:akt\s*)?/iu, "").replace(/\s+/gu, " ").trim();
+  const dockets = all.filter((claim) => DOCKET_CLAIM.test(claim)).filter((claim, at, list) => !list.some((other, index) => docket(other) === docket(claim) && (other.length > claim.length || (other.length === claim.length && index < at))));
   const claims = dockets.length ? dockets : all;
   if (claims.length <= 1) return claims[0] && namesOtherArticles(before, claims[0]) ? null : claims[0] ? withoutOtherUnit(before, claims[0]) : null;
   const text = before.toLocaleLowerCase("pl");

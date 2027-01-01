@@ -29,8 +29,14 @@ const has = (doc: Doc, pattern: RegExp): boolean => pattern.test(doc.whole);
 
 /** Both parties sign on their own lines or under their role names. */
 const SIGN_ROLES = /^(?:[|\s_.…-]*(?:Zamawiając|Wykonawc|Wynajmując|Najemc|Sprzedając|Sprzedawc|Kupując|Zleceniodawc|Zleceniobiorc|Pożyczkodawc|Pożyczkobiorc|Pracodawc|Pracownik|Licencjodawc|Licencjobiorc|Darczyńc|Obdarowan|Poręczyciel|Wierzyciel|Dłużnik|Administrator|Procesor|Podmiot\s+przetwarzając|Usługodawc|Usługobiorc|Zlecając|Wydzierżawiając|Dzierżawc|Strona|Przyjmując|Zbywc|Nabywc|Cedent|Cesjonariusz|Finansując|Korzystając|Twórc|Autor|Ujawniając|Otrzymując|Udostępniając|Odbiorc|Inwestor|Podwykonawc|Wspólni|Partner|Franczyzodawc|Franczyzobiorc|Agent|Dając)\p{L}*[^\p{L}\n]*){1,3}/u;
+// "ZAMAWIAJĄCY: ________": a party's name or role with the place to sign, on its line.
+const SIGN_LINE = /^[|\s*]*\p{Lu}[^\n|]{0,60}?[:|\s]\s*(?:_{5,}|\.{5,}|…{2,})[|\s*_.…]*$/u;
 function contractSigned(doc: Doc): boolean {
   const lines = doc.body.split("\n").filter((line) => line !== "");
+  // The parties sign under the last paragraph; the attachments written out after them may run for pages, and the contract
+  // with its two signature lines was told it had none (live contract 2027-01-01).
+  const last = lines.findLastIndex((line) => /^[\s*#]*§\s*\d+/u.test(line));
+  if (last >= 0 && lines.slice(last).some((line) => SIGN_LINE.test(line))) return true;
   return signed(doc.body) || /podpis(?:y|ano)?\s+(?:stron|:)|(?:…|\.{3}|_){4,}/iu.test(lines.slice(-40).join("\n")) || lines.slice(-20).some((line) => line.length <= 90 && SIGN_ROLES.test(line));
 }
 
@@ -664,6 +670,9 @@ const PARTIES_CLAUSE = /zwan\p{L}+\s+(?:dalej|w\s+dalszej)|zawart\p{L}+\s+(?:w\s
 /** Divided into paragraphs, or a numbered text that names its parties: a chapter of an analysis with such a title is neither. */
 const divided = (body: string): boolean => (body.match(UNIT) ?? []).length >= 3 || ((body.match(NUMBERED) ?? []).length >= 3 && PARTIES_CLAUSE.test(body));
 
+// The application's own mark under a drafted contract: the table of changes below it is no part of the contract.
+const endsDocument = (line: string): boolean => AFTER_LETTER.test(line) || /^=== KONIEC TEKSTU UMOWY/u.test(line);
+
 /** The document of an answer or a file, from its title to the notes below it; null when it is no document of a known kind. */
 function documentIn(text: string): { doc: Doc; notes: string; rule: Rule } | null {
   const lines = text.replace(/\r\n?/gu, "\n").split("\n");
@@ -673,8 +682,10 @@ function documentIn(text: string): { doc: Doc; notes: string; rule: Rule } | nul
     const heading = /^\s{0,3}#{1,3}\s/u.test(raw) || /^\s*\*\*[^*]+\*\*\s*$/u.test(raw) || capitals(line) || line.length <= 60;
     if (!line || line.length > 160 || !heading || !/^\p{Lu}/u.test(line) || /(?<!\p{L})art\.\s*\d|JUR:/iu.test(line) || /[.?!:;,]$/u.test(line.replace(/\s(?:r|nr|z\s?o\.\s?o|S\.\s?A|sp\.\s?[jkp]|S\.\s?K\.\s?A)\.$/iu, "")) || /[|→]|\s[–—-]\s\p{Ll}/u.test(line)) continue;
     const rule = ORDER.find((item) => item.title.test(line));
-    if (!rule) continue;
-    const end = lines.findIndex((next, index) => index > at && AFTER_LETTER.test(plain(next)));
+    // "# Umowa o dzieło nr 14/2025: ocena z pozycji Wykonawcy" is an opinion on that contract, not a contract without its
+    // parties (live analysis 2026-12-31).
+    if (!rule || /(?::|,|\s[–—-])\s*(?:analiz|ocen|opini|uwag|raport|przegląd|omówien|porównan|streszczen|audyt)/iu.test(line)) continue;
+    const end = lines.findIndex((next, index) => index > at && endsDocument(plain(next)));
     const body = lines.slice(at + 1, end < 0 ? undefined : end).map(plain).join("\n");
     // A section of an analysis with such a name, or a mention, is no document: it has paragraphs or the operative words.
     if (rule.shape === "STATEMENT" ? body.length < 150 || !rule.words!.test(body) : body.length < 400 || !divided(body)) continue;
@@ -685,7 +696,7 @@ function documentIn(text: string): { doc: Doc; notes: string; rule: Rule } | nul
   // A contract under a name of its own: the parties conclude it and it is divided into paragraphs.
   const at = lines.findIndex((line) => /^\s{0,3}#{1,2}\s+\p{Lu}/u.test(line) || (capitals(plain(line)) && plain(line).length > 3));
   if (at >= 0 && !/[.?!:;,]$|(?<!\p{L})(?:analiz|opini|raport|ocen|porównani|uwag)/iu.test(plain(lines[at]!))) {
-    const end = lines.findIndex((next, index) => index > at && AFTER_LETTER.test(plain(next)));
+    const end = lines.findIndex((next, index) => index > at && endsDocument(plain(next)));
     const body = lines.slice(at + 1, end < 0 ? undefined : end).map(plain).join("\n");
     if ((body.match(UNIT) ?? []).length >= 3 && /zawart\p{L}+[^\n]{0,80}(?:po)?między/iu.test(body.slice(0, 1_500))) {
       const title = plain(lines[at]!);

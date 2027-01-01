@@ -36,13 +36,40 @@ export function heldDocument(signature: string): { document: string | undefined;
   return entry ? { document: entry.document, chars: entry.text.length } : null;
 }
 
-export function heldCaseLawText(signature: string): Held | null {
+/** Words of a court's name without their endings ("Sądu Apelacyjnego w Poznaniu" and "Sąd Apelacyjny w Poznaniu"). */
+const courtWords = (court: string): string[] => flat(court).replace(/[^\p{L}\s]/gu, " ").split(/\s+/u).filter((word) => word.length > 3 && !/^sąd(?:u|owi|em|zie)?$/u.test(word)).map((word) => word.slice(0, 5));
+const sameCourt = (asked: string, court: string | undefined): boolean => {
+  const has = new Set(courtWords(court ?? ""));
+  const words = courtWords(asked);
+  return words.length > 0 && words.every((word) => has.has(word));
+};
+// A record of the portal with the header alone is no ruling to read when another court's text stands under the same number.
+const SHORTEST_RULING = 1_500;
+
+function storedRulings(signature: string) {
+  return (sharedCaseLawDatabase()?.bySignature(signature) ?? [])
+    .filter((row) => row.text && row.card.source !== "SAOS")
+    .sort((a, b) => Number(Boolean(a.card.origin)) - Number(Boolean(b.card.origin)) || Number(b.text!.length >= SHORTEST_RULING) - Number(a.text!.length >= SHORTEST_RULING));
+}
+
+/** Rulings of other courts under the same number: each court numbers its own ("I ACa 1163/17" of Kraków and of Poznań). */
+function otherCourts(signature: string, chosen: string | undefined): { sameSignatureElsewhere?: Array<{ court: string; date: string | null; url: string | null }>; sameSignatureNote?: string } {
+  const seen = new Set([flat(chosen ?? "")]);
+  const others = storedRulings(signature).filter((row) => !seen.has(flat(row.card.court)) && seen.add(flat(row.card.court)));
+  if (!others.length) return {};
+  return {
+    sameSignatureElsewhere: others.slice(0, 5).map((row) => ({ court: row.card.court, date: row.card.date, url: row.card.url })),
+    sameSignatureNote: "Inny sąd ma orzeczenie pod tą samą sygnaturą. Jeśli chodzi o nie, wywołaj read_case_law_text z court; w odpowiedzi podaj sąd i datę."
+  };
+}
+
+export function heldCaseLawText(signature: string, court?: string): Held | null {
   const entry = held.get(key(signature));
-  if (entry) return entry;
+  if (entry && (!court || !entry.court || sameCourt(court, entry.court))) return entry;
   // Rulings downloaded into the server's database of official sources (case-law-sync.ts).
   // A document read from the official source comes before one held from an open copy.
-  const rows = (sharedCaseLawDatabase()?.bySignature(signature) ?? []).filter((row) => row.text && row.card.source !== "SAOS");
-  const stored = rows.find((row) => !row.card.origin) ?? rows[0];
+  const rows = storedRulings(signature);
+  const stored = court ? rows.find((row) => sameCourt(court, row.card.court)) : rows[0];
   return stored?.text ? { signature, source: stored.card.source, text: stored.text, court: stored.card.court, ...(stored.card.origin ? { copy: true } : {}) } : null;
 }
 
@@ -95,13 +122,13 @@ export function caseTextExcerpt(text: string, quotes: readonly string[], budget 
 }
 
 /** A portion of a held ruling for read_case_law_text. */
-export function caseTextPortion(signature: string, offset: number): string {
-  const entry = heldCaseLawText(signature);
-  if (!entry) return JSON.stringify({ status: "NOT_HELD", signature, instruction: "Ten tekst nie był pobrany w tej sesji ani nie ma go w bazie orzeczeń serwera; zweryfikuj sygnaturę narzędziem właściwego sądu." });
+export function caseTextPortion(signature: string, offset: number, court?: string): string {
+  const entry = heldCaseLawText(signature, court);
+  if (!entry) return JSON.stringify({ status: "NOT_HELD", signature, ...(court ? { court, ...otherCourts(signature, court) } : {}), instruction: "Ten tekst nie był pobrany w tej sesji ani nie ma go w bazie orzeczeń serwera; zweryfikuj sygnaturę narzędziem właściwego sądu." });
   const source = entry.text.normalize("NFKC").replace(/\s+/gu, " ");
   const from = Math.max(0, Math.min(Math.trunc(offset) || 0, source.length));
   const to = Math.min(source.length, from + CASE_TEXT_PORTION);
-  return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), offset: from, nextOffset: to < source.length ? to : null, total: source.length, text: source.slice(from, to) });
+  return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, ...(entry.court ? { court: entry.court } : {}), ...otherCourts(signature, entry.court), ...copyMark(entry), offset: from, nextOffset: to < source.length ? to : null, total: source.length, text: source.slice(from, to) });
 }
 
 // ── Reading by parts (after Leksio read_document_text: section, paragraphs, find, decisionScope).
@@ -116,14 +143,15 @@ export type CaseTextSelectionInput = {
   context?: number;
   scope?: boolean;
   references?: boolean;
+  court?: string;
 };
 
 /** A section, paragraph ranges or phrases of a held ruling, or its decision scope; null without a selection. */
 export function caseTextSelection(signature: string, input: CaseTextSelectionInput): string | null {
   const find = (input.find ?? []).filter((phrase) => typeof phrase === "string" && phrase.trim().length >= 2).map((phrase) => phrase.trim().slice(0, 200)).slice(0, 8);
   if (!input.section && !input.paragraphs && !find.length && !input.scope && !input.references) return null;
-  const entry = heldCaseLawText(signature);
-  if (!entry) return caseTextPortion(signature, 0);
+  const entry = heldCaseLawText(signature, input.court);
+  if (!entry) return caseTextPortion(signature, 0, input.court);
   const court = entry.court ?? COURT_OF_SOURCE[entry.source] ?? "";
   const interpretation = INTERPRETATION_SOURCES.has(entry.source) || (INTERPRETATION_SECTIONS as readonly string[]).includes(input.section ?? "");
   if (input.references) {

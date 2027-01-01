@@ -444,6 +444,14 @@ export function sourcedRates(text: string, given: readonly string[]): string[] {
       for (const euro of euros) keys.add(keyOfCents(cents(euro * valueOf(rate))));
     }
   }
+  // "rekompensata 425,07 zł" in a table, its "100 euro" and the rate read at the NBP standing elsewhere or only in the
+  // source: the product of the two all the same (live court analysis 2026-12-31).
+  const named = [...new Set([...text.matchAll(new RegExp(`(?<![\\d,.])(${NUMBER})\\s*(?:euro|EUR|€)(?![\\p{L}])`, "giu"))].map((match) => valueOf(match[1]!)))].slice(0, 10);
+  const counted = new Set([...text.matchAll(/(?<![\d,.])\d{1,3}(?:[ \u00a0\u202f]?\d{3})*,\d{2}(?=\s*zł)/gu)].map((match) => keyOfCents(cents(valueOf(match[0])))));
+  for (const euro of named) for (const rate of read) {
+    const key = keyOfCents(cents(euro * Number(rate)));
+    if (Number(rate) > 1 && counted.has(key)) keys.add(key);
+  }
   return [...keys];
 }
 

@@ -6,7 +6,7 @@ type Held = { status: number; type: string; body: ArrayBuffer };
 
 const ACT = /^(.*\/acts\/((?:DU|MP)\/\d{4}\/\d+))(\/.*)?$/u;
 
-export function prefetchingFetch(fetcher: Fetch, elis: string[], ahead = 4, timeoutMs = 120_000): Fetch {
+export function prefetchingFetch(fetcher: Fetch, elis: string[], ahead = 10, timeoutMs = 120_000): Fetch {
   const place = new Map(elis.map((eli, index) => [eli, index]));
   const held = new Map<string, Promise<Held | null>>();
   let next = 0;
@@ -23,7 +23,9 @@ export function prefetchingFetch(fetcher: Fetch, elis: string[], ahead = 4, time
     const meta = await read(base);
     if (!meta) return;
     try {
-      const act = JSON.parse(new TextDecoder().decode(meta.body)) as { textHTML?: boolean; textPDF?: boolean };
+      const act = JSON.parse(new TextDecoder().decode(meta.body)) as { type?: string; textHTML?: boolean; textPDF?: boolean };
+      // A statute's links (what amended it, its consolidated text) are asked right after its text.
+      if (act.type === "Ustawa") void read(`${base}/references`);
       if (act.textHTML === true) void read(`${base}/text.html`);
       // The PDF is asked for when the HTML has no articles: read ahead only where there is no HTML.
       else if (act.textPDF === true) void read(`${base}/text.pdf`);

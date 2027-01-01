@@ -104,6 +104,22 @@ export function claimOfAct(claim: string, act: string): string {
   return /^(?:ustawy|prawa|rozporządzenia)\s/iu.test(genitive) ? `${claim} ${genitive}` : claim;
 }
 
+/**
+ * The act asked for by its address ("DU/2023/1790", "Dz.U. 2023 poz. 1790"), under its registered title: "ustawa o
+ * przeciwdziałaniu …". Recorded as bare "art. 4", it put ✅ at art. 4 of the GDPR (corrected contract, live run 2027-01-01).
+ * A code or a "Prawo …" title is left to its abbreviation.
+ */
+export function actNameOfTitle(title: string): string | null {
+  const consolidated = /jednolitego\s+tekstu\s+((?:ustawy|rozporządzenia)\s.+)$/iu.exec(title)?.[1];
+  const name = (consolidated ?? title)
+    .replace(/^\s*Ustawa(?=\s)/iu, "ustawy")
+    .replace(/^\s*Rozporządzenie(?=\s)/iu, "rozporządzenia")
+    .replace(/\s+z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s+r\.(?=\s)/u, "")
+    .replace(/\s*\((?:t\.\s*j\.|tekst\s+jedn)[^)]*\)\s*$/iu, "")
+    .trim();
+  return /^(?:ustawy\s+o\s|rozporządzenia\s.*w\s+sprawie\s)/u.test(name) ? name : null;
+}
+
 /** The single checks behind a call that names several provisions of one act; null for an ordinary call. */
 export function provisionCalls(call: NormalizedToolCall): NormalizedToolCall[] | null {
   if (call.name !== TOOL_NAME || !Array.isArray(call.input.claims)) return null;
@@ -419,6 +435,7 @@ const CASE_TEXT_TOOL_SCHEMA: NormalizedToolSchema = {
       required: ["signature"],
       properties: {
         signature: { type: "string", description: "Signature as in the excerpt, e.g. SDI 9/12." },
+        court: { type: "string", description: "The court whose ruling is meant, e.g. Sąd Apelacyjny w Poznaniu: courts number their cases separately, so one signature may belong to several." },
         offset: { type: "number", description: "Character offset to read from (0 = the beginning)." },
         section: { type: "string", enum: ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "recalled", "facts", "question", "applicant_position", "authority_reasoning", "whole"], description: "Only this section. Rulings: operative … recalled. Interpretations (EUREKA, ZUS): facts, question, applicant_position (the applicant's view), authority_reasoning (the authority's assessment)." },
         paragraphs: { type: "string", description: "Paragraph ranges of the section, e.g. 12-20,35." },
@@ -2706,7 +2723,9 @@ export class LegalVerificationToolRuntime {
 
       if (call.name === CASE_TEXT_TOOL_NAME) {
         const signature = String(call.input.signature ?? "");
+        const court = typeof call.input.court === "string" && call.input.court.trim() ? call.input.court.trim() : undefined;
         const selection = caseTextSelection(signature, {
+          ...(court ? { court } : {}),
           ...(typeof call.input.section === "string" ? { section: call.input.section } : {}),
           ...(typeof call.input.paragraphs === "string" ? { paragraphs: call.input.paragraphs } : {}),
           ...(Array.isArray(call.input.find) ? { find: call.input.find.map(String) } : {}),
@@ -2715,7 +2734,7 @@ export class LegalVerificationToolRuntime {
           ...(call.input.scope === true ? { scope: true } : {}),
           ...(call.input.references === true ? { references: true } : {})
         });
-        results.push({ tool_use_id: call.id, content: selection ?? caseTextPortion(signature, Number(call.input.offset ?? 0)) });
+        results.push({ tool_use_id: call.id, content: selection ?? caseTextPortion(signature, Number(call.input.offset ?? 0), court) });
         continue;
       }
       if (call.name === CASE_PROVISION_TOOL_NAME) {
@@ -2787,6 +2806,12 @@ export class LegalVerificationToolRuntime {
           ? call.input.act.trim()
           : "";
       if (typeof call.input.claim === "string" && actInput) call.input.claim = claimOfAct(call.input.claim.trim(), actInput);
+      if (typeof call.input.claim === "string" && /^(?:DU|MP)\/\d{4}\/\d+$|\bpoz\.?\s*\d/iu.test(actInput)) {
+        const eli = this.coreLaw?.resolve(actInput)?.eli;
+        const title = eli ? this.coreLaw?.summary(eli)?.title : undefined;
+        const named = title ? actNameOfTitle(title) : null;
+        if (named) call.input.claim = claimOfAct(call.input.claim, named);
+      }
       // asOf today or later (a letter's or regulation's effective date) is no past state: the
       // current wording, whose changes not yet in force the check reports (pendingWording).
       // Before, such a call was DENIED (AS_OF_MUST_BE_A_PAST_ISO_DATE) and the provision stayed

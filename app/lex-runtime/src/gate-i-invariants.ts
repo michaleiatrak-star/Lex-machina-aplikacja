@@ -297,6 +297,9 @@ function sourceHierarchy(
   };
 }
 
+// A convention or declaration read in the UN's own text: adopted once, no consolidated text that could go stale.
+const UN_TEXT = /^https:\/\/(?:[a-z]+\.)*(?:un|ohchr)\.org\//u;
+
 // "Dz.U. 2026 poz. 1608", an act changing another one: its place in the journal has no consolidated text that
 // could go stale, so the source sets no freshness; taken for a missing check it blocked the finished letter's file
 // (live pleading 2026-12-22).
@@ -309,18 +312,20 @@ function entryWithoutConsolidation(record: VerificationRecord): boolean {
       /minimalnego wynagrodzenia za pracę oraz wysokości minimalnej stawki godzinowej/iu.test((record.evidence ?? "").slice(0, 600)) || /^o\s+zmianie(?!\p{L})/iu.test(record.actDescriptor?.title?.trim() ?? ""));
 }
 
-function temporalFreshness(
+/** Confirmed provisions whose act was not checked for later amendments or repeal. */
+export function withoutCurrencyCheck(
   records:
     readonly VerificationRecord[]
-): GateICheck {
+): { statutory: VerificationRecord[]; invalid: VerificationRecord[] } {
   const statutory =
     records.filter(
       (record) =>
         record.status ===
           "VERIFIED" &&
         (
-          record.kind ===
-            "statute" ||
+          (record.kind ===
+            "statute" &&
+            !UN_TEXT.test(record.sourceUrl ?? "")) ||
           (record.kind ===
             "journal" &&
             !entryWithoutConsolidation(record))
@@ -349,6 +354,14 @@ function temporalFreshness(
       }
     );
 
+  return { statutory, invalid };
+}
+
+function temporalFreshness(
+  records:
+    readonly VerificationRecord[]
+): GateICheck {
+  const { statutory, invalid } = withoutCurrencyCheck(records);
   return {
     id:
       "TEMPORAL_FRESHNESS",

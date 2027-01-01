@@ -396,6 +396,9 @@ const ANTICIPATED_ARGUMENT =
 // A table's column of expected attacks or of the defence's own lines ("| Najmocniejszy atak |", "| Ścieżka |"):
 // its quotation marks hold the answer's own words, not the files' (live pleading 2026-12-22).
 const OWN_WORDS_COLUMN = /(?<![\p{L}])(?:atak\p{L}*|kontratak\p{L}*|kontrargument\p{L}*|ścieżk\p{L}*|lini\p{L}*\s+obrony|odpowied\p{L}*\s+na\s+atak)(?![\p{L}])/iu;
+// "| Atakowany fragment | Odpowiedź przeciwnika | Obrona |": what the other side may answer to the letter, foreseen by its
+// author. In a table with no attacked fragment the same heading may stand over a real answer.
+const EXPECTED_ANSWER_COLUMN = /(?<![\p{L}])(?:odpowied\p{L}*|reakcj\p{L}*|replik\p{L}*|zarzut\p{L}*)\s+(?:przeciwnik\p{L}*|(?:drugiej\s+)?stron\p{L}*|pozwan\p{L}*|powod\p{L}*|powód\p{L}*)/iu;
 function inOwnWordsColumn(text: string, quoteStart: number): boolean {
   const lineStart = text.lastIndexOf("\n", quoteStart - 1) + 1;
   if (!/^\s*\|/u.test(text.slice(lineStart, lineStart + 5))) return false;
@@ -406,8 +409,9 @@ function inOwnWordsColumn(text: string, quoteStart: number): boolean {
     if (!/^\s*\|/u.test(text.slice(previous, previous + 5))) break;
     top = previous;
   }
-  const header = text.slice(top, text.indexOf("\n", top)).split("|")[column] ?? "";
-  return top < lineStart && OWN_WORDS_COLUMN.test(header);
+  const row = text.slice(top, text.indexOf("\n", top));
+  const header = row.split("|")[column] ?? "";
+  return top < lineStart && (OWN_WORDS_COLUMN.test(header) || (EXPECTED_ANSWER_COLUMN.test(header) && /(?<![\p{L}])atakowan\p{L}*/iu.test(row)));
 }
 
 function attributedToDocument(text: string, quoteStart: number, quoteEnd = quoteStart): boolean {

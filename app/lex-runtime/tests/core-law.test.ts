@@ -732,4 +732,38 @@ describe("core law index", () => {
     }
     expect(index.summary("DU/2025/383")).toMatchObject({ currentEli: "DU/2026/1500" });
   });
+
+  // Release 0.2.137: one pass over all acts outlasted the job, which was cut with nothing packed.
+  it("begins no further act after the time given and goes on from there in the next run", async () => {
+    const dir = tempDir("lex-core-until-");
+    let now = Date.parse("2027-01-01T00:00:00Z");
+    const eli = fakeEli();
+    const index = new CoreLawIndex(dir, (async (url: string) => {
+      now += 60_000;
+      return eli.fetcher(url);
+    }) as never, undefined, () => now, 0);
+    index.load(corpus());
+    const all = index.summaries().length;
+    await index.refresh({ until: now + 30_000 });
+    const first = index.summaries().filter((act) => act.fetchedAt || act.lastError || act.unavailable).length;
+    expect(first).toBeLessThan(all);
+    expect(fs.existsSync(path.join(dir, "index.json"))).toBe(true);
+    await index.refresh({ force: true });
+    expect(index.summaries().filter((act) => act.fetchedAt || act.lastError || act.unavailable).length).toBe(all);
+    // The next run with a limit: the act with no text comes before those only to be checked.
+    const gone = index.summaries().filter((act) => act.fetchedAt).at(-1)!;
+    fs.rmSync(path.join(dir, `${gone.eli.replaceAll("/", "_")}.json`));
+    const again = new CoreLawIndex(dir, (async (url: string) => {
+      now += 60_000;
+      return eli.fetcher(url);
+    }) as never, undefined, () => now, 0);
+    again.load(corpus());
+    eli.requested.length = 0;
+    const held = index.summaries().filter((act) => act.fetchedAt && act.eli !== gone.eli).map((act) => act.eli);
+    await again.refresh({ force: true, until: now + 3_600_000 });
+    const firstOf = (list: string[]) => eli.requested.findIndex((url) => list.some((id) => url.includes(id)));
+    expect(firstOf([gone.eli])).toBeGreaterThanOrEqual(0);
+    expect(held.length).toBeGreaterThan(0);
+    expect(firstOf(held)).toBeGreaterThan(firstOf([gone.eli]));
+  });
 });

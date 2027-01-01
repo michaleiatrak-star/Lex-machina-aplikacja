@@ -13,6 +13,20 @@ const contract = (title: string, paragraphs: string[], o: { parties?: string; si
 
 describe("contracts", () => {
   const work = ["Przedmiotem umowy jest wykonanie strony internetowej.", "Wynagrodzenie wynosi 5 000 zł brutto."];
+  it("finds the signature lines above attachments written out in full", () => {
+    const attachments = "Załącznik nr 2 – harmonogram\n\n" + Array.from({ length: 60 }, (_, index) => `Zadanie ${index + 1}: opis czynności wykonawcy.`).join("\n");
+    const list = "Załączniki stanowią część umowy:\n- załącznik nr 1 – opis,\n- załącznik nr 2 – harmonogram.";
+    expect(missing(contract("UMOWA O DZIEŁO", work, { sign: `${list}\n\nZAMAWIAJĄCY: ________________________\n\nWYKONAWCA: ________________________\n\n${attachments}` }))).toEqual([]);
+    expect(missing(contract("UMOWA O DZIEŁO", work, { sign: `${list}\n\n${attachments}` }))).toContain("miejsce na podpis");
+  });
+
+  it("ends the contract at the application's mark, above the table of changes", () => {
+    const changes = "\n\n=== KONIEC TEKSTU UMOWY ===\n\n## Wykaz zmian\n\n| Miejsce | Zmiana |\n|---|---|\n" + Array.from({ length: 30 }, (_, index) => `| § ${index + 1} | zmieniono brzmienie ustępu |`).join("\n");
+    const signs = "Zamawiający: ………………………………\n\nWykonawca: ………………………………";
+    expect(missing(`=== TEKST UMOWY ===\n\n${contract("UMOWA O DZIEŁO", work, { sign: signs })}${changes}`)).toEqual([]);
+    expect(missing(`=== TEKST UMOWY ===\n\n${contract("UMOWA O DZIEŁO", work, { sign: "" })}${changes}`)).toContain("miejsce na podpis");
+  });
+
   it("accepts a complete contract and names each missing element", () => {
     expect(documentFormalities(contract("UMOWA O DZIEŁO", work))).toEqual({ kind: "umowa", missing: [], form: [] });
     expect(missing(contract("UMOWA O DZIEŁO", [work[0]!, "Strony współpracują przy wykonaniu dzieła."]))).toEqual([expect.stringMatching(/wynagrodzenie/)]);
@@ -246,5 +260,11 @@ describe("where the check goes", () => {
   });
   it("keeps the rule short", () => {
     expect(DOCUMENT_FORMALITIES_RULE.length).toBeLessThan(2_600);
+  });
+
+  it("an opinion on a contract, headed with the contract's name, is no contract without its parties", () => {
+    const body = "\n\n## 1. Zestawienie\n§ 5 ust. 2 jest nieważny.\n§ 6 ust. 2 jest nieważny.\n§ 7 jest ryzykowny.\n§ 8 jest sprzeczny z § 3.\n" + "Skutek dla Wykonawcy opisano niżej razem z podstawą prawną. ".repeat(10);
+    expect(documentFormalitiesWarning(`# Umowa o dzieło nr 14/2025: ocena z pozycji Wykonawcy${body}`)).toBeNull();
+    expect(documentFormalitiesWarning(`# Umowa o dzieło nr 14/2025${body}`)).toContain("oznaczenie obu stron");
   });
 });

@@ -244,6 +244,7 @@ import {
 } from "./guide-session-state.js";
 import {
   evaluateGateIInvariants,
+  withoutCurrencyCheck,
   type GateIInvariantReport,
   citedClaim,
   onlyAnchoredRulings
@@ -273,7 +274,7 @@ import { onlyKnownPlaceholders, registerBlock, updateRegister, type CaseRegister
 import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, isStepMessage, matrixRecall, recallQuestion, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
 import { questionGoals, questionTimeline, questionTimelinePrompt } from "./question-goals.js";
 import { buildRegister, registerGaps, registerIds, registerPrompt, registerTable, type RegisterEntry } from "./document-register.js";
-import { confirmedSteps, stFinal, verified, type PleadingEvidence } from "./step-register.js";
+import { confirmedSteps, onlyFiguresOfTheNotes, stFinal, verified, type PleadingEvidence } from "./step-register.js";
 import { deadlineCorrection, deadlineProvisions, deadlineWordings } from "./deadline-wording.js";
 import { admissionCorrection, admissions, citedProvisions, ethicsWordings, provisionWordings } from "./admission-check.js";
 import { chargeCorrection, chargeGoal, officialFactGoals, officialKind, ownLetter, partyCharges, unaddressedCharges } from "./pleading-goals.js";
@@ -283,7 +284,7 @@ import { saosCovers, saosPrefetchPrompt, saosText, type SaosText } from "./court
 import { citedEthicsParagraphs, ethicsPrompt, readEthicsParagraphs } from "./courts/ethics-codes.js";
 import { recordParties, recordPartiesPrompt, subjectGoal, targetRecord } from "./record-parties.js";
 import { CASE_TEXT_BUDGET, LOCAL_CASE_TEXT_BUDGET, quotesForSignature } from "./case-law-texts.js";
-import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, unconfirmedRulings, unconfirmedRulingsPrompt, type LegalReferenceKind } from "./finalization-gate.js";
+import { officialAnchorsOfOwnMarks, officiallyReadRulings, addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, unconfirmedRulings, unconfirmedRulingsPrompt, type LegalReferenceKind } from "./finalization-gate.js";
 import { amountKeysIn } from "./amount-references.js";
 import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
 import { countryDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
@@ -6927,7 +6928,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         ).fullText
       );
       const judgeCase = async (answer: string) => {
-        const documents = citedDocuments(answer, caseSourceTexts);
+        const provisions = new Map(new FinalizationGate().evaluate(answer, ledger).findings.filter((finding) => finding.reference.kind === "statute").map((finding) => [`${finding.reference.line}|${finding.reference.claim}`, finding.record?.claim ?? null] as const));
+        const documents = citedDocuments(answer, caseSourceTexts, (line, claim) => provisions.get(`${line}|${claim}`));
         // A local model judges too (2026-11-09: without it Bielik's claims passed on the lexical check only).
         if (!documents.length) return null;
         try {
@@ -7234,6 +7236,15 @@ export class SafeSessionExecutor implements SessionExecutor {
       }
     }
 
+    // Signatures an official database returned in this turn (sn.pl, CBOSA, the courts' portal,
+    // TK, KIO, CURIA, ETPCz): real, though not verified in full; from nowhere stays blocking.
+    for (const { signature } of signaturesIn(officialCaseLawTexts.join("\n"))) ledger.addRetrievedCase(signature);
+    // Any court's "sygn. …" on such a page (a disciplinary court's own numbering the repertory
+    // list does not know): the same anchor, never guessed from a format.
+    for (const reference of detectLegalReferences(officialCaseLawTexts.join("\n"))) if (reference.kind === "case") ledger.addRetrievedCase(reference.claim);
+    // Found only in SAOS, a web search or a legal portal (LEX, Legalis, a law firm, a blog): a
+    // lead, shown ⚠️ until verified in the court's own database.
+    for (const { signature } of signaturesIn(leadCaseLawTexts.join("\n"))) ledger.addLeadCase(signature);
     // Model-written ✅ markers are claims, not verification: only the ledger
     // marker is shown, so a rewritten link or date cannot block the answer.
     const ledgerBackedOutput =
@@ -7334,15 +7345,6 @@ export class SafeSessionExecutor implements SessionExecutor {
     }
     // HARD GATE: an unverified statute or Dz.U. reference is shown only with
     // its [NIEWERYFIKOWANE] marker, placed at the claim itself.
-    // Signatures an official database returned in this turn (sn.pl, CBOSA, the courts' portal,
-    // TK, KIO, CURIA, ETPCz): real, though not verified in full; from nowhere stays blocking.
-    for (const { signature } of signaturesIn(officialCaseLawTexts.join("\n"))) ledger.addRetrievedCase(signature);
-    // Any court's "sygn. …" on such a page (a disciplinary court's own numbering the repertory
-    // list does not know): the same anchor, never guessed from a format.
-    for (const reference of detectLegalReferences(officialCaseLawTexts.join("\n"))) if (reference.kind === "case") ledger.addRetrievedCase(reference.claim);
-    // Found only in SAOS, a web search or a legal portal (LEX, Legalis, a law firm, a blog): a
-    // lead, shown ⚠️ until verified in the court's own database.
-    for (const { signature } of signaturesIn(leadCaseLawTexts.join("\n"))) ledger.addLeadCase(signature);
     for (const reference of detectLegalReferences(leadCaseLawTexts.join("\n"))) if (reference.kind === "case") ledger.addLeadCase(reference.claim);
     // A signature the answer names that the case's own files hold (a judgment or a proceeding of
     // the case's documents, not read again in this turn: a file written from the conversation) is
@@ -7395,7 +7397,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // z powodu jednego powołania. Samo oznaczenie bez uzgodnienia zostawiało w wierszu ✅ obok
     // ⚠️ i bramka spójności blokowała turę (zrzuty testu 500: 8 takich tur).
     // A real signature with another ruling's date: ⚠️ at it instead of ✅ or 🟨.
-    let remarkedText = markCaseDates(reconciledAnswer.text, ledger);
+    let remarkedText = markCaseDates(officialAnchorsOfOwnMarks(reconciledAnswer.text, officiallyReadRulings(officialCaseLawTexts)), ledger);
     for (let round = 0; round < 2; round += 1) {
       const check = new FinalizationGate().evaluate(remarkedText, ledger);
       if (check.result !== "BLOCKED") break;
@@ -8098,6 +8100,13 @@ export class SafeSessionExecutor implements SessionExecutor {
           record?.status === "VERIFIED" && record.temporalMode === "CURRENT" && Date.now() - Date.parse(record.freshnessCheckedAt ?? "") > FRESHNESS_MAX_AGE_MS ? [record.freshnessCheckedAt!] : []);
         return old.length ? [`ELI teraz nie odpowiada: aktualność części przepisów sprawdzono ostatnio ${old.sort()[0]!.slice(0, 10)} — przed użyciem sprawdź, czy od tego dnia nie weszła w życie nowelizacja`] : [];
       })(),
+      // The wording was read, the act's later changes not: said with the provisions, or the header alone said "nie jest
+      // kompletna" with nothing to look for (live contract 2027-01-01).
+      ...(() => {
+        const cited = finalization.findings.flatMap(({ record }) => (record ? [record] : []));
+        const unchecked = [...new Set(withoutCurrencyCheck(cited).invalid.map((record) => record.claim))];
+        return unchecked.length ? [`brzmienie odczytano, ale źródło nie odpowiedziało, czy akt później zmieniono lub uchylono: ${unchecked.slice(0, 6).join(", ")}${unchecked.length > 6 ? " i inne" : ""} — sprawdź aktualność tych przepisów`] : [];
+      })(),
       // A blocked citation gate named at the top (point 9), not only in the audit.
       ...(() => {
         const names: Record<string, string> = { LEGAL_CITATIONS: "przepisów", CASE_SIGNATURES: "sygnatur orzeczeń", DOCUMENT_CITATIONS: "cytatów z dokumentów" };
@@ -8114,7 +8123,9 @@ export class SafeSessionExecutor implements SessionExecutor {
         const failing = blocked.filter((name) => !(anchored.length && name === names.CASE_SIGNATURES));
         const read = anchored.length ? [`orzeczenia oznaczone 🟨 (${anchored.slice(0, 6).join(", ")}${anchored.length > 6 ? " i inne" : ""}) pobrano z bazy sądu, ale ich tezy nie potwierdzono dosłownym cytatem — przeczytaj je przed powołaniem`] : [];
         if (!failing.length) return read;
-        const failed = [...new Set(open.filter((finding) => !finding.reference.lineText.includes("⚠️") && !anchored.includes(finding.reference.claim)).map((finding) => finding.reference.claim))];
+        // Those marked ⚠️ are named as well: the mark may stand in a control line the reader's view leaves out (live
+        // contract 2027-01-01).
+        const failed = [...new Set(open.filter((finding) => !anchored.includes(finding.reference.claim) && citedClaim(finding)).map((finding) => finding.reference.claim))];
         return [...read, `kontrola ${failing.join(", ")} nie przeszła — sprawdź ${failed.length ? `${failed.slice(0, 6).join(", ")}${failed.length > 6 ? " i inne" : ""} oraz miejsca oznaczone ⚠️` : "oznaczone miejsca"}, zanim oprzesz się na odpowiedzi lub złożysz pismo`];
       })(),
       ...(statusConsistencyBlocked ? ["ten sam przepis ma w odpowiedzi różne oznaczenia weryfikacji — przyjmij ostrożniejsze (⚠️)"] : []),
@@ -8209,6 +8220,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           fields: countFields(finalLetter)
         }
       : null;
+    const notesOnly = finalLetter !== null && gateI.checks.some((item) => item.id === "FINALIZATION" && item.result !== "PASS") && onlyFiguresOfTheNotes(new FinalizationGate().evaluate(demotedText, ledger).findings, finalLetter);
     const pleadingSteps =
       pleadingAsked && freeText && !stepWithoutLetter && !waitsForUser(demotedText)
         ? confirmedSteps({
@@ -8217,7 +8229,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             // The arguments as the letter stands now: the review's corrections come after the check of the draft.
             preW2: pleadingPreW2 && { ...pleadingPreW2, schemaLeft: pleadingPreW2.schemaLeft.length ? argumentSchemaGaps(writtenLetter ?? demotedText, { refusalOnExplanations: pleadingPreW2.schemaLeft.includes("WNIOSEK O DOSTĘP DO AKT") }).map((gap) => gap.element) : [] },
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
-            gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
+            gates: gateI.checks.map((item) => ({ id: item.id, result: notesOnly && MARKED_DRAFT_CHECKS.has(item.id) ? "PASS" : item.result })),
             answer: writtenLetter ?? demotedText,
             ...(finalAudit ? { finalAudit } : {}),
             wholeLetter: writtenLetter !== null || answerLetterMarkup(demotedText) !== null

@@ -248,6 +248,8 @@ export function ratioKeysOnLine(lineText: string): string[] {
     for (const match of lineText.matchAll(/(\d+(?:,\d+)?)\s*%\s*(dziennie|za\s+(?:każdy\s+)?dzień|miesięcznie)/giu)) {
       const yearly = Math.round(Number(match[1]!.replace(",", ".")) * (/^mies/iu.test(match[2]!) ? 12 : 365) * 100) / 100;
       keys.add(`${String(yearly).replace(".", ",")}P`);
+      // "około 182% rocznie" from 182,5%.
+      if (yearly >= 10) for (const whole of [Math.floor(yearly), Math.ceil(yearly)]) if (Math.abs(whole - yearly) <= 0.5) keys.add(`${whole}P`);
     }
   }
   // The base a share of which the line's sum is ("próg 3%: 600 zł, gdy wskaźnik jest niższy niż 20 000 zł").
@@ -520,6 +522,55 @@ export function totalsWithKeys(calculated: Iterable<string>, facts: Iterable<str
     });
   });
   return [...totals];
+}
+
+/**
+ * Totals the answer itself adds up, exact and built on a known sum: "Razem" under a column of amounts, and
+ * "174 660 − 60 000 − 41 440 = 73 220" with one operand at most the case does not give. The same total in the demand
+ * at the top was marked as unconfirmed (live claim 2026-12-31).
+ */
+export function shownTotalKeys(lines: readonly string[], known: (key: string) => boolean): string[] {
+  const totals: string[] = [];
+  let columns: Array<Array<string | null>> = [];
+  for (const line of lines) {
+    if (!/^\s*\|/u.test(line)) {
+      columns = [];
+    } else {
+      const cells = line.trim().replace(/^\||\|$/gu, "").split("|");
+      const sums = cells.map((cell) => {
+        const money = statedAmounts(cell).filter((amount) => amount.key.endsWith("Z"));
+        return money.length === 1 ? money[0]!.key : null;
+      });
+      if (/^[\s*_]*(?:razem|łącznie|suma|ogółem)(?![\p{L}])/iu.test(cells[0] ?? "")) {
+        sums.forEach((total, column) => {
+          const added = columns.flatMap((row) => row[column] ?? []);
+          const cents = added.reduce((sum, key) => sum + (moneyOf(key) ?? 0), 0);
+          if (total && added.length > 1 && cents === moneyOf(total) && added.some(known)) totals.push(total);
+        });
+      }
+      columns.push(sums);
+      // "Razem: 25 645,95 zł przy terminie 90 dni albo 27 810,48 zł przy terminie 60 dni" under the table: the rows from
+      // one period on. To the grosz only, a round sum may be a coincidence.
+      sums.forEach((last, column) => {
+        if (!last) return;
+        let cents = moneyOf(last) ?? 0;
+        let based = known(last);
+        for (let row = columns.length - 2; row >= 0; row -= 1) {
+          const key = columns[row]![column];
+          if (!key) continue;
+          cents += moneyOf(key) ?? 0;
+          based ||= known(key);
+          if (based && cents % 100 !== 0) totals.push(moneyKey(cents));
+        }
+      });
+    }
+    for (const [written] of line.matchAll(/(?<![\d,.])\d{1,3}(?:[ \u00a0\u202f]?\d{3})*(?:,\d{2})?(?:\s*zł)?(?:\s+[−–+-]\s+\d{1,3}(?:[ \u00a0\u202f]?\d{3})*(?:,\d{2})?(?:\s*zł)?)+(?![\d,.]*\d)/gu)) {
+      const operands = [...written.matchAll(/([−–+-])?\s*(\d[\d\s,]*\d|\d)/gu)].map(([, sign, number]) => ({ sign: sign && sign !== "+" ? -1 : 1, key: `${number!.replace(/\s/gu, "").replace(/,0+$/u, "")}Z` }));
+      const cents = operands.reduce((sum, { sign, key }) => sum + sign * (moneyOf(key) ?? 0), 0);
+      if (cents > 0 && operands.length > 2 && operands.filter(({ key }) => !known(key)).length < 2) totals.push(moneyKey(cents));
+    }
+  }
+  return totals;
 }
 
 /** Sums of two or three of the case's own money amounts ("łącznie 71 810 zł") and what is left of one after another ("saldo 70 000 zł"): its own figures too. */
