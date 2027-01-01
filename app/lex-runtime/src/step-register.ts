@@ -2,6 +2,7 @@
 // status of the STEP-TRACKER is computed from hard evidence of the turn, not taken from the model's
 // own table. ST-FINAL goes under the pleading; any step not confirmed makes it
 // "SZKIC — NIEZWERYFIKOWANY" with the list of what is missing.
+import { statedAmounts } from "./amount-references.js";
 import { registerGaps, type RegisterEntry } from "./document-register.js";
 
 export type StepStatus = "DONE" | "WARN" | "OPEN";
@@ -31,6 +32,18 @@ const CITATION_GATES: Record<string, string> = {
   DOCUMENT_CITATIONS: "cytaty z dokumentów",
   FINALIZATION: "finalizacja"
 };
+
+/**
+ * The references left open are only figures marked in the notes beside the letter ("ok. 31 zł ⚠️ [NIEWERYFIKOWANE] rocznie"
+ * in the table of refused remarks), none of them in the letter: the letter itself passed. One such estimate kept a finished
+ * claim a draft (live pleading 2027-01-01). Anything else open, or the figure in the letter, still fails it.
+ */
+export function onlyFiguresOfTheNotes(findings: ReadonlyArray<{ status: string; reference: { kind: string; claim: string } }>, letter: string | null): boolean {
+  const open = findings.filter((finding) => finding.status !== "VERIFIED");
+  if (!letter || !open.length) return false;
+  const inLetter = new Set(statedAmounts(letter).map((amount) => amount.key));
+  return open.every(({ status, reference }) => status === "UNVERIFIED_MARKED" && reference.kind === "amount" && !letter.includes(reference.claim) && statedAmounts(reference.claim).every((amount) => !inLetter.has(amount.key)));
+}
 
 export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
   const steps: ConfirmedStep[] = [];

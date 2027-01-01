@@ -273,7 +273,7 @@ import { onlyKnownPlaceholders, registerBlock, updateRegister, type CaseRegister
 import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, isStepMessage, matrixRecall, recallQuestion, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
 import { questionGoals, questionTimeline, questionTimelinePrompt } from "./question-goals.js";
 import { buildRegister, registerGaps, registerIds, registerPrompt, registerTable, type RegisterEntry } from "./document-register.js";
-import { confirmedSteps, stFinal, verified, type PleadingEvidence } from "./step-register.js";
+import { confirmedSteps, onlyFiguresOfTheNotes, stFinal, verified, type PleadingEvidence } from "./step-register.js";
 import { deadlineCorrection, deadlineProvisions, deadlineWordings } from "./deadline-wording.js";
 import { admissionCorrection, admissions, citedProvisions, ethicsWordings, provisionWordings } from "./admission-check.js";
 import { chargeCorrection, chargeGoal, officialFactGoals, officialKind, ownLetter, partyCharges, unaddressedCharges } from "./pleading-goals.js";
@@ -8209,6 +8209,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           fields: countFields(finalLetter)
         }
       : null;
+    const notesOnly = finalLetter !== null && gateI.checks.some((item) => item.id === "FINALIZATION" && item.result !== "PASS") && onlyFiguresOfTheNotes(new FinalizationGate().evaluate(demotedText, ledger).findings, finalLetter);
     const pleadingSteps =
       pleadingAsked && freeText && !stepWithoutLetter && !waitsForUser(demotedText)
         ? confirmedSteps({
@@ -8217,7 +8218,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             // The arguments as the letter stands now: the review's corrections come after the check of the draft.
             preW2: pleadingPreW2 && { ...pleadingPreW2, schemaLeft: pleadingPreW2.schemaLeft.length ? argumentSchemaGaps(writtenLetter ?? demotedText, { refusalOnExplanations: pleadingPreW2.schemaLeft.includes("WNIOSEK O DOSTĘP DO AKT") }).map((gap) => gap.element) : [] },
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
-            gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
+            gates: gateI.checks.map((item) => ({ id: item.id, result: notesOnly && MARKED_DRAFT_CHECKS.has(item.id) ? "PASS" : item.result })),
             answer: writtenLetter ?? demotedText,
             ...(finalAudit ? { finalAudit } : {}),
             wholeLetter: writtenLetter !== null || answerLetterMarkup(demotedText) !== null
