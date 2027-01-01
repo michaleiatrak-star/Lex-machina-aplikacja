@@ -7234,6 +7234,15 @@ export class SafeSessionExecutor implements SessionExecutor {
       }
     }
 
+    // Signatures an official database returned in this turn (sn.pl, CBOSA, the courts' portal,
+    // TK, KIO, CURIA, ETPCz): real, though not verified in full; from nowhere stays blocking.
+    for (const { signature } of signaturesIn(officialCaseLawTexts.join("\n"))) ledger.addRetrievedCase(signature);
+    // Any court's "sygn. …" on such a page (a disciplinary court's own numbering the repertory
+    // list does not know): the same anchor, never guessed from a format.
+    for (const reference of detectLegalReferences(officialCaseLawTexts.join("\n"))) if (reference.kind === "case") ledger.addRetrievedCase(reference.claim);
+    // Found only in SAOS, a web search or a legal portal (LEX, Legalis, a law firm, a blog): a
+    // lead, shown ⚠️ until verified in the court's own database.
+    for (const { signature } of signaturesIn(leadCaseLawTexts.join("\n"))) ledger.addLeadCase(signature);
     // Model-written ✅ markers are claims, not verification: only the ledger
     // marker is shown, so a rewritten link or date cannot block the answer.
     const ledgerBackedOutput =
@@ -7334,15 +7343,6 @@ export class SafeSessionExecutor implements SessionExecutor {
     }
     // HARD GATE: an unverified statute or Dz.U. reference is shown only with
     // its [NIEWERYFIKOWANE] marker, placed at the claim itself.
-    // Signatures an official database returned in this turn (sn.pl, CBOSA, the courts' portal,
-    // TK, KIO, CURIA, ETPCz): real, though not verified in full; from nowhere stays blocking.
-    for (const { signature } of signaturesIn(officialCaseLawTexts.join("\n"))) ledger.addRetrievedCase(signature);
-    // Any court's "sygn. …" on such a page (a disciplinary court's own numbering the repertory
-    // list does not know): the same anchor, never guessed from a format.
-    for (const reference of detectLegalReferences(officialCaseLawTexts.join("\n"))) if (reference.kind === "case") ledger.addRetrievedCase(reference.claim);
-    // Found only in SAOS, a web search or a legal portal (LEX, Legalis, a law firm, a blog): a
-    // lead, shown ⚠️ until verified in the court's own database.
-    for (const { signature } of signaturesIn(leadCaseLawTexts.join("\n"))) ledger.addLeadCase(signature);
     for (const reference of detectLegalReferences(leadCaseLawTexts.join("\n"))) if (reference.kind === "case") ledger.addLeadCase(reference.claim);
     // A signature the answer names that the case's own files hold (a judgment or a proceeding of
     // the case's documents, not read again in this turn: a file written from the conversation) is

@@ -419,6 +419,7 @@ const CASE_TEXT_TOOL_SCHEMA: NormalizedToolSchema = {
       required: ["signature"],
       properties: {
         signature: { type: "string", description: "Signature as in the excerpt, e.g. SDI 9/12." },
+        court: { type: "string", description: "The court whose ruling is meant, e.g. Sąd Apelacyjny w Poznaniu: courts number their cases separately, so one signature may belong to several." },
         offset: { type: "number", description: "Character offset to read from (0 = the beginning)." },
         section: { type: "string", enum: ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "recalled", "facts", "question", "applicant_position", "authority_reasoning", "whole"], description: "Only this section. Rulings: operative … recalled. Interpretations (EUREKA, ZUS): facts, question, applicant_position (the applicant's view), authority_reasoning (the authority's assessment)." },
         paragraphs: { type: "string", description: "Paragraph ranges of the section, e.g. 12-20,35." },
@@ -2706,7 +2707,9 @@ export class LegalVerificationToolRuntime {
 
       if (call.name === CASE_TEXT_TOOL_NAME) {
         const signature = String(call.input.signature ?? "");
+        const court = typeof call.input.court === "string" && call.input.court.trim() ? call.input.court.trim() : undefined;
         const selection = caseTextSelection(signature, {
+          ...(court ? { court } : {}),
           ...(typeof call.input.section === "string" ? { section: call.input.section } : {}),
           ...(typeof call.input.paragraphs === "string" ? { paragraphs: call.input.paragraphs } : {}),
           ...(Array.isArray(call.input.find) ? { find: call.input.find.map(String) } : {}),
@@ -2715,7 +2718,7 @@ export class LegalVerificationToolRuntime {
           ...(call.input.scope === true ? { scope: true } : {}),
           ...(call.input.references === true ? { references: true } : {})
         });
-        results.push({ tool_use_id: call.id, content: selection ?? caseTextPortion(signature, Number(call.input.offset ?? 0)) });
+        results.push({ tool_use_id: call.id, content: selection ?? caseTextPortion(signature, Number(call.input.offset ?? 0), court) });
         continue;
       }
       if (call.name === CASE_PROVISION_TOOL_NAME) {

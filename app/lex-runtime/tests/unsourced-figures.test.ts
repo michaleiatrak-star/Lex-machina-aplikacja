@@ -195,4 +195,11 @@ Kara wynosi 14 × 2% = 28% wynagrodzenia netto.`)).toEqual([]);
     expect(figures("Rachunek: 142 000,00 zł × 1,23 = 174 660,00 zł.")).toEqual([]);
     expect(figures("Rachunek: 142 000,00 zł × 124% = 176 080,00 zł.\nKara wynosi 14 × 2% = 31% wynagrodzenia netto.").sort()).toEqual(["124%", "176 080,00", "31%"]);
   });
+
+  it("the report of an analysis that says what the party demands is no letter", () => {
+    const report = "PRZEJŚCIE III: RAPORT ADVERSARIALNY\nPerspektywa własna: ewentualnie żądamy obniżenia kary.\n\n§8. MODUŁY SPECJALISTYCZNE\n| Kara obniżona o połowę | 101 320,00 zł |";
+    expect(answerLetterLines(report)).toBeNull();
+    expect(fieldUnsourcedFigures(report, sources())).toMatchObject({ text: report, figures: [] });
+    expect(answerLetterLines(`${report}\n\nPOZEW O ZAPŁATĘ\nWnoszę o zasądzenie 100 zł.`)).toEqual({ from: 6, to: 8 });
+  });
 });

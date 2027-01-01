@@ -327,6 +327,12 @@ describe("a claim that everything was verified", () => {
     expect(text).not.toContain("KOTWICA");
     expect(text.match(/⚠️ \[NIEWERYFIKOWANE\]/gu)).toHaveLength(2);
   });
+  it("🟨 stays at a ruling an official database gave in this turn, and only there", () => {
+    const ledger = new VerificationLedger();
+    ledger.addRetrievedCase("I AGa 282/18");
+    const { text } = stripUnbackedVerificationMarkers("SA w Poznaniu, I AGa 282/18 🟨 [KOTWICA-URZĘDOWA: portal], a odmiennie I ACa 11/17 🟨 [KOTWICA-URZĘDOWA].", ledger);
+    expect(text).toBe("SA w Poznaniu, I AGa 282/18 🟨 [KOTWICA-URZĘDOWA], a odmiennie I ACa 11/17 ⚠️ [NIEWERYFIKOWANE].");
+  });
   it("⚠️ [NIEWERYFIKOWANE — powód] (myślnik) to ten sam znacznik co z dwukropkiem", () => {
     const { text } = stripUnbackedVerificationMarkers("SN, sygn. SDI 8/12 ⚠️ [NIEWERYFIKOWANE — sn.pl HTTP 403, 2026-11-15].", new VerificationLedger());
     expect(text).toBe("SN, sygn. SDI 8/12 ⚠️ [NIEWERYFIKOWANE: sn.pl HTTP 403, 2026-11-15].");

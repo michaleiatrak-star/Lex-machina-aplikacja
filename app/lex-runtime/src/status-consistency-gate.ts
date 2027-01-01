@@ -5,6 +5,7 @@ import { detectLegalReferences, FinalizationGate, namedActRecordForClaim, UNVERI
 import { DOTTED_ACT_ALTERNATIVES, compactActAbbreviations } from "./legal-act-abbreviations.js";
 import { verificationMarker } from "./source-anchor.js";
 import {
+  caseFileKey,
   VerificationLedger,
   type VerificationRecord
 } from "./verification-ledger.js";
@@ -561,11 +562,19 @@ export function stripUnbackedVerificationMarkers(
       .map((record) => verificationMarker(record))
       .filter((marker): marker is string => Boolean(marker))
   );
-  const caseLines = new Set(
-    detectLegalReferences(text)
-      .filter((reference) => reference.kind === "case")
-      .map((reference) => reference.line)
-  );
+  const cases = detectLegalReferences(text).filter((reference) => reference.kind === "case");
+  const caseLines = new Set(cases.map((reference) => reference.line));
+  // The signature the marker stands at, when an official database gave it in this turn: the application itself marks
+  // such a ruling 🟨, and the model's 🟨 there was made ⚠️ (live court analysis 2027-01-01, rulings read in the portal).
+  const retrieved = new Set(ledger.retrievedCases());
+  const officialAt = (line: string, number: number, at: number): boolean => {
+    const before = cases
+      .filter((reference) => reference.line === number)
+      .map((reference) => ({ claim: reference.claim, at: line.lastIndexOf(reference.claim.replace(/^sygn\.?\s*(?:akt\s*)?/iu, ""), at) }))
+      .filter((item) => item.at >= 0)
+      .sort((a, b) => b.at - a.at)[0];
+    return before !== undefined && retrieved.has(caseFileKey(before.claim));
+  };
   let removed = 0;
   const lines = text.split(/\r?\n/u).map((line, index) =>
     caseLines.has(index + 1)
@@ -582,7 +591,8 @@ export function stripUnbackedVerificationMarkers(
   // a "correction" of it in each later answer). It becomes ⚠️ [NIEWERYFIKOWANE].
   const anchorRecords = ledger.all().some((record) => record.officialAnchor);
   const anchored = lines.map((line, index) =>
-    line.replace(/🟨\s*\[KOTWICA-URZĘDOWA(?::[^\]\r\n]*)?\]/gu, (match) => {
+    line.replace(/🟨\s*\[KOTWICA-URZĘDOWA(?::[^\]\r\n]*)?\]/gu, (match, at: number) => {
+      if (caseLines.has(index + 1) && officialAt(line, index + 1, at)) return "🟨 [KOTWICA-URZĘDOWA]";
       if (anchorRecords && !caseLines.has(index + 1)) return match;
       removed += 1;
       return "⚠️ [NIEWERYFIKOWANE]";
