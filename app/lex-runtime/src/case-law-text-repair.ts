@@ -52,7 +52,8 @@ type Version = { text: string | null; summary: string | null; modified: string |
  */
 export function replacesHeld(held: Version, other: Version): boolean {
   const [was, comes] = [textDamage(held.text, held.summary), textDamage(other.text, other.summary)];
-  const [size, newSize] = [(held.text ?? "").length, (other.text ?? "").length];
+  // Without spaces: two readings of one document break its lines differently.
+  const [size, newSize] = [held.text, other.text].map((text) => (text ?? "").replace(/\s+/gu, "").length) as [number, number];
   if (Math.abs(was - comes) > 0.001) return comes < was ? newSize >= size / 2 : false;
   if (held.modified && other.modified && held.modified !== other.modified) return other.modified > held.modified;
   return newSize > size * 1.02;
