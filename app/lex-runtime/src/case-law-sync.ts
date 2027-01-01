@@ -1661,7 +1661,7 @@ export function rulingDate(text: string): string | null {
   // The header only (up to the bench): a date further on is a cited act's or a party's letter's.
   const bench = text.search(/w\s+składzie|skład\s+orzekający/iu);
   const head = text.slice(0, bench > 0 ? bench : 400);
-  const after = /(?:z\s+)?[Dd]nia\s+(\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}[.-]\d{1,2}[.-]\d{4})/u.exec(head)?.[1];
+  const after = /(?:(?:z\s+)?[Dd]nia|z\s+dn\.?)\s+(\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}[.-]\d{1,2}[.-]\d{4})/u.exec(head)?.[1];
   if (after) return polishDate(after) ?? numericDate(after);
   return null;
 }

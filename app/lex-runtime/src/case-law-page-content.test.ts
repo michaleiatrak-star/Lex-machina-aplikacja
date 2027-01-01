@@ -4,7 +4,7 @@ import path from "node:path";
 import { crc32 } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { pageContentText, RPO_HOST, rpoAdapter, rpoLetterMissing, runAdapter, sejmAdapter, type SyncFetch } from "./case-law-sync.js";
+import { pageContentText, RPO_HOST, rpoAdapter, rpoLetterMissing, rulingDate, runAdapter, sejmAdapter, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
 vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
@@ -43,6 +43,10 @@ describe("a document's whole text, not a part of its page (user 2027-01-01)", ()
     expect(pageContentText(`<main><h1>Tytuł</h1><article>${ruling}</article><p>Udostępnij</p></main>`)).toBe(ruling.trim());
     expect(pageContentText(`<body><nav>Menu</nav><article>${card(1)}</article></body>`)).toContain("Czytaj więcej");
     expect(pageContentText(`<body><nav>Menu</nav><p>${ruling}</p></body>`)).toBe(ruling.trim());
+  });
+
+  it("the ruling's date is read from a shortened \"z dn.\" too", () => {
+    expect(rulingDate("Orzeczenie z dn 28 lutego 2022 r. Sygn. akt: D 119/21 Wróć do temidium 7 marca 2024")).toBe("2022-02-28");
   });
 
   it("RPO: the attached letter is read with the description, also for a case held without it", async () => {
