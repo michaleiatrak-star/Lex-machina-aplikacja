@@ -234,7 +234,7 @@ export function sourcedArticlesFromToolResult(
   if (name === "verify_legal_reference" && Array.isArray(value.results)) {
     return value.results.flatMap((item) => sourcedArticlesFromToolResult(name, JSON.stringify(item)));
   }
-  if (name === "read_core_law_article" && value.status === "OK" && typeof value.article === "string") {
+  if (name === "read_core_law_article" && (value.status === "OK" || value.status === "OK_ON_DATE" || value.status === "REPEALED_ON_DATE") && typeof value.article === "string") {
     return [value.article.toLowerCase()];
   }
   if (

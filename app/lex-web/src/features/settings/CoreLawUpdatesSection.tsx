@@ -1,5 +1,5 @@
 import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
-import { Checkbox, TextInput, Button } from "../../ui/primitives/controls";
+import { Checkbox, SelectField, TextInput, Button } from "../../ui/primitives/controls";
 import { t } from "../../i18n";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -11,11 +11,14 @@ import {
   lookupCoreLawAct,
   removeCoreLawAct,
   setCoreLawAutoApply,
+  setLawHistoryMode,
   type AuthenticatedUser,
   type CoreLawActLookup,
   type CoreLawActStatus,
   type CoreLawProgress,
-  type CoreLawStatus
+  type CoreLawStatus,
+  type LawHistoryMode,
+  type LawHistoryStatus
 } from "../../api.js";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 
@@ -54,6 +57,14 @@ const CHANGE_LABEL: Record<CoreLawStatus["recent"][number]["kind"], string> = {
   REMOVED: t("usunięty akt"),
   REPEALED: t("uchylony przez")
 };
+
+export function lawHistoryText(history: LawHistoryStatus): string {
+  const wanted = history.statutes.wanted + (history.mode === "ALL" ? history.regulations.wanted : 0);
+  const held = history.statutes.held + history.regulations.held;
+  const size = `${Math.max(1, Math.round(history.bytes / 1_048_576))} MB`;
+  if (history.mode === "OFF") return t("zapisanych tekstów: {held}, {size}; brakujący tekst pobierze się, gdy będzie potrzebny", { held, size });
+  return wanted ? t("zapisanych tekstów: {held} z {wanted}, {size}", { held, wanted, size }) : t("pobieranie listy aktów z ELI…");
+}
 
 export function coreLawActErrorText(code: string): string {
   switch (code) {
@@ -234,6 +245,31 @@ export function CoreLawUpdatesSection({ user }: { user: AuthenticatedUser }) {
           ) : (
             <small>{t("Aktualizacje kopii przepisów uruchamia administrator.")}</small>
           )}
+
+          {status.history ? (
+            <div className="core-law-history">
+              <label>
+                <strong>
+                  {t("Prawo historyczne")}
+                  <InfoTip>
+                    {t("Akty uchylone i dawne teksty jednolite od 1918 r. w osobnej bazie. Służą tylko do sprawdzenia prawa z dnia zdarzenia; nie mieszają się z prawem obowiązującym.")}
+                  </InfoTip>
+                </strong>
+                {admin ? (
+                  <SelectField
+                    value={status.history.mode}
+                    disabled={Boolean(busy)}
+                    onChange={(event) => void run("history", () => setLawHistoryMode(event.target.value as LawHistoryMode))}
+                  >
+                    <option value="STATUTES">{t("Ustawy, dekrety i dawne teksty jednolite")}</option>
+                    <option value="ALL">{t("Także uchylone rozporządzenia")}</option>
+                    <option value="OFF">{t("Nie pobieraj z wyprzedzeniem")}</option>
+                  </SelectField>
+                ) : null}
+              </label>
+              <small>{lawHistoryText(status.history)}</small>
+            </div>
+          ) : null}
 
           {admin ? (
             <div className="core-law-add">

@@ -55,6 +55,7 @@ import { CaseLawDedupService } from "../case-law-dedup.js";
 import { LawDedupService } from "../law-dedup.js";
 import { AnomalyJournal, withAnomalyJournal } from "../anomaly-journal.js";
 import { registerCoreLawRoutes } from "./core-law-routes.js";
+import { LawHistory, lawHistory, setLawHistory } from "../law-history.js";
 import { registerMcpConnectorRoutes } from "./mcp-connector-routes.js";
 import { registerInvoiceRoutes } from "./invoice-routes.js";
 import { registerWidgetRoutes } from "./widget-routes.js";
@@ -831,6 +832,14 @@ export async function startLocalServer(options?: {
       runtimeRoot,
       coreLawSeedDir()
     );
+    // The law of past years in its own file: what this copy replaces or finds repealed goes there.
+    try {
+      const history = new LawHistory(path.join(coreLawIndex.directory, "history"));
+      setLawHistory(history);
+      coreLawIndex.onRetired = (record) => history.keep(record);
+    } catch (error) {
+      process.stderr.write(`LEX_LAW_HISTORY_UNAVAILABLE:${error instanceof Error ? error.message : String(error)}\n`);
+    }
     // A bare article given an act that has no such article: the one act named in the answer that
     // holds it (finalization-gate.ts actHoldingArticle), read from this copy.
     // The day of a ruling and the existence of an act named by its title (citation-identity.ts).
@@ -854,6 +863,7 @@ export async function startLocalServer(options?: {
         });
       // Daily ELI check while the application runs, not only at start.
       coreLawIndex.startSchedule();
+      lawHistory()?.start();
       // The local database of rulings (case-law-db.ts): on in server mode, or LEX_CASE_LAW_SYNC=1.
       configureAccountModelWebSearch(() => webSearchSettings().accountModelWebSearch);
       startCaseLawSync({

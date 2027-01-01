@@ -932,7 +932,7 @@ export function splitParagraphs(text: string): { order: string[]; articles: Reco
 }
 
 // Abbreviations of the codes (as in the act maps and the questions) -> the code's name.
-const CODE_NAMES: Record<string, string> = {
+export const CODE_NAMES: Record<string, string> = {
   kc: "Kodeks cywilny",
   kpc: "Kodeks postępowania cywilnego",
   kk: "Kodeks karny",
@@ -991,6 +991,8 @@ function nameForms(name: string): NameForms {
 }
 
 type ActState = {
+  // The repealed text handed over to the law of past years (retireReplaced): the search leaves it out.
+  retired?: string;
   title: string | null;
   status: string | null;
   textSource: CoreActRecord["textSource"] | null;
@@ -1065,6 +1067,8 @@ type IndexState = {
   autoApply?: boolean;
   lastCheckAt?: string;
   changes?: CoreLawChange[];
+  // Files handed over to the law of past years (retireReplaced): the shipped copy does not bring them back.
+  retiredFiles?: string[];
   // Akty spoza map DR dołączone po weryfikacji w źródle (ELI t.j. i tytuł).
   adopted?: AdoptedAct[];
   // Task 08.4b: the ELI changes feed. With a fresh feed every act is checked in full once a week.
@@ -1178,11 +1182,12 @@ export function seedCoreLawCopy(directory: string, seedDir: string): { added: st
     state.acts[eli] = { ...entry, lastError: null };
     added.push(eli);
   }
+  const retired = new Set(state.retiredFiles ?? []);
   // Amending acts and other records the seed holds besides the map acts (read for post-t.j. changes).
   for (const name of fs.readdirSync(seedDir)) {
     if (!name.endsWith(".json") || name === "index.json") continue;
     const destination = path.join(directory, name);
-    if (!fs.existsSync(destination)) fs.copyFileSync(path.join(seedDir, name), destination);
+    if (!fs.existsSync(destination) && !retired.has(name)) fs.copyFileSync(path.join(seedDir, name), destination);
   }
   if (added.length) {
     fs.writeFileSync(`${target}.tmp`, JSON.stringify(state, null, 1));
@@ -1328,7 +1333,7 @@ export class CoreLawIndex {
   private readonly backgroundUseChecks = new Set<string>();
 
   constructor(
-    private readonly directory: string = defaultCoreLawDir(),
+    readonly directory: string = defaultCoreLawDir(),
     private readonly fetcher: CoreLawFetch = globalThis.fetch.bind(globalThis),
     // Wiersze z PDF: splitArticles szuka "Art. N." na początku wiersza; bez nich tekst
     // jednolity dostępny tylko w PDF (np. kodeksy) dawał zero artykułów.
@@ -2015,6 +2020,7 @@ export class CoreLawIndex {
       // A regulation held as text was counted with 0 units before paragraphs (2444 in the seed):
       // its copy is read anyway, and the count is put right for the next summaries.
       if (act.articleCount === 0 && !act.fetchedAt) continue;
+      if (this.state.acts[act.eli]?.retired === (this.state.acts[act.eli]?.currentEli ?? act.eli)) continue;
       const current = this.state.acts[act.eli]?.currentEli ?? act.eli;
       wanted.set(current, { files: [current, act.eli], plain: Boolean(act.plain), read: () => this.readRecord(current) ?? this.readRecord(act.eli) });
     }
@@ -2297,6 +2303,67 @@ export class CoreLawIndex {
     this.collisionIndex = null;
     this.structureCache.clear();
     return record;
+  }
+
+  /** Takes the texts this copy no longer serves (law-history.ts); they are moved there, not lost. */
+  onRetired: ((record: CoreActRecord) => void) | null = null;
+
+  /**
+   * Moves to the law of past years what the copy of today's law no longer uses: the consolidated text a newer one
+   * replaced, the amendments that one took in. A repealed act goes there too; its file stays for the warnings that name
+   * the repeal, but the search leaves it out.
+   */
+  async retireReplaced(): Promise<string[]> {
+    const keep = this.onRetired;
+    if (!keep) return [];
+    const used = this.usedFiles();
+    const moved: string[] = [];
+    for (const name of fs.readdirSync(this.directory)) {
+      const eli = /^(DU)_(\d{4})_(\d+)\.json$/u.exec(name)?.slice(1).join("/");
+      if (!eli || used.has(eli)) continue;
+      const record = this.readRecord(eli);
+      if (!record) continue;
+      try {
+        keep(record);
+      } catch {
+        continue;
+      }
+      fs.rmSync(path.join(this.directory, name), { force: true });
+      this.cache.delete(eli);
+      moved.push(eli);
+      this.state.retiredFiles = [...new Set([...(this.state.retiredFiles ?? []), name])];
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    for (const [eli, state] of Object.entries(this.state.acts)) {
+      const current = state.currentEli ?? eli;
+      if (state.retired === current || !this.repealedToday(state)) continue;
+      const record = this.readRecord(current);
+      if (!record) continue;
+      try {
+        keep(record);
+      } catch {
+        continue;
+      }
+      state.retired = current;
+      moved.push(current);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    if (moved.length) {
+      this.searchChanged(moved);
+      this.saveState();
+    }
+    return moved;
+  }
+
+  /** The act itself is repealed as of today (not only one of its consolidated texts replaced). */
+  private repealedToday(state: ActState): boolean {
+    const today = todayWarsaw(this.now());
+    return isRepealedStatus(state.status) && (state.repealedBy ?? []).some((item) => item.date && item.date <= today);
+  }
+
+  /** One act read by this copy's rules and not kept (law-history.ts). */
+  readAct(eli: string): Promise<CoreActRecord> {
+    return this.fetchAct(eli).finally(() => (this.progress = null));
   }
 
   /** The newest consolidated text of an act that ELI lists as in force. */
@@ -2652,6 +2719,7 @@ export class CoreLawIndex {
     // Single connections cut in a run that otherwise worked: once more at its end, not in a day (user's list, 2026-12-27).
     if (cut.length && !options.repeated) await this.refreshAll({ ...options, only: cut, repeated: true });
     if (!options.only?.length) {
+      await this.retireReplaced();
       this.state.lastCheckAt = new Date(this.now()).toISOString();
     }
     this.saveState();

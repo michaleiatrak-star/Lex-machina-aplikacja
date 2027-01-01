@@ -1,0 +1,223 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { CoreLawIndex, seedCoreLawCopy, type CoreActRecord } from "../src/core-law-index.js";
+import { CoreLawToolRuntime } from "../src/core-law-tool-runtime.js";
+import { LawHistory, actName, historyLevel, passages, placesChanging, setLawHistory } from "../src/law-history.js";
+
+const dirs: string[] = [];
+const open: LawHistory[] = [];
+const temp = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "law-history-"));
+  dirs.push(dir);
+  return dir;
+};
+afterEach(() => {
+  setLawHistory(null);
+  for (const store of open.splice(0)) store.close();
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// An invented act: first text of 2001, consolidated in 2010 and 2015, amended in 2012, repealed from 2020 by a new one.
+const ACTS: Record<string, { title: string; type: string; status: string; promulgation: string; html?: string; raw?: Record<string, unknown> }> = {
+  "DU/2001/10": {
+    title: "Ustawa z dnia 5 stycznia 2001 r. o latarniach", type: "Ustawa", status: "uchylony", promulgation: "2001-01-20",
+    html: "<p>Art. 1. Latarnię zapala latarnik.</p><p>Art. 2. Opłata za latarnię wynosi 10 złotych.</p>",
+    raw: { entryIntoForce: "2001-02-01", repealDate: "2020-01-01", references: { "Inf. o tekście jednolitym": [{ id: "DU/2010/20" }, { id: "DU/2015/30" }], "Akty zmieniające": [{ id: "DU/2012/40", date: "2012-06-01" }, { id: "DU/2016/50", date: "2016-03-01" }], "Akty uchylające": [{ id: "DU/2019/60", date: "2020-01-01" }] } }
+  },
+  "DU/2010/20": {
+    title: "Obwieszczenie Marszałka Sejmu z dnia 1 marca 2010 r. w sprawie ogłoszenia jednolitego tekstu ustawy o latarniach", type: "Obwieszczenie", status: "nieobowiązujący - nowy tekst jednolity", promulgation: "2010-03-10",
+    html: "<p>Art. 1. Latarnię zapala latarnik.</p><p>Art. 2. Opłata za latarnię wynosi 20 złotych.</p>", raw: { legalStatusDate: "2010-02-15", references: { "Tekst jednolity dla aktu": [{ id: "DU/2001/10" }] } }
+  },
+  "DU/2015/30": {
+    title: "Obwieszczenie Marszałka Sejmu z dnia 1 marca 2015 r. w sprawie ogłoszenia jednolitego tekstu ustawy o latarniach", type: "Obwieszczenie", status: "akt jednorazowy", promulgation: "2015-03-10",
+    html: "<p>Art. 1. Latarnię zapala latarnik.</p><p>Art. 2. Opłata za latarnię wynosi 30 złotych.</p>", raw: { legalStatusDate: "2015-02-15", references: { "Tekst jednolity dla aktu": [{ id: "DU/2001/10" }] } }
+  },
+  "DU/2012/40": {
+    title: "Ustawa z dnia 2 maja 2012 r. o zmianie ustawy o latarniach", type: "Ustawa", status: "akt objęty tekstem jednolitym", promulgation: "2012-05-15",
+    html: "<p>Art. 1. W ustawie z dnia 5 stycznia 2001 r. o latarniach (Dz. U. z 2010 r. poz. 20) w art. 2 wyrazy „20 złotych” zastępuje się wyrazami „30 złotych”.</p><p>Art. 2. Ustawa wchodzi w życie z dniem 1 czerwca 2012 r.</p>"
+  },
+  "DU/2016/50": { title: "Ustawa z dnia 2 lutego 2016 r. o zmianie ustawy o latarniach", type: "Ustawa", status: "akt objęty tekstem jednolitym", promulgation: "2016-02-15", html: "<p>Art. 1. W ustawie o latarniach (Dz. U. z 2015 r. poz. 30) uchyla się art. 1.</p>" },
+  "DU/2019/60": { title: "Ustawa z dnia 3 września 2019 r. o latarniach", type: "Ustawa", status: "obowiązujący", promulgation: "2019-10-01", html: "<p>Art. 1. Latarnię zapala automat.</p>", raw: { entryIntoForce: "2020-01-01" } }
+};
+let asked: string[] = [];
+const eli = (async (url: string) => {
+  const value = String(url);
+  asked.push(value);
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  const year = /\/acts\/DU\/(\d{4})$/u.exec(value)?.[1];
+  if (year) return json({ items: Object.entries(ACTS).filter(([id]) => id.split("/")[1] === year).map(([id, act]) => ({ ELI: id, title: act.title, type: act.type, status: act.status, promulgation: act.promulgation })) });
+  const act = /\/acts\/(DU\/\d{4}\/\d+)$/u.exec(value)?.[1];
+  if (act && ACTS[act]) return json({ ELI: act, title: ACTS[act]!.title, type: ACTS[act]!.type, status: ACTS[act]!.status, promulgation: ACTS[act]!.promulgation, textHTML: true, references: {}, ...ACTS[act]!.raw });
+  const html = /\/acts\/(DU\/\d{4}\/\d+)\/text\.html$/u.exec(value)?.[1];
+  if (html && ACTS[html]?.html) return new Response(`<html><body>${ACTS[html]!.html}</body></html>`, { headers: { "content-type": "text/html" } });
+  return new Response("", { status: 404 });
+}) as never;
+const store = (dir = temp()) => {
+  asked = [];
+  const history = new LawHistory(dir, eli, () => Date.parse("2026-12-31T12:00:00Z"), 0);
+  open.push(history);
+  return history;
+};
+const record = (id: string, articles: Record<string, string>, more: Partial<CoreActRecord> = {}): CoreActRecord =>
+  ({ eli: id, title: ACTS[id]?.title ?? id, type: "Ustawa", status: "obowiązujący", promulgation: ACTS[id]?.promulgation ?? "2001-01-20", textSource: "html", sourceUrl: `https://api.sejm.gov.pl/eli/acts/${id}/text.html`, fetchedAt: "2026-01-01T00:00:00Z", text: "", articles, articleOrder: Object.keys(articles), ...more }) as CoreActRecord;
+
+describe("prawo historyczne: które akty i w jakiej kolejności", () => {
+  const level = (title: string, type: string, status: string, year = 2000) => historyLevel({ title, type, status, year });
+  it("dawne teksty jednolite i akty uchylone przed rozporządzeniami; obowiązujące wcale", () => {
+    expect(level("Obwieszczenie w sprawie ogłoszenia jednolitego tekstu ustawy o X", "Obwieszczenie", "nieobowiązujący - nowy tekst jednolity")).toBe(1);
+    expect(level("Ustawa o X", "Ustawa", "uchylony")).toBe(2);
+    expect(level("Ustawa o X", "Ustawa", "akt posiada tekst jednolity")).toBe(2);
+    expect(level("Rozporządzenie Prezydenta Rzeczypospolitej Kodeks handlowy.", "Rozporządzenie", "uchylony", 1934)).toBe(2);
+    expect(level("Ustawa z dnia 1 maja 2000 r. o zmianie ustawy o X", "Ustawa", "akt objęty tekstem jednolitym")).toBe(3);
+    expect(level("Rozporządzenie Rady Ministrów w sprawie X", "Rozporządzenie", "uchylony")).toBe(5);
+    expect(level("Ustawa o X", "Ustawa", "obowiązujący")).toBe(0);
+    expect(level("Uchwała w sprawie X", "Uchwała", "uchylony")).toBe(0);
+  });
+  it("nazwa aktu bez daty i rodzaju", () => {
+    expect(actName("Ustawa z dnia 19 kwietnia 1969 r. Kodeks karny.")).toBe("Kodeks karny");
+    expect(actName(ACTS["DU/2010/20"]!.title)).toBe("o latarniach");
+  });
+  it("długi artykuł dzielony na paragrafy składa się z powrotem co do znaku", () => {
+    const text = `Art. 5.\n\n§ 1.\n\n${"a".repeat(600)}\n\n§ 2.\n\n${"b".repeat(600)}\n`;
+    expect(passages(text).length).toBe(3);
+    expect(passages(text).join("")).toBe(text);
+  });
+});
+
+describe("prawo na dzień", () => {
+  it("wybiera tekst z tamtego dnia, a zmianę po nim pokazuje z miejscem", async () => {
+    const history = store();
+    expect(await history.version("DU/2019/60", "2010-01-01")).toMatchObject({ state: "NOT_YET" });
+    expect(await history.version("DU/2001/10", "2005-05-05")).toMatchObject({ state: "IN_FORCE", text: "DU/2001/10", amendmentsSince: [], laterAmendments: 2 });
+    const version = (await history.version("DU/2015/30", "2013-01-01"))!;
+    expect(version).toMatchObject({ state: "IN_FORCE", base: "DU/2001/10", text: "DU/2010/20", textAsOf: "2010-02-15" });
+    expect(version.amendmentsSince.map((item) => item.eli)).toEqual(["DU/2012/40"]);
+    await history.ensure(version.text);
+    expect(history.record(version.text)!.articles["2"]).toContain("20 złotych");
+    const { changes, unread } = await history.changesOf(version, "2");
+    expect(unread).toEqual([]);
+    expect(changes).toMatchObject([{ eli: "DU/2012/40", date: "2012-06-01", places: [{ article: "1" }] }]);
+    expect((await history.changesOf(version, "1")).changes).toEqual([]);
+    expect(await history.version("DU/2001/10", "2021-01-01")).toMatchObject({ state: "REPEALED", text: "DU/2015/30", end: "2020-01-01" });
+  });
+  it("po nazwie znajduje akt obowiązujący tamtego dnia, nie dzisiejszy", async () => {
+    const history = store();
+    expect((await history.named("ustawa o latarniach", "2014-01-01"))?.base).toBe("DU/2001/10");
+    expect((await history.named("ustawa o latarniach", "2021-01-01"))?.base).toBe("DU/2019/60");
+  });
+  it("miejsce zmiany: numer pozycji aktu i artykuł, nie każda wzmianka o artykule", () => {
+    const act = { elis: ["DU/2010/20"], name: "o latarniach" };
+    const places = (text: string) => placesChanging({ articleOrder: ["1"], articles: { "1": text } }, act, "12").length;
+    expect(places("W ustawie o latarniach (Dz. U. poz. 20) w art. 12 dodaje się ust. 3.")).toBe(1);
+    expect(places("W ustawie o latarniach (Dz. U. poz. 20) w art. 120 dodaje się ust. 3.")).toBe(0);
+    expect(places("W ustawie o mostach (Dz. U. poz. 200) w art. 12 dodaje się ust. 3.")).toBe(0);
+  });
+  it("powtórzony artykuł zapisany raz, szukanie tylko w tekście z tamtego dnia", async () => {
+    const history = store();
+    await history.refreshListing();
+    for (const id of ["DU/2001/10", "DU/2010/20", "DU/2015/30"]) await history.ensure(id);
+    const found = history.search("opłata za latarnię", "2013-01-01");
+    expect(found.map((hit) => [hit.eli, hit.article])).toEqual([["DU/2010/20", "2"], ["DU/2010/20", "1"]]);
+    expect(history.search("opłata za latarnię", "2021-01-01")).toEqual([]);
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(history.file, { readOnly: true });
+    expect(db.prepare("SELECT count(*) AS n FROM passage").get()).toEqual({ n: 4 });
+    db.close();
+  });
+  it("słownik zwrotów zmniejsza zapis, a tekst wraca co do znaku, także po ponownym otwarciu", () => {
+    const dir = temp();
+    const history = store(dir);
+    const words = ["opłata", "za", "latarnię", "wynosi", "kwotę", "ustaloną", "przez", "ministra", "właściwego", "do", "spraw"];
+    const many = (act: number) => Object.fromEntries(Array.from({ length: 2_500 }, (_, i) => [String(i + 1), `Art. ${i + 1}. W sprawach nieuregulowanych w ustawie stosuje się przepisy odrębne, a ${words[i % 11]} ${words[(i * 7) % 11]} ${i} ${act}.`]));
+    history.keep(record("DU/2001/10", many(1)));
+    history.keep(record("DU/2010/20", many(2)));
+    history.keep(record("DU/2015/30", many(3)));
+    history.close();
+    open.length = 0;
+    const again = store(dir);
+    for (const [id, act] of [["DU/2001/10", 1], ["DU/2010/20", 2], ["DU/2015/30", 3]] as const) expect(again.record(id)!.articles).toEqual(many(act));
+  });
+  it("kolejka pobierania trzyma się wybranego zakresu i nie ponawia od razu nieudanych", async () => {
+    const history = store();
+    await history.refreshListing();
+    expect(history.mode()).toBe("STATUTES");
+    expect(history.waiting(10)[0]).toMatch(/^DU\/20(?:10\/20|15\/30)$/u);
+    for (const id of history.waiting(10)) await history.ensure(id);
+    expect(history.waiting(10)).toEqual([]);
+    history.setMode("OFF");
+    expect(history.waiting(10)).toEqual([]);
+  });
+});
+
+describe("przenoszenie z bazy prawa obowiązującego", () => {
+  const copy = (acts: Record<string, unknown>, files: CoreActRecord[], dir = temp()) => {
+    fs.writeFileSync(path.join(dir, "index.json"), JSON.stringify({ acts, blockedUntil: null, adopted: Object.keys(acts).map((eli) => ({ eli, title: "Ustawa o latarniach", domain: "test", addedAt: "2026-01-01T00:00:00Z" })) }));
+    for (const item of files) fs.writeFileSync(path.join(dir, `${item.eli.replaceAll("/", "_")}.json`), JSON.stringify(item));
+    return dir;
+  };
+  const state = (more: Record<string, unknown>) => ({ title: "Ustawa o latarniach", status: "obowiązujący", textSource: "html", articleCount: 2, fetchedAt: "2026-01-01T00:00:00Z", ...more });
+  const old = record("DU/2010/20", { "1": "Art. 1. Latarnię zapala latarnik.", "2": "Art. 2. Opłata wynosi 20 złotych." });
+  const fresh = record("DU/2015/30", { "1": "Art. 1. Latarnię zapala latarnik.", "2": "Art. 2. Opłata wynosi 30 złotych." });
+  const open2 = (dir: string, history: LawHistory) => {
+    const index = new CoreLawIndex(dir, eli, undefined, () => Date.parse("2026-12-31T12:00:00Z"), 0, null);
+    index.load(dir, null as never);
+    index.onRetired = (item) => history.keep(item);
+    return index;
+  };
+
+  it("zastąpiony tekst przechodzi do bazy historycznej i nie wraca z kopii z instalatora", async () => {
+    const history = store();
+    const acts = { "DU/2010/20": state({ currentEli: "DU/2015/30" }) };
+    const dir = copy(acts, [old, fresh]);
+    expect(await open2(dir, history).retireReplaced()).toEqual(["DU/2010/20"]);
+    expect(fs.existsSync(path.join(dir, "DU_2010_20.json"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "DU_2015_30.json"))).toBe(true);
+    expect(history.record("DU/2010/20")!.articles["2"]).toBe("Art. 2. Opłata wynosi 20 złotych.");
+    seedCoreLawCopy(dir, copy(acts, [old, fresh]));
+    expect(fs.existsSync(path.join(dir, "DU_2010_20.json"))).toBe(false);
+  });
+  it("przeniesiony tekst dostaje w tle daty obowiązywania, także gdy pobieranie z wyprzedzeniem jest wyłączone", async () => {
+    const history = store();
+    history.keep(old);
+    history.setMode("OFF");
+    await history.refreshListing();
+    for (let i = 0; i < 100 && !history.act("DU/2010/20")?.validTo; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(history.act("DU/2010/20")).toMatchObject({ validFrom: "2010-03-10", validTo: "2015-03-10" });
+    expect(history.status()).toMatchObject({ mode: "OFF", running: false });
+  });
+  it("akt uchylony od dziś albo wcześniej wypada z szukania prawa obowiązującego; uchylony z datą przyszłą zostaje", async () => {
+    const history = store();
+    const repealed = (date: string) => state({ currentEli: "DU/2015/30", status: "uchylony", repealedBy: [{ eli: "DU/2019/60", title: null, date }] });
+    const now = open2(copy({ "DU/2015/30": repealed("2026-12-01") }, [fresh]), history);
+    await now.prepareSearch();
+    expect(now.search("opłata za latarnię", { limit: 5 }).length).toBeGreaterThan(0);
+    expect(await now.retireReplaced()).toEqual(["DU/2015/30"]);
+    await now.prepareSearch();
+    expect(now.search("opłata za latarnię", { limit: 5 })).toEqual([]);
+    expect(now.currentRecord("DU/2015/30")).toBeTruthy();
+    expect(await now.retireReplaced()).toEqual([]);
+    const later = open2(copy({ "DU/2015/30": repealed("2027-06-01") }, [fresh]), history);
+    expect(await later.retireReplaced()).toEqual([]);
+    await later.prepareSearch();
+    expect(later.search("opłata za latarnię", { limit: 5 }).length).toBeGreaterThan(0);
+  });
+  it("narzędzia: bez daty prawo dzisiejsze, z datą dawne, z oznaczeniem", async () => {
+    const history = store();
+    const index = open2(copy({ "DU/2015/30": state({ currentEli: "DU/2015/30" }) }, [fresh]), history);
+    const tools = new CoreLawToolRuntime(index);
+    const call = async (name: string, input: Record<string, unknown>) => {
+      const [result] = await tools.runTools([{ id: "1", name, input }] as never);
+      return JSON.parse(result!.content) as Record<string, any>;
+    };
+    expect((await call("read_core_law_article", { act: "DU/2015/30", article: "2" })).text).toContain("30 złotych");
+    setLawHistory(history);
+    const past = await call("read_core_law_article", { act: "DU/2015/30", article: "2", date: "2013-01-01" });
+    expect(past).toMatchObject({ status: "OK_ON_DATE", eli: "DU/2010/20", changesToArticle: [{ eli: "DU/2012/40", inForceFrom: "2012-06-01" }] });
+    expect(past.text).toContain("20 złotych");
+    expect(past.instruction).toContain("nie dzisiejsze");
+    expect(await call("read_core_law_article", { act: "DU/2001/10", article: "2", date: "2021-01-01" })).toMatchObject({ status: "REPEALED_ON_DATE", actRepealedFrom: "2020-01-01" });
+    expect((await call("search_core_law", { query: "opłata za latarnię", date: "2013-01-01" })).hits[0]).toMatchObject({ eli: "DU/2010/20", article: "2" });
+  });
+});

@@ -2381,7 +2381,21 @@ export type CoreLawProgress = {
   total: number;
 };
 
+/** The law of past years: repealed acts and replaced consolidated texts, read only for a given day. */
+export type LawHistoryMode = "OFF" | "STATUTES" | "ALL";
+export type LawHistoryStatus = {
+  mode: LawHistoryMode;
+  listed: number;
+  statutes: { wanted: number; held: number };
+  regulations: { wanted: number; held: number };
+  scans: number;
+  failed: number;
+  bytes: number;
+  running: boolean;
+};
+
 export type CoreLawStatus = {
+  history?: LawHistoryStatus | null;
   autoApply: boolean;
   refreshing: boolean;
   progress?: CoreLawProgress | null;
@@ -2419,6 +2433,10 @@ export function setCoreLawAutoApply(autoApply: boolean): Promise<CoreLawStatus> 
     method: "PUT",
     body: JSON.stringify({ autoApply })
   });
+}
+
+export function setLawHistoryMode(mode: LawHistoryMode): Promise<CoreLawStatus> {
+  return json<CoreLawStatus>("/api/core-law/history", { method: "PUT", body: JSON.stringify({ mode }) });
 }
 
 // An additional act checked in Sejm ELI before it is added to the copy.
