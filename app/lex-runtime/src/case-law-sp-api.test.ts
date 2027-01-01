@@ -91,6 +91,16 @@ describe("common courts: the portal's official interface first (user 2027-01-01)
     expect(texts(asked)).toHaveLength(6);
   });
 
+  it("misses no ruling when the interface changes their order between two pages", async () => {
+    const rows = Array.from({ length: 900 }, (_, n) => ({ id: id(n + 1), signature: `III Ca ${n + 1}/26`, published: `2026-12-${15 + (n % 6)}`, updated: "2026-12-20" }));
+    let turn = 0;
+    const shuffled = () => (turn += 1, rows.map((item, n) => ({ item, at: (n * 7919 + turn * 104_729) % 1_009 })).sort((a, b) => a.at - b.at).map(({ item }) => item));
+    const db = database();
+    db.saveState("SP:API", { published: { day: "2026-12-15", offset: 0 }, updated: { day: "2026-12-28", offset: 0 }, doneAt: null });
+    await runAdapter(spAdapter, db, service(shuffled, []), 5_000, 0, now);
+    expect(db.count("SP")).toBe(900);
+  });
+
   it("the portal's pages are read only after three runs without an answer", async () => {
     const db = database();
     const asked: string[] = [];

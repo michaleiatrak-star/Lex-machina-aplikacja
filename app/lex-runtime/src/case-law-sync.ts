@@ -806,8 +806,16 @@ async function spApiRun(ctx: SyncContext): Promise<void> {
     for (;;) {
       if (!ctx.open) return;
       const { day, offset } = state[walk];
-      const to = addDays(day, SP_API_WINDOW_DAYS);
-      const { total, items } = await spApiPage(ctx, { by, from: day, to }, offset);
+      // Rulings of one day change their order between the interface's pages, and a list read page after page
+      // missed some (3 029 of 460 908, 2027-01-01): a window is cut until its list fits on one page.
+      let days = offset ? 1 : SP_API_WINDOW_DAYS;
+      let to = addDays(day, days);
+      let { total, items } = await spApiPage(ctx, { by, from: day, to }, offset);
+      while (!offset && total > items.length && days > 1) {
+        days = Math.floor(days / 2);
+        to = addDays(day, days);
+        ({ total, items } = await spApiPage(ctx, { by, from: day, to }, 0));
+      }
       for (const item of items) {
         const known = ctx.db.cardOf("SP", item.id);
         if (known && (walk === "published" || (item.updated ?? "") <= (known.modified ?? ""))) continue;
@@ -3814,7 +3822,7 @@ export const GAP_PROBES: Partial<Record<CaseLawSource, GapProbe>> = {
     }
   }),
   SP: datedProbe({
-    source: "SP", first: SP_FIRST, dense: 2000, listAt: 2 * SP_API_PAGE,
+    source: "SP", first: SP_FIRST, dense: 2000, listAt: SP_API_PAGE,
     count: async (ctx, from, to) => (await spApiPage(ctx, { by: "date", from, to }, 0, 1)).total,
     async list(ctx, from, to, official) {
       const seen = new Map<string, SpApiItem>();
