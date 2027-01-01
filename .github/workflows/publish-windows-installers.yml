@@ -80,13 +80,21 @@ jobs:
       - name: Runtime build
         working-directory: app/lex-runtime
         run: npm install --no-audit --no-fund && npm run build
-      - name: Previous release's copy
+      - name: Daily copy, or the previous release's
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -uo pipefail
+          # The data packages repository adds to its copy every day only what ELI changed (prawo-obowiazujace.yml there);
+          # the previous release's copy stands in when it cannot be had.
+          if curl -fsSL --retry 5 --retry-all-errors -o core-law-seed.zip https://github.com/michaleiatrak-star/Paczki-danych/releases/download/prawo-obowiazujace/core-law-seed.zip && unzip -tq core-law-seed.zip >/dev/null; then
+            mkdir -p core-law-seed && unzip -oq core-law-seed.zip -d core-law-seed && rm -f core-law-seed.zip
+            echo "::notice::core-law-seed updated from the daily copy ($(ls core-law-seed | wc -l) files)"
+            exit 0
+          fi
+          rm -f core-law-seed.zip
           for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 15 --json tagName -q '.[].tagName'); do
             if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern core-law-seed.zip --dir . >/dev/null 2>&1; then
               mkdir -p core-law-seed && unzip -oq core-law-seed.zip -d core-law-seed && rm -f core-law-seed.zip

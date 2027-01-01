@@ -42,7 +42,7 @@ const read = await history.readAll(Date.now() + option("max-minutes", 60) * 60_0
 clearInterval(report);
 const after = history.status();
 history.close();
-console.log("LAW_HISTORY_BUILT", JSON.stringify({ read, before: before.statutes, after: after.statutes, scans: after.scans, failed: after.failed }));
+console.log("LAW_HISTORY_BUILT", JSON.stringify({ changesFromEli: history.asked, read, before: before.statutes, after: after.statutes, scans: after.scans, failed: after.failed }));
 if (!after.statutes.held) process.exit(1);
 if (!read.read && !read.changed && fs.existsSync(pack)) {
   // The previous file stays as it is: nobody downloads the same law again.

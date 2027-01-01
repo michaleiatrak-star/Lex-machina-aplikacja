@@ -249,7 +249,8 @@ export class LawHistory {
   // A switch off and on starts a new round; the one still waiting for ELI ends by itself.
   private round = 0;
   private timer: NodeJS.Timeout | null = null;
-  /** Acts whose dates or links changed since the start. */
+  /** Since the start: records ELI named as changed, and acts held whose dates or links those changed. */
+  asked = 0;
   changed = 0;
 
   constructor(
@@ -379,6 +380,7 @@ export class LawHistory {
     const started = new Date(this.now()).toISOString();
     const all = await fetchEliChanges(sinceWithOverlap(since.slice(0, 19)), this.fetcher, 60_000);
     const changed = all.filter((item) => /^DU\/\d{4}\/\d+$/u.test(item.ELI)) as Array<EliChangedAct & Record<string, unknown>>;
+    this.asked += changed.length;
     const own = new Set(changed.map((item) => item.ELI));
     const touched = new Set<string>();
     this.transaction(() => {
