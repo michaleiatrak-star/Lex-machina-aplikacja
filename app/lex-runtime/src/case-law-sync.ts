@@ -7,7 +7,7 @@ import { sharedSemanticIndex } from "./case-law-semantic.js";
 // stops (restart, network failure, budget spent) continues where it stopped; after the full pass an
 // adapter only fetches what is new. One copy per ruling: a ruling held from another official source
 // (same signature and date) is not stored again.
-import { plainText } from "./eli/readers.js";
+import { decodeEntities, plainText } from "./eli/readers.js";
 import { zusAdapter } from "./case-law-zus.js";
 import type { ImageOcrEngine } from "./image-ingestion.js";
 import type { OcrEngine } from "./document-ingestion.js";
@@ -2956,13 +2956,18 @@ export function semicolonCsv(text: string): string[][] {
 
 /** The clauses of the register's CSV export; null when the file is not that export (then the pages are read). */
 export function uokikCsvClauses(bytes: Uint8Array): Array<UokikClause & { remarks: string | null }> | null {
-  const utf8 = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(0, 4));
-  const text = new TextDecoder(utf8.startsWith("\ufeff") ? "utf-8" : "windows-1250").decode(bytes).replace(/^\ufeff/u, "");
+  // The export has come as Windows-1250 and as UTF-8, with and without the byte order mark.
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder("windows-1250").decode(bytes);
+  }
   const rows = semicolonCsv(text);
   const head = rows[0]?.map((value) => value.trim()) ?? [];
   if (head[0] !== "Nr" || !/Sygnatura/u.test(head[2] ?? "") || !/Postanowienie wzorca/u.test(head[6] ?? "") || !/Data dokonania wpisu/u.test(head[7] ?? "")) return null;
   const date = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/u.test(value.trim()) ? value.trim() : null);
-  const clean = (value: string | undefined) => squeeze(value ?? "") || null;
+  const clean = (value: string | undefined) => squeeze(decodeEntities(value ?? "")) || null;
   return rows.slice(1).flatMap((row) => {
     const number = row[0]?.trim() ?? "";
     const text = clean(row[6]);

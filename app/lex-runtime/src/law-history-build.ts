@@ -1,6 +1,6 @@
 /**
- * Release step: the law of past years read from ELI into one file, so that a computer downloads a ready base instead
- * of asking ELI for hours. It starts from the previous release's file and reads on until its time is up; what is
+ * The law of past years read from ELI into one file, so that a computer downloads a ready base instead of asking ELI
+ * for hours. The data packages repository runs it weekly: it starts from the previous file and reads on until its time is up; what is
  * still missing the application adds itself.
  *
  *   node dist/law-history-build.js <directory> [--max-minutes 60] [--lanes 4]

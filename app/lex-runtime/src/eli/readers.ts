@@ -26,18 +26,21 @@ export type NationalReading = {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", sect: "§", deg: "°", ordm: "º", ordf: "ª", ndash: "–", mdash: "—", hellip: "…", laquo: "«", raquo: "»", bdquo: "„", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’", middot: "·", para: "¶" };
 
-export function plainText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/giu, "")
-    .replace(/<br\s*\/?>|<\/(?:p|div|li|h\d|tr)>/giu, "\n")
-    .replace(/<[^>]+>/gu, "")
-    .replace(/&(#\d+|#x[\da-f]+|\w+);/giu, (whole, code: string) =>
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#\d+|#x[\da-f]+|\w+);/giu, (whole, code: string) =>
       code.startsWith("#x") || code.startsWith("#X")
         ? String.fromCodePoint(parseInt(code.slice(2), 16))
         : code.startsWith("#")
           ? String.fromCodePoint(Number(code.slice(1)))
           : ENTITIES[code.toLowerCase()] ?? decodeNamed(code) ?? whole
-    )
+    );
+}
+
+export function plainText(html: string): string {
+  return decodeEntities(html
+    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/giu, "")
+    .replace(/<br\s*\/?>|<\/(?:p|div|li|h\d|tr)>/giu, "\n")
+    .replace(/<[^>]+>/gu, ""))
     .replace(/ /gu, " ")
     .replace(/[ \t]+/gu, " ")
     .replace(/ *\n[ \n]*/gu, "\n")

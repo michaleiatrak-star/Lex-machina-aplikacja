@@ -642,6 +642,12 @@ describe("UOKiK: rejestr klauzul bez weryfikacji, decyzje za F5", () => {
     expect(clauses[1]).toMatchObject({ number: "5950", signature: "XVII AmC 5417/11", judgmentDate: "2012-06-22", entryDate: "2015-01-20", branch: "TURYSTYKA", text: 'Opłata manipulacyjna "10%" nie podlega zwrotowi' });
     expect(clauses[1]!.remarks).toMatch(/VI ACa 1571\/12 zmienia zaskarżony wyrok/u);
     expect(uokikCsvClauses(new TextEncoder().encode("<html>Proszę czekać…</html>"))).toBeNull();
+    // The same export in UTF-8, with and without the byte order mark, and with HTML entities in the clause.
+    for (const mark of ["", "\ufeff"]) {
+      const utf = uokikCsvClauses(new TextEncoder().encode(mark + csv.replace('""10%""', "&quot;10%&quot;")))!;
+      expect(utf.map((clause) => clause.text)).toEqual(clauses.map((clause) => clause.text));
+      expect(utf[0]!.branch).toBe("NIERUCHOMOŚCI");
+    }
     const db = database();
     const calls: string[] = [];
     const fetcher: SyncFetch = async (url) => {

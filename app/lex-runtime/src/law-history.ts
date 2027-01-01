@@ -26,9 +26,12 @@ const LIST_EVERY_MS = 7 * 24 * 3_600_000;
 const META_FRESH_MS = 24 * 3_600_000;
 const RETRY_MS = 7 * 24 * 3_600_000;
 const FIRST_YEAR = 1918;
-/** The base read at the release (law-history-build.ts): taken whole when this computer holds next to nothing yet. */
+/**
+ * The ready base (law-history-build.ts), kept with the other data packages and not with the installers (user,
+ * 2027-01-01): taken whole when this computer holds next to nothing yet.
+ */
 export const HISTORY_PACK = "law-history.sqlite.gz";
-const PACK_URL = `https://github.com/michaleiatrak-star/Lex-machina-aplikacja/releases/latest/download/${HISTORY_PACK}`;
+const PACK_URL = `https://github.com/michaleiatrak-star/Paczki-danych/releases/download/prawo-uchylone/${HISTORY_PACK}`;
 const PACK_BELOW = 1_000;
 // Most passages are a paragraph long, too short to be packed well alone: they are packed against a dictionary of the
 // phrases that recur in the law (half the size), taken once from the first passages and kept in the file.
