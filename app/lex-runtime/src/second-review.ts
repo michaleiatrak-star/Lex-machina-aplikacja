@@ -191,7 +191,7 @@ export function decisionsTable(reply: string): string {
   return reply.replace(/^=== POPRAWKA ===[\s\S]*?^=== KONIEC POPRAWKI ===[^\n]*\n?/gmu, "").split("\n").filter((line) => /^\s*\|/u.test(line)).join("\n").trim();
 }
 
-export type SecondReview = { reasons: string[]; report: string; result: RemarkResult; decisions: string; failed: boolean };
+export type SecondReview = { reasons: string[]; report: string; result: RemarkResult; decisions: string; failed: boolean; /** The reviewers had read the letter twice in this step: no further round. */ exhausted?: boolean };
 
 /**
  * The round itself: when the text of this step differs materially from what the reviewers read, the three read it anew
@@ -212,9 +212,10 @@ export async function secondReview(args: {
   if (!reasons.length) return null;
   args.started?.(reasons);
   const [answer] = await args.review.runTools([{ id: "app-second-review", name: INDEPENDENT_REVIEW_TOOL, input: { draft: args.final } }]);
-  const report = reviewReportSection(String(answer?.content ?? ""));
+  const content = String(answer?.content ?? "");
+  const report = reviewReportSection(content);
   const unchanged: RemarkResult = { text: args.final, applied: [], rejected: [] };
-  if (!report) return { reasons, report: "", result: unchanged, decisions: "", failed: true };
+  if (!report) return { reasons, report: "", result: unchanged, decisions: "", failed: true, ...(content.includes("MAX_REVIEW_ROUNDS") ? { exhausted: true } : {}) };
   if (/Werdykt łączny: PEER-OK/u.test(report)) return { reasons, report, result: unchanged, decisions: "", failed: false };
   const files = await args.review.filesText();
   const rates = (await args.rates?.(`${args.final}\n${report}`).catch(() => "")) ?? "";
@@ -234,6 +235,9 @@ export async function secondReview(args: {
 /** What the second round did, for the user. */
 export function secondReviewSection(second: SecondReview): string {
   const { applied, rejected } = second.result;
+  if (second.exhausted) {
+    return `## DRUGA RECENZJA\n\nRecenzenci czytali pismo w tym etapie dwa razy, tyle przewiduje kontrola. Po ostatniej rundzie zmieniono jeszcze: ${second.reasons.join("; ")}. Tych zmian już nie czytali: sprawdź je przed złożeniem pisma.`;
+  }
   return [
     "## DRUGA RECENZJA (uruchomiona przez aplikację)",
     second.reasons.length ? `Po pierwszej recenzji zmieniono: ${second.reasons.join("; ")}. Recenzenci przeczytali więc ostateczny tekst.` : "",

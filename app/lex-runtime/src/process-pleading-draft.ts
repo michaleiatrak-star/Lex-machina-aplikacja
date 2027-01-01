@@ -242,7 +242,7 @@ export function applySectionChanges(text: string, changes: ReadonlyArray<{ headi
 
 // The placeholder W3 resolves ("⚠️[art. 627 KC — WERYFIKACJA W3]") is the draft's own text: dropped like a mark, each
 // correction of it came down to "()" and 17 of 37 were not applied (live pleading 2026-12-25).
-const APPLICATION_MARKS = /\s*(?:(?:✅|⚠️|🟨)\s*\[(?![^\]\n]*WERYFIKACJA\s+W3\s*\])[^\]\n]*\]|\[\[LEXDOCREF:[^\]]*\]\])/gu;
+const APPLICATION_MARKS = /\s*(?:(?:✅|⚠️|🟨)\s*\[(?![^[\]\n]*WERYFIKACJA\s+W3\s*\])[^[\]\n]*\]|\[\[LEXDOCREF:[^\]]*\]\])/gu;
 const W3_PLACEHOLDER = /WERYFIKACJA\s+W3\s*\]/u;
 
 /** The text as a fragment is looked for in it (no marks of the application, bold, quote shapes or spacing), with the place of each character. */

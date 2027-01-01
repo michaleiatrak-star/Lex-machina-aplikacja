@@ -173,6 +173,17 @@ describe("HARD GATE: a quarter of a read court fee", () => {
     expect(unread(line("250"), [fee, quarter])).toBe(true);
     expect(unread(line("188"), [fee])).toBe(true);
   });
+
+  it("the header and the annexes take the fee from the line that counts it", () => {
+    const letter = (sum: string) => `Opłata sądowa: ${sum} zł\nOpłata stanowi czwartą część kwoty 750 zł, zaokrągloną w górę (art. 13 i art. 19 UKSC).\nSąd może wezwać do dopłaty 562 zł.`;
+    const marked = (sum: string, records: Array<ReturnType<typeof record>>) => {
+      const ledger = new VerificationLedger();
+      records.forEach((item) => ledger.add(item));
+      return finalize(letter(sum), ledger).text.split("\n").map((text) => text.includes("NIEWERYFIKOWANE"));
+    };
+    expect(marked("188", [fee, quarter])).toEqual([false, false, false]);
+    expect(marked("198", [fee, quarter])[0]).toBe(true);
+  });
 });
 
 describe("HARD GATE: a deadline the letter sets itself", () => {

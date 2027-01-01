@@ -1852,6 +1852,17 @@ export class FinalizationGate {
     }));
     // "6 × 199,00 zł = 1 194,00 zł" in the letter's table: the same sum in its sentences and in the total.
     for (const key of writtenProductKeys(text, caseAmounts)) carried.add(key);
+    // "Opłata stanowi czwartą część kwoty 750 zł, zaokrągloną w górę" in the reasons, "Opłata sądowa: 188 zł" in the
+    // header and the list of annexes, "dopłata 562 zł" in the notes: the line with the full fee counts for them all.
+    const quarters = new Set(lines.flatMap((lineText) => quarterFeeKeysOnLine(lineText, readWordings)));
+    if (quarters.size) {
+      const fulls = lines.flatMap((lineText) => (/opłat/iu.test(lineText) ? statedAmounts(lineText).map((amount) => amount.key) : []));
+      const rests = new Set(fulls.flatMap((full) => quarterFeeKeysOnLine(`opłata ${full.slice(0, -1)} zł`, readWordings).map((quarter) => `${Number(full.slice(0, -1)) - Number(quarter.slice(0, -1))}Z`)));
+      for (const lineText of lines) {
+        if (!/opłat/iu.test(lineText)) continue;
+        for (const { key } of statedAmounts(lineText)) if (quarters.has(key) || (/dopłat/iu.test(lineText) && rests.has(key))) carried.add(key);
+      }
+    }
     const drafted = draftedLines(lines);
     // A sum the proposed contract fixes ("poddaje się egzekucji do kwoty 110 000,00 zł") is the parties' own, also
     // where the notes on the contract name it (lease 2026-12-26: its saving was refused for that sum).
@@ -2404,6 +2415,15 @@ function insertMarkersAfterClaims(
       if (bare) {
         const from = at + claim.length + subunit.length;
         lineText = `${lineText.slice(0, from)}${bare[1]!.trimEnd()} ${marker}${lineText.slice(from + bare[0].length)}`;
+        continue;
+      }
+      // After the placeholder of a draft, not inside it: "⚠️[art. 563 § 1 k.c. ⚠️ [NIEWERYFIKOWANE] — WERYFIKACJA W3]" was
+      // found by no correction, and the provision stayed unresolved (live pleading 2027-01-01).
+      const open = lineText.lastIndexOf("[", at);
+      const placeholder = open >= 0 ? /^\[[^[\]\n]*WERYFIKACJA\s+W3\s*\]/u.exec(lineText.slice(open)) : null;
+      if (placeholder && open + placeholder[0].length > at) {
+        const close = open + placeholder[0].length;
+        if (!lineText.slice(close).trimStart().startsWith(marker)) lineText = `${lineText.slice(0, close)} ${marker}${lineText.slice(close)}`;
         continue;
       }
       const actName = treatyAt(rest)?.written ?? NAMED_ACT_AFTER.exec(rest)?.[0] ?? MAP_LABEL_AFTER.exec(rest)?.[0] ?? "";
