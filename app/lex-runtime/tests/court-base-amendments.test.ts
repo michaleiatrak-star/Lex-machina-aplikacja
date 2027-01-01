@@ -22,7 +22,19 @@ describe("court base: amendments after the consolidated text, from the day in fo
     expect(after.terc).toEqual(before.terc);
     expect(after.zakres).toEqual(before.zakres);
     expect(amendmentsInForce(new Date("2026-12-31T12:00:00Z"))).toEqual([]);
-    expect(amendmentsInForce(new Date("2027-01-01T12:00:00Z")).map((amendment) => amendment.eli)).toEqual(["DU/2026/1448"]);
+    expect(amendmentsInForce(new Date("2027-01-01T12:00:00Z")).map((amendment) => amendment.eli)).toEqual(["DU/2026/1448", "DU/2026/1809", "DU/2026/1809", "DU/2026/1809"]);
+  });
+
+  it("Dz.U. 2026 poz. 1809: three courts hear social-insurance cases too from 1.01.2027, the rest as before", () => {
+    const on = (day: string) => applyCourtAmendments(copy(), new Date(`${day}T12:00:00Z`)).sr;
+    for (const name of ["Sąd Rejonowy w Kłodzku", "Sąd Rejonowy w Wałbrzychu", "Sąd Rejonowy w Ząbkowicach Śląskich"]) {
+      const before = on("2026-12-31").find((court) => court.nazwa === name)!;
+      const after = on("2027-01-01").find((court) => court.nazwa === name)!;
+      expect(before.zakres).not.toContain("ubezpieczen_spolecznych");
+      expect(after.zakres.filter((kind) => kind !== "ubezpieczen_spolecznych")).toEqual(before.zakres);
+      expect(after.zakres).toContain("ubezpieczen_spolecznych");
+      expect(after.obszar).toEqual(before.obszar);
+    }
   });
 
   it("every amendment names a court of the base and a day", () => {

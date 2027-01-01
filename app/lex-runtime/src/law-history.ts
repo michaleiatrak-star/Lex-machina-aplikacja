@@ -19,10 +19,15 @@ import { articleWording } from "./core-law-footnotes.js";
 import { CODE_NAMES, CoreLawIndex, normalizeForSearch, type CoreActRecord, type CoreLawFetch } from "./core-law-index.js";
 import { expandQueryStems, searchStems } from "./core-law-search.js";
 import { NO_OWN_RULES } from "./eli-catalog.js";
+import { fetchEliChanges, sinceWithOverlap, type EliChangedAct } from "./eli-changes.js";
 import { userWork } from "./user-work.js";
 
 const API = "https://api.sejm.gov.pl/eli/acts";
 const LIST_EVERY_MS = 7 * 24 * 3_600_000;
+// Under a day, so that a run started daily a little earlier than the day before still asks.
+const CHANGES_EVERY_MS = 20 * 3_600_000;
+// What fetchEliChanges reads at most: 20 pages of 500.
+const CHANGES_MOST = 10_000;
 const META_FRESH_MS = 24 * 3_600_000;
 const RETRY_MS = 7 * 24 * 3_600_000;
 const FIRST_YEAR = 1918;
@@ -244,6 +249,8 @@ export class LawHistory {
   // A switch off and on starts a new round; the one still waiting for ELI ends by itself.
   private round = 0;
   private timer: NodeJS.Timeout | null = null;
+  /** Acts whose dates or links changed since the start. */
+  changed = 0;
 
   constructor(
     readonly directory: string,
@@ -340,18 +347,76 @@ export class LawHistory {
 
   // ---- the list of every act of the Journal of Laws ----
 
-  /** Titles, kinds and dates of all acts since 1918, one request a year; once a week. */
+  /** Titles, kinds and dates of all acts since 1918, one request a year; once a week. Daily only what ELI changed. */
   refreshListing(force = false): Promise<void> {
     const at = Date.parse(this.setting("listedAt") ?? "") || 0;
-    if (!force && this.now() - at < LIST_EVERY_MS) return Promise.resolve();
-    return (this.listing ??= this.readListing().finally(() => (this.listing = null)));
+    const seen = Math.max(at, Date.parse(this.setting("changesAt") ?? "") || 0);
+    const full = force || this.now() - at >= LIST_EVERY_MS;
+    if (!full && this.now() - seen < CHANGES_EVERY_MS) return Promise.resolve();
+    return (this.listing ??= (async () => {
+      // The list does not carry the links between acts: the day an act ended or was replaced comes with the changes.
+      // Without any earlier list there is nothing to change yet.
+      const whole = !at || (await this.readChanges(new Date(seen).toISOString()));
+      if (full || !whole) await this.readListing();
+    })().finally(() => (this.listing = null)));
+  }
+
+  private changesFailedAt = 0;
+  /** For a question or the reading in the background: a list held already is used at once, and ELI being out does not stop the work. */
+  private async listingAtHand(wait: boolean): Promise<void> {
+    if (!this.setting("listedAt")) return this.refreshListing();
+    if (this.now() - this.changesFailedAt < 3_600_000) return;
+    const refreshed = this.refreshListing().catch(() => { this.changesFailedAt = this.now(); });
+    if (wait) await refreshed;
+  }
+
+  /**
+   * ELI's records changed since the given moment: an act repealed or replaced since then gets its new status (and so its
+   * place among the texts to read), and the texts held already the day until which they applied. False: more changes
+   * than ELI gives this way, the whole listing is due.
+   */
+  private async readChanges(since: string): Promise<boolean> {
+    const started = new Date(this.now()).toISOString();
+    const all = await fetchEliChanges(sinceWithOverlap(since.slice(0, 19)), this.fetcher, 60_000);
+    const changed = all.filter((item) => /^DU\/\d{4}\/\d+$/u.test(item.ELI)) as Array<EliChangedAct & Record<string, unknown>>;
+    const own = new Set(changed.map((item) => item.ELI));
+    const touched = new Set<string>();
+    this.transaction(() => {
+      for (const item of changed) {
+        this.putListed(item.ELI, item);
+        const row = this.act(item.ELI)!;
+        if (row.meta && row.meta !== JSON.stringify(actMeta(item))) {
+          this.answers.set(item.ELI, item);
+          this.putMeta(item.ELI);
+          this.changed += 1;
+        }
+        for (const ref of ["Tekst jednolity dla aktu", "Akty uchylone", "Akty uznane za uchylone", "Akty zmienione"].flatMap((name) => item.references?.[name] ?? []))
+          if (ref.id && !own.has(ref.id) && this.act(ref.id)?.meta) touched.add(ref.id);
+      }
+    });
+    // An act named by a changed one whose own record was not on the list.
+    for (const eli of touched) {
+      const before = this.act(eli)!.meta;
+      const reply = await this.ask(`${API}/${eli}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+      if (!reply.ok) throw new Error(`ELI_HTTP_${reply.status}`);
+      this.putMeta(eli);
+      if (this.act(eli)!.meta !== before) this.changed += 1;
+    }
+    this.names = null;
+    this.set("changesAt", started);
+    return all.length < CHANGES_MOST;
+  }
+
+  private putListed(eli: string, item: Record<string, unknown>): void {
+    const act = { title: String(item.title ?? ""), type: String(item.type ?? ""), status: String(item.status ?? ""), year: Math.floor(order(eli) / 1_000_000) };
+    this.db.prepare(`INSERT INTO act(eli, title, type, status, promulgation, amending, level) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(eli) DO UPDATE SET title=excluded.title, type=excluded.type, status=excluded.status, promulgation=coalesce(excluded.promulgation, act.promulgation), amending=excluded.amending, level=excluded.level`)
+      .run(eli, act.title, act.type, act.status, day(item.promulgation) ?? day(item.announcementDate), NO_OWN_RULES.test(act.title) ? 1 : 0, historyLevel(act));
   }
 
   private async readListing(): Promise<void> {
     const last = new Date(this.now()).getUTCFullYear();
     const years = Array.from({ length: last - FIRST_YEAR + 1 }, (_, index) => last - index);
-    const put = this.db.prepare(`INSERT INTO act(eli, title, type, status, promulgation, amending, level) VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT(eli) DO UPDATE SET title=excluded.title, type=excluded.type, status=excluded.status, promulgation=coalesce(excluded.promulgation, act.promulgation), amending=excluded.amending, level=excluded.level`);
     for (let at = 0; at < years.length; at += LIST_AT_ONCE) {
       const group = years.slice(at, at + LIST_AT_ONCE);
       const lists = await Promise.all(group.map(async (year) => {
@@ -361,10 +426,7 @@ export class LawHistory {
         if (!reply.ok) throw new Error(`ELI_HTTP_${reply.status}`);
         return ((await reply.json()) as { items?: Array<Record<string, unknown>> }).items ?? [];
       }));
-      this.transaction(() => lists.forEach((items, index) => items.forEach((item) => {
-        const act = { title: String(item.title ?? ""), type: String(item.type ?? ""), status: String(item.status ?? ""), year: group[index]! };
-        put.run(String(item.ELI), act.title, act.type, act.status, day(item.promulgation) ?? day(item.announcementDate), NO_OWN_RULES.test(act.title) ? 1 : 0, historyLevel(act));
-      })));
+      this.transaction(() => lists.forEach((items) => items.forEach((item) => this.putListed(String(item.ELI), item))));
     }
     // Acts read before the list: the days of their consolidated texts are known only now.
     for (const row of this.all<{ eli: string; meta: string }>("SELECT eli, meta FROM act WHERE meta IS NOT NULL")) this.family(row.eli, JSON.parse(row.meta) as Meta);
@@ -538,7 +600,7 @@ export class LawHistory {
 
   /** Which text of an act applied on a day (any of the act's numbers), and what changed it since that text. */
   async version(eli: string, date: string): Promise<HistoricalVersion | null> {
-    await this.refreshListing().catch(() => undefined);
+    await this.listingAtHand(false).catch(() => undefined);
     const own = await this.meta(eli);
     if (!own) return null;
     const base = own.base ?? eli;
@@ -569,7 +631,7 @@ export class LawHistory {
   private names: Array<{ eli: string; name: string; text: string; promulgation: string | null }> | null = null;
   /** An act by its name in force on a day: "Kodeks karny" of 1990 is the code of 1969. */
   async named(name: string, date: string): Promise<HistoricalVersion | null> {
-    await this.refreshListing().catch(() => undefined);
+    await this.listingAtHand(false).catch(() => undefined);
     const wanted = normalizeForSearch(CODE_NAMES[normalizeForSearch(name).replace(/[.\s]+/gu, "")] ?? name).replace(/^ustaw[aey]\s+/u, "").replace(/\s+/gu, " ").trim();
     if (wanted.length < 4) return null;
     this.names ??= this.all<{ eli: string; title: string; promulgation: string | null }>("SELECT eli, title, promulgation FROM act WHERE amending=0 AND type IN ('Ustawa','Dekret','Rozporządzenie z mocą ustawy','Rozporządzenie') AND (type!='Rozporządzenie' OR title LIKE 'Rozporządzenie Prezydenta%')")
@@ -650,10 +712,10 @@ export class LawHistory {
   }
 
   /** Reads the waiting acts until the given moment, a few at a time (the release build). */
-  async readAll(until: number, lanes: number): Promise<{ read: number; failed: number }> {
+  async readAll(until: number, lanes: number): Promise<{ read: number; failed: number; changed: number }> {
     await this.refreshListing();
     const busy = new Set<string>();
-    const result = { read: 0, failed: 0 };
+    const result = { read: 0, failed: 0, changed: this.changed };
     const lane = async (): Promise<void> => {
       while (Date.now() < until) {
         const next = this.waiting(lanes * 3).find((eli) => !busy.has(eli));
@@ -732,7 +794,7 @@ export class LawHistory {
         const moved = this.one<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT' AND meta IS NULL LIMIT 1")?.eli;
         if (moved) await this.withFamily(moved);
         await this.takePack();
-        if (this.mode() !== "OFF") await this.refreshListing();
+        if (this.mode() !== "OFF") await this.listingAtHand(true);
         const next = this.waiting(1)[0];
         if (moved) wait = this.gapMs;
         else if (next) await this.ensure(next);
