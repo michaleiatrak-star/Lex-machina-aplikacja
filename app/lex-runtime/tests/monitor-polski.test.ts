@@ -64,6 +64,8 @@ describe("sourcedRates", () => {
     const line = "rekompensata 100 euro: 425,07 zł (kurs NBP 4,2507 z 30 maja 2025 r.)";
     expect(sourcedRates(line, ['{"kurs_sredni":4.2507}'])).toEqual(["4,2507Z", "425,07Z"]);
     expect(sourcedRates(line, ['{"kurs_sredni":4.1839}'])).toEqual([]);
+    const apart = "Rekompensata wynosi równowartość 100 euro.\n| Wariant | Rekompensata |\n| 60 dni | 425,07 zł |\n| 90 dni | 424,99 zł |";
+    expect(sourcedRates(apart, ['{"kurs_sredni":4.2507}'])).toEqual(["425,07Z"]);
   });
 });
 

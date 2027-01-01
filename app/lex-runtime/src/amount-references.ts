@@ -547,6 +547,20 @@ export function shownTotalKeys(lines: readonly string[], known: (key: string) =>
         });
       }
       columns.push(sums);
+      // "Razem: 25 645,95 zł przy terminie 90 dni albo 27 810,48 zł przy terminie 60 dni" under the table: the rows from
+      // one period on. To the grosz only, a round sum may be a coincidence.
+      sums.forEach((last, column) => {
+        if (!last) return;
+        let cents = moneyOf(last) ?? 0;
+        let based = known(last);
+        for (let row = columns.length - 2; row >= 0; row -= 1) {
+          const key = columns[row]![column];
+          if (!key) continue;
+          cents += moneyOf(key) ?? 0;
+          based ||= known(key);
+          if (based && cents % 100 !== 0) totals.push(moneyKey(cents));
+        }
+      });
     }
     for (const [written] of line.matchAll(/(?<![\d,.])\d{1,3}(?:[ \u00a0\u202f]?\d{3})*(?:,\d{2})?(?:\s*zł)?(?:\s+[−–+-]\s+\d{1,3}(?:[ \u00a0\u202f]?\d{3})*(?:,\d{2})?(?:\s*zł)?)+(?![\d,.]*\d)/gu)) {
       const operands = [...written.matchAll(/([−–+-])?\s*(\d[\d\s,]*\d|\d)/gu)].map(([, sign, number]) => ({ sign: sign && sign !== "+" ? -1 : 1, key: `${number!.replace(/\s/gu, "").replace(/,0+$/u, "")}Z` }));

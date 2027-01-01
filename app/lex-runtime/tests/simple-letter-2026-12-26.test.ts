@@ -253,6 +253,22 @@ describe("an objection to an order for payment", () => {
     expect(open("123 187,50", "73 320")).toEqual(expect.arrayContaining(["123 187,50 zł", "73 320 zł"]));
   });
 
+  it("recognises the sum of a table's rows from one period on, to the grosz", () => {
+    const ledger = new VerificationLedger();
+    ledger.addFactAmount("1099,72Z");
+    const open = (total: string) => new FinalizationGate().evaluate([
+      "| Okres | Odsetki |",
+      "|---|---|",
+      "| 17–30.06.2025 | 1 099,72 zł |",
+      "| 01–14.07.2025 | 1 064,81 zł |",
+      "| 15.07–31.12.2025 | 8 668,18 zł |",
+      "",
+      `Odsetki razem: ${total} zł przy krótszym terminie.`
+    ].join("\n"), ledger).findings.filter((item) => item.reference.kind === "amount" && item.status !== "VERIFIED" && item.reference.line === 7).map((item) => item.reference.claim);
+    expect(open("10 832,71")).toEqual([]);
+    expect(open("10 823,71")).toEqual(["10 823,71 zł"]);
+  });
+
   it("adds no second journal address when the letter defines the act with its own", () => {
     const ledger = new VerificationLedger();
     ledger.add(article as never);
