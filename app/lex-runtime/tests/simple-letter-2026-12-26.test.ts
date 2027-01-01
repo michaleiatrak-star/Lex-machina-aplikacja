@@ -336,6 +336,8 @@ describe("the file of a letter with a reference left marked", () => {
   });
 
   it("another blocked gate, a missing step or a blocked finalization still keeps nothing", () => {
+    // Every citation confirmed, only the gates of the source check red: the answer is kept too.
+    expect(auditKeepsAnswer(audit, "PASS", events)).toBe(true);
     expect(auditKeepsAnswer(audit, "BLOCKED", events)).toBe(false);
     expect(auditKeepsAnswer({ ...audit, missing: ["provider_end"] }, "DEGRADED", events)).toBe(false);
     expect(auditKeepsAnswer({ ...audit, violations: ["router_not_first_skill"] }, "DEGRADED", events)).toBe(false);

@@ -657,8 +657,14 @@ export async function verifyEuArticle(args: {
   const header = (version.startsWith("0")
     ? `[Wersja skonsolidowana ${version} (EUR-Lex/Cellar); tekst skonsolidowany ma charakter dokumentacyjny, wiążący jest tekst w Dz.U. UE.]`
     : `[Tekst ogłoszony ${version} (EUR-Lex/Cellar); ${withoutText.length ? "wersja skonsolidowana bez tekstu w Cellar" : "brak wersji skonsolidowanej na ten dzień"}.]`) + (notes ? `\n${notes}` : "");
+  // The act in force, its consolidated versions, repeals and later amendments were asked about just now (or on the day
+  // of the saved state): that is the check of its currency. Left out, every answer with a confirmed article of the GDPR
+  // was shown as "weryfikacja nie jest kompletna", and a finished contract had no file (live run 2027-01-01).
+  const currency = repeals !== null && amendmentsAfter !== null
+    ? { temporalMode: "CURRENT" as const, temporalFreshnessStatus: "CURRENT" as const, freshnessCheckedAt: savedState ?? args.now }
+    : {};
   return {
-    record: { ...base, status: "VERIFIED", evidence: evidenceOf(header, text, args.claim) },
+    record: { ...base, ...currency, status: "VERIFIED", evidence: evidenceOf(header, text, args.claim) },
     act: args.act,
     version,
     applicationRule: euApplicationRule(html),

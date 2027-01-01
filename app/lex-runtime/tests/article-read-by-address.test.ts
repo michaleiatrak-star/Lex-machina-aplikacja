@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { citedDocuments } from "../src/case-content-grounding.js";
 import { addMissingVerificationMarkers, completeBareArticleActs, FinalizationGate } from "../src/finalization-gate.js";
 import { applyAutomaticVerificationMarkers } from "../src/gate-i-auto-verification.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
@@ -37,5 +38,18 @@ describe("an act asked for by its journal address", () => {
     `W ${NAME} są definicje. Ustawa o radcach prawnych też je ma: art. 4 tej ustawy.`
   ])("does not confirm another act's article: %s", (text) => {
     expect(marked(text).verified).toBe(false);
+  });
+});
+
+describe("the wording a statement is judged against", () => {
+  const sources = [
+    { claim: "art. 46 § 1 KPC", evidence: "Art. 46. § 1. Strony mogą umówić się na piśmie o poddanie sądowi pierwszej instancji" },
+    { claim: "art. 46 ustawy o prawie autorskim", evidence: "Art. 46. Jeżeli umowa nie stanowi inaczej, twórca zachowuje wyłączne prawo zezwalania na wykonywanie zależnego prawa autorskiego" }
+  ].map((item) => JSON.stringify({ ...item, status: "VERIFIED" }));
+  const answer = "Bez zapisu zgoda na przeróbki zostaje przy twórcy: art. 46 PrAut.";
+  it("is that of the record the provision rests on, never another act's article of the same number", () => {
+    expect(citedDocuments(answer, sources, () => "art. 46 ustawy o prawie autorskim").map((item) => item.text)).toEqual([expect.stringContaining("twórca")]);
+    expect(citedDocuments(answer, [sources[0]!], () => "art. 46 ustawy o prawie autorskim")).toEqual([]);
+    expect(citedDocuments(answer, sources, () => null)).toEqual([]);
   });
 });

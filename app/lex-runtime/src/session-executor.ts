@@ -6927,7 +6927,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         ).fullText
       );
       const judgeCase = async (answer: string) => {
-        const documents = citedDocuments(answer, caseSourceTexts);
+        const provisions = new Map(new FinalizationGate().evaluate(answer, ledger).findings.filter((finding) => finding.reference.kind === "statute").map((finding) => [`${finding.reference.line}|${finding.reference.claim}`, finding.record?.claim ?? null] as const));
+        const documents = citedDocuments(answer, caseSourceTexts, (line, claim) => provisions.get(`${line}|${claim}`));
         // A local model judges too (2026-11-09: without it Bielik's claims passed on the lexical check only).
         if (!documents.length) return null;
         try {

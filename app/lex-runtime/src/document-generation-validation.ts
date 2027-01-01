@@ -57,7 +57,9 @@ export function auditKeepsAnswer(
 ): boolean {
   if (audit.result === "PASS") return true;
   return (
-    finalization === "DEGRADED" &&
+    // PASS as well: every citation confirmed and one step of the source check unfinished. The better answer had no file, the one
+    // with a warning had it (corrected contract, two live runs of 2027-01-01).
+    (finalization === "DEGRADED" || finalization === "PASS") &&
     (audit.missing ?? []).length === 0 &&
     (audit.violations ?? []).length > 0 &&
     (audit.violations ?? []).every((violation) => violation === "blocked_event_present") &&

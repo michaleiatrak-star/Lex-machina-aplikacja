@@ -14718,7 +14718,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           contractContext.state;
         if (result.workflow?.id === "CONTRACT_ANALYSIS_V1" && result.status === "DRAFT_PRESENTABLE") {
           process.stderr.write(
-            `CONTRACT_CHECKPOINT_CHECK:${JSON.stringify({ checkpoints: contractContext.permit.checkpoints, finalization: result.finalization, audit: result.audit.result, closed: result.audit.closed, workflow: result.workflow.result, marked: result.workflow.markedDraftOnly ?? null, draftDone: contractDraftStepDone(result, contractContext.permit.checkpoints), waiting: result.waitingForUser ?? null, blockedSteps: blockedAuditSteps(result) })}\n`
+            `CONTRACT_CHECKPOINT_CHECK:${JSON.stringify({ checkpoints: contractContext.permit.checkpoints, finalization: result.finalization, audit: result.audit.result, closed: result.audit.closed, workflow: result.workflow.result, marked: result.workflow.markedDraftOnly ?? null, draftDone: contractDraftStepDone(result, contractContext.permit.checkpoints), waiting: result.waitingForUser ?? null, blockedSteps: blockedAuditSteps(result), blockedChecks: (result.gateI?.checks ?? []).filter((check) => check.result !== "PASS").map((check) => `${check.id}:${check.detail ?? ""}`) })}\n`
           );
         }
         const verdict = workflowStepVerdict(result, "CONTRACT_ANALYSIS_V1", citationsUnsaved === null && (contractDraftStepDone(result, contractContext.permit.checkpoints) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, contractDraftStepDone(result, contractContext.permit.checkpoints)).length === 0);

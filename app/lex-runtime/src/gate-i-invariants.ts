@@ -297,6 +297,9 @@ function sourceHierarchy(
   };
 }
 
+// A convention or declaration read in the UN's own text: adopted once, no consolidated text that could go stale.
+const UN_TEXT = /^https:\/\/(?:[a-z]+\.)*(?:un|ohchr)\.org\//u;
+
 // "Dz.U. 2026 poz. 1608", an act changing another one: its place in the journal has no consolidated text that
 // could go stale, so the source sets no freshness; taken for a missing check it blocked the finished letter's file
 // (live pleading 2026-12-22).
@@ -319,8 +322,9 @@ function temporalFreshness(
         record.status ===
           "VERIFIED" &&
         (
-          record.kind ===
-            "statute" ||
+          (record.kind ===
+            "statute" &&
+            !UN_TEXT.test(record.sourceUrl ?? "")) ||
           (record.kind ===
             "journal" &&
             !entryWithoutConsolidation(record))

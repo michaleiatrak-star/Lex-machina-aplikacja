@@ -71,6 +71,8 @@ describe("weryfikacja artykułu UE", () => {
     const ok = await verifyEuArticle({ ...base, fetcher, claim: "art. 6 ust. 2 RODO" });
     expect(ok.record.status).toBe("VERIFIED");
     expect(ok.version).toBe("02016R0679-20160504");
+    // The act's state was checked with it: without the day of the check every such answer read as not fully verified.
+    expect(ok.record).toMatchObject({ temporalMode: "CURRENT", temporalFreshnessStatus: "CURRENT", freshnessCheckedAt: base.now });
     expect(ok.laterVersions).toEqual(["02016R0679-20991231"]);
     expect(ok.record.sourceUrl).toBe("https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:02016R0679-20160504");
     expect((await verifyEuArticle({ ...base, fetcher, claim: "art. 6 ust. 9 RODO" })).record.status).toBe("UNVERIFIED");
