@@ -422,7 +422,7 @@ export function evaluateMandatoryPath(model: MandatoryPathModel, facts: TurnFact
     requirement: "CORE",
     status: privacy?.status === "OK" ? "MET" : "MISSING",
     by: "APLIKACJA",
-    evidence: privacy?.status === "OK" ? `lokalnie przez aplikację (symboli: ${String(privacy.detail?.pseudonymized ?? 0)})` : "brak zdarzenia G39I_CHAT_PRIVACY"
+    evidence: privacy?.status === "OK" && privacy.detail?.clearText ? "wyłączona przez użytkownika: pliki sprawy dodano jako tekst jawny" : privacy?.status === "OK" ? `lokalnie przez aplikację (symboli: ${String(privacy.detail?.pseudonymized ?? 0)})` : "brak zdarzenia G39I_CHAT_PRIVACY"
   });
 
   // One row per file: a resource the PEŁNY profile requires (CORE) is reported

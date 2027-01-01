@@ -326,6 +326,8 @@ export type StoredUploadResponse = {
     chunkIndices: number[];
     // false: processed without anonymization (plain text, no key).
     anonymized?: boolean;
+    // Every page in clear by the user's choice: alone in the case, it turns the anonymization off.
+    clearText?: boolean;
     // On the case's shared key (one symbol per person across the case).
     sharedKey?: boolean;
     // false: not confirmed after a preview; never sent to a model outside the computer.
@@ -3941,7 +3943,9 @@ export function finalizeDocument(
   directives: PagePrivacyDirective[],
   progressId?: string,
   // Confirmed by the user in the preview; without it the document never reaches a model outside the computer.
-  reviewed = false
+  reviewed = false,
+  // A published decision from an official database: kept as written, but no choice to work without anonymization.
+  publicSource = false
 ): Promise<DocumentIngestionResponse> {
   return json<DocumentIngestionResponse>(
     `/api/documents/${documentId}/finalize`,
@@ -3952,7 +3956,8 @@ export function finalizeDocument(
       body: JSON.stringify({
         caseId,
         directives,
-        ...(reviewed ? { reviewed: true } : {})
+        ...(reviewed ? { reviewed: true } : {}),
+        ...(publicSource ? { publicSource: true } : {})
       })
     }
   );

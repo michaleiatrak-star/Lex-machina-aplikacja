@@ -45,6 +45,8 @@ export type LegalDocumentAstGenerationRequest = {
   aliases: GenerationAliasManifest;
   // The case's shared key, so the instruction uses the documents' symbols.
   privacySeed?: PseudonymizationVaultSnapshot;
+  // The case is worked on without anonymization (privacy/clear-text.ts).
+  clearText?: boolean;
   // The file of a pleading the case's process pipeline already wrote.
   processRenderOnly?: { stage: ProcessPleadingStage };
   // The file of a contract the case's contract pipeline drafted (AU-HYBRID, AU-STRIP closed).
@@ -789,6 +791,7 @@ export class LegalDocumentAstGenerator {
         accountContinuity: "none",
         ...(request.onStep ? { onStep: request.onStep } : {}),
         ...(request.privacySeed ? { privacySeed: request.privacySeed } : {}),
+          ...(request.clearText ? { clearText: true } : {}),
         ...(request.processRenderOnly ? { processRenderOnly: request.processRenderOnly } : {}),
         ...(request.contractRenderOnly ? { contractRenderOnly: true } : {}),
         ...(request.attachments?.length
@@ -967,6 +970,7 @@ export class LegalDocumentAstGenerator {
           accountContinuity: "none",
         ...(request.onStep ? { onStep: request.onStep } : {}),
           ...(request.privacySeed ? { privacySeed: request.privacySeed } : {}),
+          ...(request.clearText ? { clearText: true } : {}),
           ...(request.processRenderOnly ? { processRenderOnly: request.processRenderOnly } : {}),
           ...(request.contractRenderOnly ? { contractRenderOnly: true } : {}),
           ...(request.attachments?.length ? { documentAttachments: request.attachments } : {}),

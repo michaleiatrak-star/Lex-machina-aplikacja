@@ -327,6 +327,19 @@ const DETECTORS: Detector[] = [
   }
 ];
 
+/**
+ * Nine digits in a row inside a technical mark of the application ("doc_2a4e6544f453067097f9f16a",
+ * "CASE-QUOTE:1dc755133819d8e0df2b") are no REGON: masked, the mark no longer led to its file
+ * (live lawsuits 2027-01-01).
+ */
+function insideTechnicalMark(text: string, start: number, end: number): boolean {
+  let from = start;
+  let to = end;
+  while (from > 0 && /[0-9a-z_]/u.test(text[from - 1]!)) from -= 1;
+  while (to < text.length && /[0-9a-z_]/u.test(text[to]!)) to += 1;
+  return /^(?:[a-z]+_)?(?=\d*[a-f])[0-9a-f]{16,}$/u.test(text.slice(from, to));
+}
+
 export function detectIdentifiers(text: string): PiiSpan[] {
   const spans: PiiSpan[] = [];
   for (const detector of DETECTORS) {
@@ -337,6 +350,7 @@ export function detectIdentifiers(text: string): PiiSpan[] {
       if (offset < 0) continue;
       if (detector.validate && !detector.validate(value)) continue;
       const start = match.index + offset;
+      if (insideTechnicalMark(text, start, start + value.length)) continue;
       if (detector.near && !detector.near.test(text.slice(Math.max(0, start - NEAR_CHARS), start))) continue;
       spans.push({
         start,

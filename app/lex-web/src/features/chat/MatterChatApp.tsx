@@ -1863,6 +1863,9 @@ export default function MatterChatApp({
   const [previewedFile, setPreviewedFile] = useState<StoredUploadResponse | null>(null);
   const [pendingReviewCaseId, setPendingReviewCaseId] = useState<string | null>(null);
   const currentCaseAccess = cases.find((item) => item.caseId === caseId);
+  // The same rule as in the runtime (privacy/clear-text.ts): every client file in clear, none with symbols.
+  const caseWithoutAnonymization =
+    caseFiles.some((file) => file.processing?.clearText === true) && !caseFiles.some((file) => file.processing?.anonymized === true);
   const canReadCaseOriginals = currentCaseAccess?.canReidentify === true;
   const canAnalyzeCase = Boolean(currentCaseAccess && ["OWNER", "EDITOR", "ANALYST"].includes(currentCaseAccess.role));
   function canReadUploadText(file: StoredUploadResponse) {
@@ -3499,7 +3502,7 @@ export default function MatterChatApp({
     if (
       clear.length > 0 &&
       !window.confirm(
-        t("{value}: bez anonimizacji - wybrane do czatu trafią do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { value: clear.map((item) => `„${item.file.name}”`).join(", ") }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.")
+        t("{value}: bez anonimizacji - wybrane do czatu trafią do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { value: clear.map((item) => `„${item.file.name}”`).join(", ") }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu. Gdy wszystkie pliki sprawy dodasz bez anonimizacji, anonimizacja wyłącza się w całej sprawie: także Twoje wiadomości i projekty pism idą do modelu jawnie.")
       )
     ) {
       return;
@@ -3603,7 +3606,7 @@ export default function MatterChatApp({
     const stored = await uploadCaseFile(targetCase, file);
     const review = await processStoredCaseFile(targetCase, stored.uploadId);
     // A published, court-anonymized decision from the official database: confirmed without a preview.
-    const result = await finalizeCaseDocument(targetCase, review.documentId, keepAllDirectives(review), undefined, true);
+    const result = await finalizeCaseDocument(targetCase, review.documentId, keepAllDirectives(review), undefined, true, true);
     setWorkspaceRefresh((value) => value + 1);
     return { caseId: targetCase, documentId: result.documentId, chunkIndices: result.chunks.map((chunk) => chunk.index) };
   }
@@ -5992,7 +5995,7 @@ export default function MatterChatApp({
   // confirmation, in clear; then attached to the next message.
   function processCaseFileForChat(item: { uploadId: string; filename: string }, keepClear: boolean, confirmed = false): Promise<void> {
     if (!canReadCaseOriginals) return Promise.resolve();
-    if (keepClear && !confirmed && !window.confirm(t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu."))) return Promise.resolve();
+    if (keepClear && !confirmed && !window.confirm(t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu. Gdy wszystkie pliki sprawy dodasz bez anonimizacji, anonimizacja wyłącza się w całej sprawie: także Twoje wiadomości i projekty pism idą do modelu jawnie."))) return Promise.resolve();
     setPickerAnonymizing(item.uploadId);
     setCaseFileErrors(({ [item.uploadId]: _cleared, ...rest }) => rest);
     // Without anonymization only the text is read: no personal-data recognizer runs.
@@ -6015,7 +6018,7 @@ export default function MatterChatApp({
   // możliwości przetworzenia całości"). One at a time, so the case vault is written in order.
   async function processAllCaseFilesForChat(items: readonly { uploadId: string; filename: string }[], keepClear: boolean): Promise<void> {
     if (!items.length) return;
-    if (keepClear && !window.confirm(t("{count} plików trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { count: items.length }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu."))) return;
+    if (keepClear && !window.confirm(t("{count} plików trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { count: items.length }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu. Gdy wszystkie pliki sprawy dodasz bez anonimizacji, anonimizacja wyłącza się w całej sprawie: także Twoje wiadomości i projekty pism idą do modelu jawnie."))) return;
     for (const item of items) await processCaseFileForChat(item, keepClear, true);
   }
 
@@ -7364,6 +7367,9 @@ export default function MatterChatApp({
                     </Button>
                   </span>
                 ))}
+                {caseWithoutAnonymization ? (
+                  <span className="chat-clear-text-warning" title={t("Wszystkie pliki tej sprawy dodano jako tekst jawny, więc wiadomości, ustalenia i projekty pism też idą do modelu bez zakrywania danych. Dodanie pliku z anonimizacją włącza ją z powrotem.")}>{t("Anonimizacja wyłączona w tej sprawie")}</span>
+                ) : null}
                 {firmTemplateIds.length > 0 ||
                 documentAttachments.some((attachment) =>
                   caseFiles.some(
@@ -7371,7 +7377,7 @@ export default function MatterChatApp({
                       file.processing?.documentId === attachment.documentId &&
                       file.processing.anonymized === false
                   )
-                ) ? (
+                ) && !caseWithoutAnonymization ? (
                   <span className="chat-clear-text-warning">{t("Uwaga: część załączników to tekst jawny")}</span>
                 ) : null}
               </div>
@@ -7862,7 +7868,7 @@ export default function MatterChatApp({
                                   onClick={() => {
                                     if (
                                       !window.confirm(
-                                        t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.")
+                                        t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu. Gdy wszystkie pliki sprawy dodasz bez anonimizacji, anonimizacja wyłącza się w całej sprawie: także Twoje wiadomości i projekty pism idą do modelu jawnie.")
                                       )
                                     ) {
                                       return;

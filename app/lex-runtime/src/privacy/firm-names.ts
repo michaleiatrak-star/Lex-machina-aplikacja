@@ -1,6 +1,7 @@
 import type { PiiSpan } from "./pseudonymizer.js";
 import { findNameApproximately } from "./fuzzy-names.js";
 import { genericWords } from "./generic-words.js";
+import { peselNameKind, peselRegistersAvailable } from "./pesel-names.js";
 
 // Names of private firms (REGULY-ANONIMIZACJI: [FIRMA]). A name is a firm when a legal
 // form follows it ("Transkom sp. z o.o.", "Budex S.A.", "TERMEX SP. Z O.O.") or a business
@@ -245,7 +246,20 @@ export function firmFragments(name: string): string[] {
 // Brzęczyszczykiewicz", found by the person recognizers); the trade words stay readable; a
 // brand of its own after the name ("Jan Nowak Kowbud") is still a firm.
 const SOLE_TRADER = /działalnoś\p{L}*\s+gospodarcz\p{L}*\s+pod\s+(?:firmą|nazwą)\s*[„"»]?$/iu;
-const TRADE_WORD = /^(?:Usługi|Usług|Zakład|Zakładu|Biuro|Biura|Hurtownia|Sklep|Warsztat|Pracownia|Studio|i|&|-|–)$/u;
+const TRADE_WORD = /^(?:Usługi|Usług|Zakład|Zakładu|Biuro|Biura|Hurtownia|Sklep|Warsztat|Pracownia|Pracowni|Pracownię|Pracownią|Studio|i|&|-|–)$/u;
+
+/**
+ * "Pracownia Introligatorska Ziarnko": the trade in front stays readable, the brand is the firm's name, so
+ * every mention, with the trade or without it, has one symbol. A name of trade words alone stays as it is.
+ */
+function withoutTrade(name: { start: number; value: string }): { start: number; value: string } {
+  const words = [...name.value.matchAll(/\S+/gu)];
+  if (words.length < 3 || !TRADE_WORD.test(words[0]![0])) return name;
+  let at = 1;
+  while (at < words.length && /^\p{Lu}\p{Ll}+(?:sk|ck|n|w)(?:a|i|ie|y|e|iej|ej|ą)$/u.test(words[at]![0])) at += 1;
+  if (at === 1 || at >= words.length) return name;
+  return { start: name.start + words[at]!.index!, value: name.value.slice(words[at]!.index!) };
+}
 
 function soleTrader(text: string, name: { start: number; value: string }): { start: number; value: string } | null | undefined {
   const words = [...name.value.matchAll(/\S+/gu)];
@@ -253,17 +267,25 @@ function soleTrader(text: string, name: { start: number; value: string }): { sta
   // The person's name may close the firm's: "Kawiarnia Ziarnko Rafał Gutek" of "Rafał Gutek, prowadzący działalność".
   // Taken for a trader called "Kawiarnia Ziarnko", it gave the tenant a firm's symbol, which is not declined
   // ("a Rafał Gutek, prowadzącym"), and left the brand itself unmasked (lease 2026-12-27).
-  if (words.length > 2) {
-    const [given, surname] = words.slice(-2).map((word) => word[0].slice(0, Math.max(3, word[0].length - 2)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    const named = [...text.matchAll(new RegExp(`(?<![\\p{L}])${given}\\p{L}{0,4}\\s+${surname}\\p{L}{0,5}(?![\\p{L}])`, "gu"))].some(
+  // The name is read up to four words: the surname after them ("Rowerownia Pod Dębem Anna" + "Lis") counts too,
+  // or the trader's given name went into the firm and its first words were read as a person (live lawsuit
+  // 2027-01-01: "Rowerownia Pod" left in clear, masked only from the second message on).
+  const next = words.length >= MAX_NAME_WORDS ? /^\s+(\p{Lu}\p{Ll}[\p{L}-]*)/u.exec(text.slice(name.start + name.value.length))?.[1] : undefined;
+  const parts = [...words.map((word) => word[0]), ...(next ? [next] : [])];
+  const stem = (word: string) => word.slice(0, Math.max(3, word.length - 2)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (let at = parts.length - 2; at >= 1 && parts.length > 2; at -= 1) {
+    const named = [...text.matchAll(new RegExp(`(?<![\\p{L}])${stem(parts[at]!)}\\p{L}{0,4}\\s+${stem(parts[at + 1]!)}\\p{L}{0,5}(?![\\p{L}])`, "gu"))].some(
       (match) => match.index! < name.start || match.index! >= name.start + name.value.length
     );
-    if (named) {
-      const brand = words.slice(0, -2);
-      if (brand.every((word) => TRADE_WORD.test(cleanWord(word[0])) || TRADE_ADJECTIVE.test(cleanWord(word[0])))) return null;
-      return { start: name.start, value: name.value.slice(0, brand.at(-1)!.index! + brand.at(-1)![0].length) };
-    }
+    if (!named || !/^\p{Lu}/u.test(parts[at]!) || !/^\p{Lu}/u.test(parts[at + 1]!)) continue;
+    const brand = words.slice(0, at);
+    if (brand.every((word) => TRADE_WORD.test(cleanWord(word[0])) || TRADE_ADJECTIVE.test(cleanWord(word[0])))) return null;
+    return withoutTrade({ start: name.start, value: name.value.slice(0, brand.at(-1)!.index! + brand.at(-1)![0].length) });
   }
+  // No person opens the name: a trade ("Pracownia ..."), or words of which neither is a given name.
+  if (TRADE_WORD.test(cleanWord(words[0]![0]))) return undefined;
+  if (/^(?:pod|nad|przy|na|u|za|w|we|dla|do)$/iu.test(words[1]![0])) return undefined;
+  if (peselRegistersAvailable() && !peselNameKind(cleanWord(words[0]![0])).given && !peselNameKind(cleanWord(words[1]![0])).given) return undefined;
   const person = `${words[0]![0]} ${words[1]![0]}`;
   const escaped = person.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const elsewhere = [...text.matchAll(new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, "gu"))].some(
