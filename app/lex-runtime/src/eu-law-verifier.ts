@@ -177,11 +177,34 @@ export async function writeCopy(name: string, text: string): Promise<void> {
 // The oldest saved state a verification had to rest on, by its fetcher (one wrapper for each verification).
 const SAVED_STATE_USED = new WeakMap<EuFetch, string>();
 
+// Articles of one act are verified side by side with the same questions about the act: asked once, kept ten minutes.
+const ORIGINAL = new WeakMap<EuFetch, EuFetch>();
+const ANSWERS = new WeakMap<EuFetch, Map<string, { at: number; rows: Promise<SparqlRows> }>>();
+const ANSWER_KEPT_MS = 10 * 60_000;
+
+function sharedAnswer(fetcher: EuFetch, query: string): Promise<SparqlRows> {
+  const owner = ORIGINAL.get(fetcher) ?? fetcher;
+  const held = ANSWERS.get(owner) ?? new Map<string, { at: number; rows: Promise<SparqlRows> }>();
+  ANSWERS.set(owner, held);
+  const hit = held.get(query);
+  if (hit && Date.now() - hit.at < ANSWER_KEPT_MS) return hit.rows;
+  const rows = askSparql(fetcher, query).catch(async (error: unknown) => {
+    // A gateway error of a busy server passes: asked once more.
+    if (!/CELLAR_SPARQL_HTTP_50[234]/u.test(String(error))) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    return askSparql(fetcher, query);
+  });
+  const entry = { at: Date.now(), rows };
+  held.set(query, entry);
+  rows.catch(() => { if (held.get(query) === entry) held.delete(query); });
+  return rows;
+}
+
 async function sparql(fetcher: EuFetch, query: string): Promise<SparqlRows> {
   const name = `stan-${createHash("sha256").update(query).digest("hex").slice(0, 32)}.json`;
   let rows: SparqlRows;
   try {
-    rows = await askSparql(fetcher, query);
+    rows = await sharedAnswer(fetcher, query);
   } catch (error) {
     let saved: { at: string; rows: SparqlRows } | null = null;
     try {
@@ -235,10 +258,17 @@ SELECT (SAMPLE(?f) AS ?inforce) (MAX(STR(?e)) AS ?end) (SAMPLE(?t) AS ?title) WH
   );
   const row = base[0];
   if (!row || (!row.inforce && !row.title && !row.end)) return null;
+  // From the act to its consolidations: the prefix alone scanned every CELEX number, 504 after 10 s or no answer in 40 s,
+  // and the GDPR stayed unverified in a finished contract (live run 2027-01-01); by the relation it takes about a second.
   const versions = await sparql(
     fetcher,
     `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
-SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(STRSTARTS(STR(?c), "0${celex.slice(1)}-")) } LIMIT 200`
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?c WHERE {
+  ?work cdm:resource_legal_id_celex "${celex}"^^xsd:string .
+  ?w cdm:act_consolidated_consolidates_resource_legal|cdm:act_consolidated_based_on_resource_legal ?work ; cdm:resource_legal_id_celex ?c .
+  FILTER(STRSTARTS(STR(?c), "0${celex.slice(1)}-"))
+} LIMIT 200`
   );
   const consolidated = versions
     .map((item) => item.c?.value ?? "")
@@ -528,6 +558,7 @@ export async function verifyEuArticle(args: {
   if (!euAct(args.claim)) args = { ...args, claim: `${args.claim.trim()} ${euActCited(args.act)}` };
   const article = /\bart(?:ykuł\p{L}*|\.)?\s*(\d+[a-z]*)/iu.exec(superscriptsAsCaret(args.claim))?.[1]?.toLowerCase() ?? null;
   const fetcher: EuFetch = (input, init) => args.fetcher(input, init);
+  ORIGINAL.set(fetcher, args.fetcher);
   if (TREATY.test(args.act.celex)) return verifyTreatyArticle(args, article);
   const state = await euActState(fetcher, args.act.celex);
   const applicable = (state?.consolidated ?? []).filter((version) => version.date <= args.today);

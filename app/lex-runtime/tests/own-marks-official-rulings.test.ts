@@ -43,3 +43,15 @@ describe("the answer's own forecast in percent", () => {
     expect(open("Szansa na odsetki ustawowe w wysokości 11,25% jest duża.")).toHaveLength(1);
   });
 });
+
+describe("a term of the proposed contract in its table of changes", () => {
+  const contract = "# UMOWA WDROŻENIOWA\n\nzawarta w Toruniu pomiędzy:\nA, zwanym dalej Zamawiającym, a B, zwanym dalej Wykonawcą.\n\n§ 1. Przedmiot\n1. Wdrożenie.\n\n§ 3. Zapłata\n1. Faktury są płatne w terminie 30 dni od dnia ich otrzymania.\n\n## Zmiany i powody\n\n";
+  const open = (cell: string) => new FinalizationGate()
+    .evaluate(`${contract}| Miejsce | Co zmieniono | Dlaczego |\n|---|---|---|\n| § 3 ust. 5 | ${cell} | Kara tylko za dług niepieniężny: art. 483 § 1 KC |`, new VerificationLedger())
+    .findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.reference.claim);
+  it("is the parties' own; another term, or one ascribed to the law, is checked", () => {
+    expect(open("30 dni od otrzymania faktury; odsetki ustawowe zamiast kary")).toEqual([]);
+    expect(open("termin 45 dni od otrzymania faktury")).toHaveLength(1);
+    expect(open("termin ustawowy 30 dni od otrzymania faktury")).toHaveLength(1);
+  });
+});

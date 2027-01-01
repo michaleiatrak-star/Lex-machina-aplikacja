@@ -1937,6 +1937,15 @@ export class FinalizationGate {
         if (ownTerms && draftedTerms.has(amount.key)) continue;
         // "Kaucja wraca w 60 dni" in the notes under a proposed contract that has that very term: the parties' own as well.
         if (!ownProvision && draftedTerms.has(amount.key) && !/ustaw|przepis|przedawni|kodeks|zgodnie\s+z\s+prawem|sąd|termin\s+(?:zawit|na\s+(?:wniesien|złożen))/iu.test(lineText)) continue;
+        // "| § 3 ust. 5–6 | 30 dni od otrzymania faktury; … | … art. 483 § 1 KC |" in the table of changes: the term of that
+        // very paragraph, not of the provision its reason cites (corrected contract, live run 2027-01-01).
+        if (draftedTerms.has(amount.key) && /^\s*\|\s*\**\s*§\s*\d/u.test(lineText)) {
+          const from = lineText.lastIndexOf("|", amount.start) + 1;
+          const to = lineText.indexOf("|", amount.start);
+          const cell = lineText.slice(from, to < 0 ? undefined : to);
+          const clause = `${lineText.slice(from, amount.start).split(/[;.]\s/u).at(-1)!}${lineText.slice(amount.start, to < 0 ? undefined : to).split(/[;.]\s/u)[0]!}`;
+          if (statuteClaimsInLine(cell).length === 0 && !/ustaw|przepis|kodeks|przedawni/iu.test(clause)) continue;
+        }
         // The sentence around the value: a statute named in the next one says nothing about it.
         const before = lineText.slice(0, amount.start).split(/(?<=[.;?!])\s+(?=[\p{Lu}*])/u).at(-1)!;
         const sentence = `${before}${lineText.slice(amount.start).split(/(?<=[^\d][.;?!])\s+(?=[\p{Lu}*])/u)[0]!}`;
