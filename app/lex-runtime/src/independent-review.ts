@@ -443,6 +443,7 @@ export function reviewerInstructions(read: (resource: string) => string | null):
     "- Poprawka nie szkodzi stronie: nie dokładaj do żądania kolejnego warunku ani wariantu kwoty, nie wpisuj do pisma, co odpadnie przy przegranej, ani jak przeciwnik może naprawić swój błąd; takie ustalenie podaj jako ryzyko. Pismo, które już tak robi = uwaga ISTOTNA z krótszym brzmieniem (R-20).",
     "- Uwaga to wada ze skutkiem: cytat z pisma, waga i to, co z niej wyniknie w sprawie. Inny równie dobry sposób napisania tego samego nie jest uwagą. Limit liczby uwag jest górny, nie dopełniaj listy. Znacznik WERYFIKACJA W3, konieczne pole ⬛ i brak podpisu projektu nie są wadą (R-21).",
     "- Zarzut z przepisu, którego nie ma w piśmie: najpierw odczytaj przepis narzędziem na dzień przeglądu. Uchylony, nieistniejący albo nieodczytany = zarzutu nie stawiaj, najwyżej wpisz „DO SPRAWDZENIA” bez wagi (R-22).",
+    "- Zarzut, że pismo nie żąda świadczenia albo nie korzysta z przepisu: najpierw sprawdź każdą przesłankę tego przepisu na faktach sprawy, a przy żądaniu ewentualnym przy jego założeniu razem z tym, co musi być prawdą, żeby sąd je przyjął. Założenie może przesłankę wykluczać; niespełniona = zarzutu nie ma (R-24).",
     "- Zanim oddasz raport, wróć z każdą uwagą do pisma i akt; usuń tę, którą pismo rozwiązuje w innym miejscu, która powtarza wcześniejszą albo jest niezgodna z aktami (R-23).",
     "- Bez procentów szans. Werdykt w ostatniej linii: PEER-OK, PEER-UWAGI albo PEER-STOP."
   ];

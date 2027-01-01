@@ -326,6 +326,8 @@ export type StoredUploadResponse = {
     chunkIndices: number[];
     // false: processed without anonymization (plain text, no key).
     anonymized?: boolean;
+    // Every page in clear by the user's choice: alone in the case, it turns the anonymization off.
+    clearText?: boolean;
     // On the case's shared key (one symbol per person across the case).
     sharedKey?: boolean;
     // false: not confirmed after a preview; never sent to a model outside the computer.
@@ -2381,7 +2383,21 @@ export type CoreLawProgress = {
   total: number;
 };
 
+/** The law of past years: repealed acts and replaced consolidated texts, read only for a given day. */
+export type LawHistoryMode = "OFF" | "STATUTES" | "ALL";
+export type LawHistoryStatus = {
+  mode: LawHistoryMode;
+  listed: number;
+  statutes: { wanted: number; held: number };
+  regulations: { wanted: number; held: number };
+  scans: number;
+  failed: number;
+  bytes: number;
+  running: boolean;
+};
+
 export type CoreLawStatus = {
+  history?: LawHistoryStatus | null;
   autoApply: boolean;
   refreshing: boolean;
   progress?: CoreLawProgress | null;
@@ -2419,6 +2435,10 @@ export function setCoreLawAutoApply(autoApply: boolean): Promise<CoreLawStatus> 
     method: "PUT",
     body: JSON.stringify({ autoApply })
   });
+}
+
+export function setLawHistoryMode(mode: LawHistoryMode): Promise<CoreLawStatus> {
+  return json<CoreLawStatus>("/api/core-law/history", { method: "PUT", body: JSON.stringify({ mode }) });
 }
 
 // An additional act checked in Sejm ELI before it is added to the copy.
@@ -3923,7 +3943,9 @@ export function finalizeDocument(
   directives: PagePrivacyDirective[],
   progressId?: string,
   // Confirmed by the user in the preview; without it the document never reaches a model outside the computer.
-  reviewed = false
+  reviewed = false,
+  // A published decision from an official database: kept as written, but no choice to work without anonymization.
+  publicSource = false
 ): Promise<DocumentIngestionResponse> {
   return json<DocumentIngestionResponse>(
     `/api/documents/${documentId}/finalize`,
@@ -3934,7 +3956,8 @@ export function finalizeDocument(
       body: JSON.stringify({
         caseId,
         directives,
-        ...(reviewed ? { reviewed: true } : {})
+        ...(reviewed ? { reviewed: true } : {}),
+        ...(publicSource ? { publicSource: true } : {})
       })
     }
   );

@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { AuthError, type AuthService } from "../auth/service.js";
 import type { CoreLawIndex } from "../core-law-index.js";
+import { isHistoryMode, lawHistory } from "../law-history.js";
 import { provisionPreview } from "../core-law-preview.js";
 import { CoreLawActLookupError, lookupCoreLawAct, type EliFetch } from "../core-law-act-lookup.js";
 
@@ -46,6 +47,8 @@ export function registerCoreLawRoutes(
   const { authService, index } = dependencies;
   const fetcher = dependencies.fetcher ?? globalThis.fetch.bind(globalThis);
 
+  const status = () => ({ ...index.status(), history: lawHistory()?.status() ?? null });
+
   function reference(req: Request, res: Response): string | null {
     const value: unknown = req.body?.reference;
     if (typeof value !== "string" || !value.trim() || value.length > 500) {
@@ -82,13 +85,13 @@ export function registerCoreLawRoutes(
 
   app.get("/api/core-law/status", (req, res) => {
     if (actor(req, res, authService, false) === null) return;
-    res.json(index.status());
+    res.json(status());
   });
 
   app.post("/api/core-law/check", (req, res) => {
     if (actor(req, res, authService, true) === null) return;
     background(index.checkNow());
-    res.status(202).json(index.status());
+    res.status(202).json(status());
   });
 
   app.post("/api/core-law/apply", (req, res) => {
@@ -104,7 +107,7 @@ export function registerCoreLawRoutes(
       return;
     }
     background(index.applyUpdates(raw as string[] | undefined));
-    res.status(202).json(index.status());
+    res.status(202).json(status());
   });
 
   app.put("/api/core-law/settings", (req, res) => {
@@ -114,7 +117,20 @@ export function registerCoreLawRoutes(
       return;
     }
     index.setAutoApply(req.body.autoApply);
-    res.json(index.status());
+    res.json(status());
+  });
+
+  // The law of past years: how much of it is downloaded in the background.
+  app.put("/api/core-law/history", (req, res) => {
+    if (actor(req, res, authService, true) === null) return;
+    const mode: unknown = req.body?.mode;
+    const history = lawHistory();
+    if (!isHistoryMode(mode) || !history) {
+      res.status(history ? 400 : 503).json({ error: history ? "CORE_LAW_SETTINGS_INVALID" : "CORE_LAW_HISTORY_UNAVAILABLE" });
+      return;
+    }
+    history.setMode(mode);
+    res.json(status());
   });
 
   // Additional acts (ISAP address, ELI or Dz.U./M.P. reference): always
@@ -143,7 +159,7 @@ export function registerCoreLawRoutes(
         res.status(409).json({ error: "CORE_LAW_ACT_ALREADY_PRESENT", eli: result.eli });
         return;
       }
-      res.status(201).json({ act, status: index.status() });
+      res.status(201).json({ act, status: status() });
     } catch (error) {
       lookupFailed(res, error);
     }
@@ -160,6 +176,6 @@ export function registerCoreLawRoutes(
       res.status(404).json({ error: "CORE_LAW_USER_ACT_NOT_FOUND" });
       return;
     }
-    res.json(index.status());
+    res.json(status());
   });
 }

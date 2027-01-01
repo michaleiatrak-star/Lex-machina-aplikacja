@@ -21,6 +21,8 @@ import type {
 } from "./document-generation-validation.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
 import { draftToLetterMarkup, emphasisRuns, isLetterMarkup, LETTER_MARKUP_CONTRACT, letterMarkupAst, LetterMarkupError, withoutEmphasis } from "./letter-markup.js";
+import { answerDocumentMarkup } from "./answer-document.js";
+import { astLines, compareFileWithDraft, draftLines } from "./file-consistency.js";
 import { splitSourceText, wordCoverage } from "./long-document.js";
 import { ExportGateBlockedError } from "./document-authoring-service.js";
 import { verificationOnlyBlock } from "./document-generation-validation.js";
@@ -43,6 +45,8 @@ export type LegalDocumentAstGenerationRequest = {
   aliases: GenerationAliasManifest;
   // The case's shared key, so the instruction uses the documents' symbols.
   privacySeed?: PseudonymizationVaultSnapshot;
+  // The case is worked on without anonymization (privacy/clear-text.ts).
+  clearText?: boolean;
   // The file of a pleading the case's process pipeline already wrote.
   processRenderOnly?: { stage: ProcessPleadingStage };
   // The file of a contract the case's contract pipeline drafted (AU-HYBRID, AU-STRIP closed).
@@ -411,7 +415,8 @@ export function unverifiedOnlySession(result: SessionResult): boolean {
     !(result.audit.missing?.length) &&
     (result.audit.violations ?? []).every((violation) => violation === "blocked_event_present") &&
     !(result.workflow?.missingResources.length) &&
-    result.blockedReferences.length > 0 &&
+    // None listed: the only marked references are the case's own signatures, amounts or terms, which the list leaves out.
+    // Refused for that, a finished letter went to the model twice, the whole prompt anew each time (live lawsuit 2027-01-01).
     result.blockedReferences.every((reference) => UNVERIFIED_STATUSES.has(reference.status)) &&
     events.every((event) => event.status !== "BLOCKED" || verificationOnlyBlock(event))
   );
@@ -659,16 +664,32 @@ const REPAIRABLE_AST_ERROR = /^(?:DOCUMENT_AST_JSON_(?:MISSING|INVALID)|DOCUMENT
  * A letter or a pleading outside the process pipeline: the model writes the text in the
  * letter markup (letter-markup.ts) and the application lays it out, in the office's style.
  */
-/** The stored draft as the letter markup, when the application can make it and read it back. */
+/**
+ * The stored draft as the letter markup, when the application can make it and read it back. A pipeline's pleading
+ * whose layout the first reading does not know gets the second one (that of a letter in a chat answer), accepted
+ * only when it loses nothing of the draft. Before, such a pleading went to the model whole: two files of a large
+ * lawsuit failed after eight calls each and the third, retold, was laid out this way anyway (live 2027-01-01).
+ */
 function presetMarkup(request: LegalDocumentAstGenerationRequest): string | null {
-  const markup = draftToLetterMarkup(request.sourceText!.text.replace(CASE_FILE_MARKER, ""));
-  if (!markup) return null;
-  try {
-    letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile, ...(request.sourceText ? { sourceText: request.sourceText } : {}) });
-    return markup;
-  } catch {
-    return null;
-  }
+  const text = request.sourceText!.text.replace(CASE_FILE_MARKER, "");
+  const read = (markup: string | null | undefined): { markup: string; ast: LegalDocumentAst } | null => {
+    if (!markup) return null;
+    try {
+      const ast = letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile, ...(request.sourceText ? { sourceText: request.sourceText } : {}) });
+      return { markup, ast };
+    } catch {
+      return null;
+    }
+  };
+  const first = read(draftToLetterMarkup(text));
+  if (first || request.documentType !== "pleading" || !request.processRenderOnly) return first?.markup ?? null;
+  // A symbol still in the text would become an empty field there.
+  if (text.includes("[PII:")) return null;
+  const chat = answerDocumentMarkup(text);
+  const second = chat?.letter ? read(chat.markup) : null;
+  if (!second || compareFileWithDraft(draftLines(text), astLines(second.ast)).length) return null;
+  console.warn("PRESET_MARKUP_SECOND_READING", `chars=${text.length}`);
+  return second.markup;
 }
 
 export function letterMarkupMode(request: Pick<LegalDocumentAstGenerationRequest, "documentType" | "processRenderOnly">): boolean {
@@ -744,6 +765,8 @@ export class LegalDocumentAstGenerator {
     // całkiem bez modelu"): the session's gates and verification run on it with no model call; a
     // draft whose structure is not recognised, or a session that does not pass, goes the model's way.
     let preset = presetMode(request) && request.sourceText ? presetMarkup(request) : null;
+    // Seen in the log, never in silence: the retelling costs several dollars and minutes.
+    if (!preset && presetMode(request) && request.sourceText) console.warn("PRESET_MARKUP_UNRECOGNISED", `type=${request.documentType} chars=${request.sourceText.text.length}`);
     // A long text to render (a letter from its parts, a long pipeline draft or contract): in
     // pieces under the output limit, each checked, joined into one document.
     if (!preset && request.sourceText && request.sourceText.text.length > (localSourceModel(request.model) ? LOCAL_SOURCE_CHARS : LONG_SOURCE_CHARS)) {
@@ -769,6 +792,7 @@ export class LegalDocumentAstGenerator {
         accountContinuity: "none",
         ...(request.onStep ? { onStep: request.onStep } : {}),
         ...(request.privacySeed ? { privacySeed: request.privacySeed } : {}),
+          ...(request.clearText ? { clearText: true } : {}),
         ...(request.processRenderOnly ? { processRenderOnly: request.processRenderOnly } : {}),
         ...(request.contractRenderOnly ? { contractRenderOnly: true } : {}),
         ...(request.attachments?.length
@@ -796,7 +820,9 @@ export class LegalDocumentAstGenerator {
           // Why the saved draft needed the model after all (codes only, no text of the letter).
           console.warn(
             "PRESET_MARKUP_FALLBACK",
-            `status=${result.status} finalization=${result.finalization} audit=${result.audit.result}${parseError ? ` parse=${parseError}` : ""}`,
+            `status=${result.status} finalization=${result.finalization} audit=${result.audit.result}${parseError ? ` parse=${parseError}` : ""}` +
+              ` missing=${(result.audit.missing ?? []).slice(0, 4).join("|")} violations=${(result.audit.violations ?? []).slice(0, 4).join("|")}` +
+              ` refused=${(result[SESSION_EXECUTION_INTERNAL]?.auditEvents ?? []).filter((event) => event.status === "BLOCKED").slice(0, 6).map((event) => `${event.type}:${String(event.target).slice(0, 60)}`).join("|")}`,
             (result.blockedReferences ?? []).slice(0, 8).map((reference) => reference.status).join(",")
           );
           preset = null;
@@ -816,7 +842,7 @@ export class LegalDocumentAstGenerator {
       ) {
         const warned = warningDraftSession(result);
         if (!warned && !unverifiedOnlySession(result)) throw blockedSessionDiagnostic(result);
-        if (!request.acceptUnverified) {
+        if (!request.acceptUnverified && (warned || result.blockedReferences.length > 0)) {
           // The same decision as at the export gate: a draft with these references named.
           throw new ExportGateBlockedError(
             "READY_DOCUMENT_EXPORT_GATE_BLOCKED",
@@ -947,6 +973,7 @@ export class LegalDocumentAstGenerator {
           accountContinuity: "none",
         ...(request.onStep ? { onStep: request.onStep } : {}),
           ...(request.privacySeed ? { privacySeed: request.privacySeed } : {}),
+          ...(request.clearText ? { clearText: true } : {}),
           ...(request.processRenderOnly ? { processRenderOnly: request.processRenderOnly } : {}),
           ...(request.contractRenderOnly ? { contractRenderOnly: true } : {}),
           ...(request.attachments?.length ? { documentAttachments: request.attachments } : {}),
@@ -956,7 +983,7 @@ export class LegalDocumentAstGenerator {
         if (result.status !== "DRAFT_PRESENTABLE" || result.finalization !== "PASS" || result.audit.result !== "PASS" || !result.answer) {
           const warned = warningDraftSession(result);
           if (!warned && !unverifiedOnlySession(result)) throw blockedSessionDiagnostic(result);
-          if (!request.acceptUnverified) {
+          if (!request.acceptUnverified && (warned || result.blockedReferences.length > 0)) {
             throw new ExportGateBlockedError(
               "READY_DOCUMENT_EXPORT_GATE_BLOCKED",
               [warned ? "DRAFT_WARNINGS_REQUIRE_HUMAN_DECISION" : "UNVERIFIED_REFERENCE_REQUIRES_HUMAN_DECISION"],

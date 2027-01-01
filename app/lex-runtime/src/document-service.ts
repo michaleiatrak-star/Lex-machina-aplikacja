@@ -3,6 +3,7 @@ import { DOC_MEDIA_TYPE, EML_MEDIA_TYPE, RTF_MEDIA_TYPE } from "./office-documen
 import { isRecordingMediaType, transcriptPages, type RecordingMediaType, type RecordingTranscriber } from "./transcription.js";
 import { alignProtected, protectedPageText, type DocxAnonymizationPlan } from "./docx-anonymize.js";
 import { detectHealthData } from "./privacy/health-data.js";
+import { wholeTextKept } from "./privacy/clear-text.js";
 import type {
   PersonMorphology
 } from "./privacy/person-morphology.js";
@@ -422,6 +423,8 @@ export type PublicDocumentIngestion = {
     // yet, and the document never reaches a model outside the computer. Absent: processed
     // before the preview was required.
     reviewed?: boolean;
+    // The user chose "without anonymization": every page goes as written (privacy/clear-text.ts).
+    clearText?: boolean;
     // Explicitly masked by the current pipeline without released fragments or manual text edits.
     shareableMaskedText?: boolean;
   };
@@ -446,7 +449,8 @@ export interface DocumentService {
     documentId: string,
     directives: PagePrivacyDirective[],
     security?: DocumentSecurityContext,
-    reviewed?: boolean
+    reviewed?: boolean,
+    publicSource?: boolean
   ): Promise<PublicDocumentIngestion>;
   markReviewed?(documentId: string, security: DocumentSecurityContext): Promise<AnonymizedVersion>;
   detect?(documentId: string, security?: DocumentSecurityContext): Promise<PublicDocumentReview>;
@@ -1435,16 +1439,19 @@ implements DocumentService {
     directives: PagePrivacyDirective[],
     security?: DocumentSecurityContext,
     // Confirmed by the user in the preview (see privacy.reviewed).
-    reviewed = false
+    reviewed = false,
+    // A published decision from an official database: kept as written, yet no choice about the case's data.
+    publicSource = false
   ): Promise<PublicDocumentIngestion> {
-    return documentWork.foreground(() => this.finalizeReviewNow(documentId, directives, security, reviewed));
+    return documentWork.foreground(() => this.finalizeReviewNow(documentId, directives, security, reviewed, publicSource));
   }
 
   private async finalizeReviewNow(
     documentId: string,
     directives: PagePrivacyDirective[],
     security?: DocumentSecurityContext,
-    reviewed = false
+    reviewed = false,
+    publicSource = false
   ): Promise<PublicDocumentIngestion> {
     const record = this.documents.get(documentId);
     if (!record) {
@@ -1671,6 +1678,7 @@ implements DocumentService {
           annotations,
           reversibleLocally: true,
           reviewed,
+          ...(!publicSource && findings === 0 && wholeTextKept(record.source.pages, directives) ? { clearText: true } : {}),
           shareableMaskedText: findings > 0 && keptRanges === 0
         }
       };

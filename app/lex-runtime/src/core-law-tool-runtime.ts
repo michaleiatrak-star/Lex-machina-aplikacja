@@ -25,11 +25,17 @@ import {
 import { articleWording } from "./core-law-footnotes.js";
 import { anchoredUrl, normalizeArticleId } from "./source-anchor.js";
 import { todayWarsaw } from "./warsaw-date.js";
+import { lawHistory, type HistoricalVersion, type LawHistory } from "./law-history.js";
 
 const LIST_TOOL = "list_core_law_acts";
 const SEARCH_TOOL = "search_core_law";
 const READ_TOOL = "read_core_law_article";
 const HISTORY_TOOL = "core_law_act_history";
+
+const ON_DATE = {
+  type: "string",
+  description: "Day of a past event, YYYY-MM-DD: the law as it was that day, repealed acts and earlier consolidated texts included. Leave out for the law in force today."
+};
 
 const MAX_ARTICLE_CHARS = 20_000;
 const MAX_SEARCH_HITS = 12;
@@ -83,7 +89,8 @@ const SCHEMAS: NormalizedToolSchema[] = [
           act: {
             type: "string",
             description: "Optional act: ELI (DU/2025/383), 'Dz.U. 2025 poz. 383' or abbreviation (KK, KC, KSH)."
-          }
+          },
+          date: ON_DATE
         }
       }
     }
@@ -106,7 +113,8 @@ const SCHEMAS: NormalizedToolSchema[] = [
           article: {
             type: "string",
             description: "Article number, e.g. 148, 991, 17a, 11¹ (superscript as ¹ or [1]). In a regulation the unit is the paragraph: '§ 5' (or '5'), and an annex: 'załącznik' or 'załącznik nr 2'."
-          }
+          },
+          date: ON_DATE
         }
       }
     }
@@ -116,7 +124,7 @@ const SCHEMAS: NormalizedToolSchema[] = [
     function: {
       name: HISTORY_TOOL,
       description:
-        "History of a Polish act in ELI from its promulgation: every amending act with the day it took effect, every consolidated text (t.j.), and the acts that repealed it (a successor often under another name). With a date (an event of past years): which t.j. and amendments were in force that day, which came later and must not be applied, and whether the act was already repealed. Use it for the state of the law on the day of the event; read the wording in ELI for that state.",
+        "History of a Polish act in ELI from its promulgation: every amending act with the day it took effect, every consolidated text (t.j.), and the acts that repealed it (a successor often under another name). With a date (an event of past years): which t.j. and amendments were in force that day, which came later and must not be applied, and whether the act was already repealed. Use it for the state of the law on the day of the event; the wording of that day: read_core_law_article with the same date.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -313,6 +321,7 @@ export class CoreLawToolRuntime {
       "Lokalnie dostępne są oficjalne teksty aktów z map dziedzinowych DR i prawo-polskie, aktów dołączonych po weryfikacji w ELI i aktów dodanych przez użytkowników; listę podaje list_core_law_acts.",
       "Kopia części aktów nie jest aktualnym brzmieniem (eliCaution w list_core_law_acts): ich przepisy potwierdzaj verify_legal_reference w ELI.",
       "Dosłowne brzmienie przepisu bierz z read_core_law_article (albo search_core_law, gdy nie znasz numeru artykułu); nigdy nie cytuj przepisu z pamięci.",
+      "Zdarzenie z przeszłości: read_core_law_article i search_core_law z polem date (RRRR-MM-DD) czytają prawo obowiązujące tamtego dnia, także akty dziś uchylone i dawne teksty jednolite. Bez daty dostajesz tylko prawo obowiązujące dziś.",
       "Wynik podaje ELI, status aktu i datę pobrania. Jeśli mapa lub status wskazuje nowelizacje po tekście jednolitym, potwierdź aktualne brzmienie verify_legal_reference przed przedstawieniem go jako obowiązującego."
     ].join("\n");
   }
@@ -414,6 +423,95 @@ export class CoreLawToolRuntime {
     };
   }
 
+  private pastDate(value: unknown): string | null {
+    const date = String(value ?? "").trim();
+    if (!date) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/u.test(date) || Number.isNaN(Date.parse(date))) throw new Error("CORE_LAW_DATE_INVALID");
+    return date < todayWarsaw(Date.now()) ? date : null;
+  }
+
+  /** The act's text that applied on a day: by its number, else by its name (the code of 1969 for "KK" in 1990). */
+  private async onDate(history: LawHistory, act: unknown, date: string): Promise<HistoricalVersion> {
+    if (typeof act !== "string" || !act.trim()) throw new Error("CORE_LAW_ACT_REQUIRED");
+    const reference = parseLegalActReference(act);
+    const known = this.index.resolve(act);
+    const eli = known?.eli ?? (reference ? /DU\/\d{4}\/\d+/u.exec(act)?.[0] ?? /(\d{4})\D{0,20}?poz\.?\s*(\d+)/iu.exec(act)?.slice(1, 3).join("/").replace(/^/u, "DU/") : undefined);
+    const version = eli ? await history.version(eli, date) : null;
+    if (version && (version.state === "IN_FORCE" || reference)) return version;
+    const named = await history.named(act, date);
+    if (named) return named;
+    if (version) return version;
+    throw new Error("CORE_LAW_ACT_NOT_FOUND_ON_DATE");
+  }
+
+  private async readOnDate(history: LawHistory, act: unknown, article: string, date: string): Promise<string> {
+    const version = await this.onDate(history, act, date);
+    if (version.state === "NOT_YET")
+      return JSON.stringify({ status: "NOT_IN_FORCE_ON_DATE", date, eli: version.base, entryIntoForce: version.entry, instruction: "Tego dnia akt jeszcze nie był ogłoszony. Ustal akt, który regulował sprawę wcześniej (search_core_law z tą datą), i nie stosuj późniejszego." });
+    if (!(await history.ensure(version.text))) throw new Error("CORE_LAW_TEXT_ON_DATE_UNAVAILABLE");
+    const record = history.record(version.text)!;
+    const unit = record.articles[article] === undefined && record.articles[`§${article.replace(/^§/u, "")}`] !== undefined ? `§${article.replace(/^§/u, "")}` : article;
+    const day = version.state === "REPEALED" ? version.end! : date;
+    const wording = history.wording(record, unit, day);
+    const { changes, unread } = await history.changesOf(version, unit);
+    this.events.push({ tool: "core_law_on_date", target: `${version.text}@${date}:art.${unit}`, decision: "ALLOW" });
+    // An article added by an amendment after the text is found in that amendment only.
+    if (!wording && !changes.length) throw new Error("CORE_LAW_ARTICLE_NOT_FOUND_ON_DATE");
+    const scan = record.textSource === "pdf" || record.textSource === "ocr";
+    return JSON.stringify({
+      status: version.state === "REPEALED" ? "REPEALED_ON_DATE" : "OK_ON_DATE",
+      date,
+      eli: version.text,
+      baseEli: version.base,
+      title: record.title,
+      textAsOf: version.textAsOf,
+      actInForceFrom: version.entry,
+      actRepealedFrom: version.end,
+      ...(version.repealedBy.length ? { repealedBy: version.repealedBy } : {}),
+      sourceUrl: record.sourceUrl,
+      article: unit,
+      text: wording ? actText(wording.text, record.footnotes, record.articles).slice(0, MAX_ARTICLE_CHARS) : null,
+      amendmentsSinceText: version.amendmentsSince.length,
+      changesToArticle: changes.map((item) => ({ eli: item.eli, title: item.title, inForceFrom: item.date, places: item.places.slice(0, 3) })),
+      ...(unread.length ? { amendmentsNotRead: unread } : {}),
+      laterAmendments: version.laterAmendments,
+      ...(wording?.unresolved ? { wordingNotice: "Tekst drukuje kilka brzmień jednostki, a dat nie da się odczytać z odnośnika: ustal właściwe brzmienie w ELI." } : {}),
+      ...(scan ? { notice: "Nieurzędowy odczyt PDF z Dziennika Ustaw; w starych numerach zdarzają się błędy liter. Przy cytowaniu porównaj z PDF (sourceUrl)." } : {}),
+      instruction: [
+        version.state === "REPEALED" ? `Akt nie obowiązywał już ${date} (uchylony od ${version.end}); podane jest jego ostatnie brzmienie. Stosuj je tylko wtedy, gdy przepis przejściowy tak stanowi.` : `Prawo z dnia ${date}, nie dzisiejsze. Przy powołaniu podaj Dz.U. tego tekstu i zaznacz, że chodzi o brzmienie z dnia zdarzenia.`,
+        "changesToArticle: zmiany, które weszły w życie po tym tekście, a przed tym dniem; nanieś je na text (brzmienie zmiany czytaj read_core_law_article z eli ustawy zmieniającej i tą datą). Pusta lista: w odczytanych nowelizacjach z tego okresu nie ma zmiany tego artykułu.",
+        ...(unread.length ? ["amendmentsNotRead: tych nowelizacji nie sprawdzono, zrób to, zanim uznasz brzmienie za pewne."] : [])
+      ].join(" ")
+    });
+  }
+
+  private async searchOnDate(history: LawHistory, query: string, act: unknown, date: string): Promise<string> {
+    const version = act ? await this.onDate(history, act, date) : null;
+    if (version && version.state !== "NOT_YET") await history.ensure(version.text).catch(() => false);
+    const past = history.search(query, date, { ...(version ? { base: version.base } : {}), limit: MAX_SEARCH_HITS })
+      .map((hit) => ({ eli: hit.eli, title: hit.title, article: hit.article, validFrom: hit.validFrom, validTo: hit.validTo, snippet: withSuperscripts(articleSnippet(hit.text, query)) }));
+    // Texts in force today that were the ones to read on that day already.
+    let present: typeof past = [];
+    if (!version) {
+      await this.index.prepareSearch?.();
+      present = this.index.search(query, { limit: MAX_SEARCH_HITS }).flatMap((hit) => {
+        const record = this.index.currentRecord(hit.eli);
+        if (!record?.promulgation || record.promulgation.slice(0, 10) > date) return [];
+        return [{ eli: hit.eli, title: hit.title, article: hit.article, validFrom: record.promulgation.slice(0, 10), validTo: null, snippet: withSuperscripts(articleSnippet(record.articles[hit.article] ?? "", query)) }];
+      });
+    }
+    const hits = [...present, ...past].slice(0, MAX_SEARCH_HITS * 2);
+    const state = history.status();
+    this.events.push({ tool: "core_law_on_date", target: `search@${date}`, decision: "ALLOW", detail: { hits: hits.length } });
+    return JSON.stringify({
+      status: hits.length ? "OK_ON_DATE" : "NO_HITS",
+      date,
+      hits,
+      heldTexts: state.statutes.held + state.regulations.held,
+      instruction: `Trafienia z prawa obowiązującego ${date}. Brzmienie z tego dnia, z późniejszymi zmianami artykułu: read_core_law_article z eli, article i date.${state.statutes.held < state.statutes.wanted ? " Baza historyczna nie jest jeszcze kompletna: brak trafienia nie dowodzi braku przepisu; akt znany z nazwy odczytaj read_core_law_article z datą, zostanie pobrany z ELI." : ""}`
+    });
+  }
+
   private async execute(call: NormalizedToolCall): Promise<string> {
     if (call.name === LIST_TOOL) {
       const query =
@@ -482,7 +580,7 @@ export class CoreLawToolRuntime {
           ? {
               onDate: stateOnDate(known.history, known.repealedBy, date),
               instruction:
-                "Na dzień zdarzenia stosuj brzmienie z tekstu jednolitego onDate.consolidatedText z uwzględnieniem onDate.amendmentsSinceConsolidatedText; zmian z laterAmendments nie stosuj (weszły później, chyba że ich przepisy przejściowe stanowią inaczej). Brzmienie tamtej wersji sprawdź w ELI, nie z pamięci."
+                "Na dzień zdarzenia stosuj brzmienie z tekstu jednolitego onDate.consolidatedText z uwzględnieniem onDate.amendmentsSinceConsolidatedText; zmian z laterAmendments nie stosuj (weszły później, chyba że ich przepisy przejściowe stanowią inaczej). Brzmienie tamtej wersji: read_core_law_article z tą datą, nie z pamięci."
             }
           : {})
       });
@@ -491,6 +589,12 @@ export class CoreLawToolRuntime {
     if (call.name === READ_TOOL) {
       let article = normalizeArticleId(String(call.input.article ?? "").trim());
       if (!article) throw new Error("CORE_LAW_ARTICLE_REQUIRED");
+      const date = this.pastDate(call.input.date);
+      if (date) {
+        const history = lawHistory();
+        if (!history) throw new Error("CORE_LAW_HISTORY_UNAVAILABLE");
+        return this.readOnDate(history, call.input.act, article, date);
+      }
       const resolved = await this.resolveAct(call.input.act);
       if ("result" in resolved) return resolved.result;
       const { ref } = resolved;
@@ -604,6 +708,12 @@ export class CoreLawToolRuntime {
     if (call.name === SEARCH_TOOL) {
       const query = String(call.input.query ?? "").trim();
       if (!query) throw new Error("CORE_LAW_QUERY_REQUIRED");
+      const date = this.pastDate(call.input.date);
+      if (date) {
+        const history = lawHistory();
+        if (!history) throw new Error("CORE_LAW_HISTORY_UNAVAILABLE");
+        return this.searchOnDate(history, query, call.input.act, date);
+      }
       let act: CoreActRef | undefined;
       if (call.input.act !== undefined && call.input.act !== "") {
         const resolved = await this.resolveAct(call.input.act);

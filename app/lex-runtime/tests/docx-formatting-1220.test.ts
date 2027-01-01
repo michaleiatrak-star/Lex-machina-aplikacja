@@ -498,3 +498,23 @@ describe("the signatures of a contract", () => {
     expect(xml).toMatch(/<w:pPr>(?:<w:pStyle [^>]*\/>)?<w:keepNext\/><w:numPr>/u);
   });
 });
+
+describe("a sentence that ends a point after its sub-points", () => {
+  const made = (lines: string[]) =>
+    validateLegalDocumentAst(letterMarkupAst(["@TYTUL: UMOWA", "", "## § 6. Prawa", ...lines].join("\n"), { documentType: "contract", styleProfile: "lex-classic-clean-v1" }), []).ast;
+
+  it("stands under the point's text when the numbers go on after it, in Word and ODT", async () => {
+    const contract = made(["1. Wykonawca wydaje:", "   1) kod;", "   2) dokumentację.", "", "Zdanie końcowe ustępu.", "", "2. Kolejny ustęp."]);
+    const xml = unzip((await renderer.render("docx", contract)).data, "word/document.xml");
+    expect(xml.split("<w:p>").find((paragraph) => paragraph.includes("Zdanie końcowe"))).toContain('<w:ind w:left="720"/>');
+    const odt = unzip((await renderer.render("odt", contract)).data, "content.xml");
+    expect(odt).toContain('<text:p text:style-name="P_point">Zdanie końcowe');
+  });
+
+  it("stays at the margin when no number follows or the point has no sub-points", async () => {
+    for (const lines of [["1. Wykonawca wydaje:", "   1) kod;", "   2) dokumentację.", "", "Zdanie osobne."], ["1. Ustęp.", "", "Zdanie osobne.", "", "2. Kolejny ustęp."]]) {
+      const xml = unzip((await renderer.render("docx", made(lines))).data, "word/document.xml");
+      expect(xml.split("<w:p>").find((paragraph) => paragraph.includes("Zdanie osobne"))).not.toContain("<w:ind");
+    }
+  });
+});

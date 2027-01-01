@@ -572,7 +572,8 @@ const PLACE_DATE = /^\S.{0,60}\bdnia\s+(?:\d{1,2}[.\s]|\[)/u;
 const ADDRESSEE = /^(?:\*\*)?(?:Sąd|Prokuratura|Komenda|Komisariat|Urząd|Naczelnik|Dyrektor|Zakład Ubezpieczeń|Prezes|Wojewódzki|Samorządowe Kolegium|Krajowa|Rzecznik|Starosta|Wójt|Burmistrz|Prezydent Miasta|Minister|Komornik)\b/u;
 const PARTY_LABEL = /^(?:\*\*)?([\p{Lu}][\p{L} ()-]{2,60}):(?:\*\*)?\s*(.*)$/u;
 const CASE_LINE = /^(?:\*\*)?(?:sygn\.\s*akt|dotyczy|dot\.|znak sprawy|nr sprawy)\b/iu;
-const CAPITAL_TITLE = /^(?:\*\*)?[\p{Lu}\d][\p{Lu}\d ,.„”"()§–-]{5,}(?:\*\*)?$/u;
+// "POZEW" and "UMOWA" alone have five letters: left out, the whole pleading went to the model to be retold for the file (2027-01-01).
+const CAPITAL_TITLE = /^(?:\*\*)?(?:POZEW|UMOWA|[\p{Lu}\d][\p{Lu}\d ,.„”"()§–-]{5,})(?:\*\*)?$/u;
 const SECTION_LINE = /^(?:\*\*)?([IVXL]+\.\s+\S.{0,100}?)(?:\*\*)?$/u;
 // A section title the draft writes as a plain line ("IV. Odpowiedzialność … jest wyłączona", "UZASADNIENIE"): left
 // a paragraph, only the short titles came out bold and one stood alone at a page's end (live pleading 2026-12-22).
@@ -631,9 +632,12 @@ export function draftToLetterMarkup(draft: string): string | null {
     } else if (!sender && !out.some((line) => line.startsWith("@ADRESAT") || line.startsWith("@STRONA"))) {
       out.push("@NADAWCA:", ...block);
       sender = true;
-    } else if (out.some((line) => line.startsWith("@STRONA"))) {
+    } else if (sender && !out.some((line) => line.startsWith("@ADRESAT") || line.startsWith("@STRONA")) && block.length > 1 && /\b\d{2}-\d{3}\b/u.test(block.join(" "))) {
+      // A letter between two firms: the second block with a postal address is the addressee.
+      out.push("@ADRESAT:", ...block);
+    } else if (out.some((line) => line.startsWith("@STRONA") || line.startsWith("@ADRESAT"))) {
       // A note under the parties ("Pozwani 2–4 reprezentowani przez r.pr. …", X P 19/26): the last
-      // party's lines, in the same place of the letter.
+      // party's lines, in the same place of the letter. Also "za pośrednictwem …" under the court or the authority.
       while (out.length && !out[out.length - 1]!.trim()) out.pop();
       out.push(...block);
     } else {

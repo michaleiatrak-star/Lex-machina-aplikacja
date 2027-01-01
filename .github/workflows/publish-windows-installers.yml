@@ -114,6 +114,52 @@ jobs:
           path: core-law-seed.zip
           retention-days: 7
 
+  # The law of past years (repealed acts, replaced consolidated texts) as one ready file beside the installers: the
+  # previous release's file with what was read from ELI in the time given. A failure here does not hold the release:
+  # the application then reads the texts from ELI itself.
+  law_history:
+    name: Law of past years
+    needs: version
+    if: needs.version.outputs.released != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - name: Runtime build
+        working-directory: app/lex-runtime
+        run: npm install --no-audit --no-fund && npm run build
+      - name: Previous release's file
+        id: previous
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p law-history
+          minutes=100
+          for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 15 --json tagName -q '.[].tagName'); do
+            if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern law-history.sqlite.gz --dir law-history >/dev/null 2>&1; then
+              echo "::notice::law-history taken from $tag"
+              minutes=45
+              break
+            fi
+          done
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+      - name: Read the texts from ELI
+        continue-on-error: true
+        run: node app/lex-runtime/dist/law-history-build.js law-history --max-minutes ${{ steps.previous.outputs.minutes || 45 }} --lanes 4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: hashFiles('law-history/law-history.sqlite.gz') != ''
+        with:
+          name: law-history
+          path: law-history/law-history.sqlite.gz
+          compression-level: 0
+          retention-days: 7
+
   # One release carries Windows and macOS: a separate macOS publish workflow raced this
   # one for the tag (0.1.14 lost its macOS package that way).
   macos:
@@ -176,6 +222,7 @@ jobs:
       - offline
       - macos
       - macos_offline
+      - law_history
     # A skipped offline build (RELEASE_OFFLINE_INSTALLER) does not hold the release back;
     # every other job must have passed.
     if: >-
@@ -249,6 +296,13 @@ jobs:
         with:
           name: core-law-seed-zip
           path: release-input/core-law-seed
+
+      - name: Download the law of past years
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: law-history
+          path: release-input/law-history
 
       - name: Verify acceptance receipts and normalize asset names
         id: assets
@@ -333,6 +387,11 @@ jobs:
           if [[ -f release-input/core-law-seed/core-law-seed.zip ]]; then
             cp release-input/core-law-seed/core-law-seed.zip "$out/core-law-seed.zip"
             summed+=("core-law-seed.zip")
+          fi
+          # A release file is limited to 2 GiB.
+          if [[ -f release-input/law-history/law-history.sqlite.gz && $(stat -c %s release-input/law-history/law-history.sqlite.gz) -lt 2147483648 ]]; then
+            cp release-input/law-history/law-history.sqlite.gz "$out/law-history.sqlite.gz"
+            summed+=("law-history.sqlite.gz")
           fi
 
           (
@@ -440,6 +499,9 @@ jobs:
           seed=()
           if [[ -f release-assets/core-law-seed.zip ]]; then
             seed=(release-assets/core-law-seed.zip)
+          fi
+          if [[ -f release-assets/law-history.sqlite.gz ]]; then
+            seed+=(release-assets/law-history.sqlite.gz)
           fi
           gh release create "$TAG" \
             --target "$GITHUB_SHA" \

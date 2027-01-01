@@ -3993,6 +3993,8 @@ export function claudeInput(prompt: string, images: LlmImage[] = []): { stdin: s
 }
 
 let claudeCacheMarksUnsupported = false;
+/** How buildCorpusPrompt ends a message. */
+const CONVERSATION_END = "\n\nContinue the conversation now.";
 const TURN_PART = /\n\n# (?:GATE I|LOCAL DOCUMENT CONTEXT POLICY)/u;
 const HISTORY_OPEN = "\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n";
 const HISTORY_CLOSE = "\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]";
@@ -4035,8 +4037,10 @@ export function resetCaseSections(): void {
 /** What names the thread in its first message and in every later one: the user's first question. */
 function threadQuestion(turns: readonly string[], own: string): string {
   const text = turns.length ? turns[0]!.replace(HISTORY_OPEN.trimStart(), "").replace(/^Użytkownik: /u, "") : (/\n\nCONVERSATION:\nUSER:\n([\s\S]*)$/u.exec(own)?.[1] ?? "");
-  // A symbol's number can change from message to message (a new address numbered first): the question is the same.
-  return text.split("\n\n[DATA DZISIEJSZA")[0]!.trim().replace(/\[PII:([A-Z_]+):\d+[^\]]*\]/gu, "[PII:$1]").slice(0, 400);
+  // A symbol's number can change from message to message (a new address numbered first), and a name's other word can
+  // become a symbol after the first answer: the question is the same. Before, "Rowerownia Pod [FIRM]" turned into
+  // "[FIRM] Pod [FIRM]" and the case's files, modules and skills were all written anew (live pleading 2027-01-01).
+  return text.split("\n\n[DATA DZISIEJSZA")[0]!.replace(/\[PII:[A-Z_]+:\d+[^\]]*\]/gu, " ").replace(/(?<!\p{L})\p{Lu}[\p{L}\d.-]*/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 400);
 }
 const sectionHeading = (section: string): string => section.split("\n", 1)[0]!;
 /** The same turn of the conversation apart from a few lines (a name newly replaced by its symbol). */
@@ -4054,6 +4058,8 @@ function sameTurn(turn: string, other: string): boolean {
  * text different (another skill) the new system prompt is sent whole.
  */
 const HELD_SHARE = 0.3;
+/** Text no longer chosen costs a cached read; writing the case anew after it costs the whole case. */
+const WITHDRAWN_SHARE = 0.5;
 const HELD_PER_THREAD = 3;
 const heldSystems = new Map<string, string[]>();
 const SYSTEM_PARTS = /\n\n(?=(?:## MODUŁ: |# ))/u;
@@ -4076,7 +4082,7 @@ function heldSystem(caseKey: string, turns: readonly string[], own: string, syst
       return { earlier, added: parts.filter((part) => !sent.has(part)), gone: before.filter((part) => !now.has(part)) };
     })
     .sort((a, b) => length(a.added) - length(b.added))[0];
-  if (!best || length(best.added) > system.length * HELD_SHARE || length(best.gone) > system.length * HELD_SHARE) {
+  if (!best || length(best.added) > system.length * HELD_SHARE || length(best.gone) > best.earlier.length * WITHDRAWN_SHARE) {
     held.push(system);
     if (held.length > HELD_PER_THREAD) held.shift();
     return { system, added: "" };
@@ -4210,7 +4216,12 @@ export function claudeCachedInput(
   if (marked) marked.cache_control = { type: "ephemeral", ttl };
   const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
   const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), later.own.trimStart()].join("\n") : later.own;
-  const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
+  // A round that corrects an answer: the turn it answered ends as it ended in the main call, the answer and the
+  // findings are a block of their own, so that the whole main message is read and only they are written.
+  const askedAt = rest.lastIndexOf("\n\nCONVERSATION:\nUSER:\n");
+  const answerAt = askedAt < 0 ? -1 : rest.indexOf("\n\nASSISTANT:\n", askedAt);
+  const ownBlocks = answerAt < 0 ? [rest] : [`${rest.slice(0, answerAt)}${CONVERSATION_END}`, rest.slice(answerAt + 2)];
+  const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : ownBlocks.map(block);
   return {
     system: held.system,
     stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...caseParts, ...lead, ...growing, ...stageParts, ...after, ...own] } })}\n`,

@@ -37,6 +37,14 @@ describe("a stored pleading is laid out by the application, whatever its unverif
     expect(JSON.stringify((result as { validationContext: unknown }).validationContext)).toContain(`art. 627 KC (${status})`);
   });
 
+  it("only the case's own signatures or amounts are marked: no model call and no heading (live lawsuit 2027-01-01)", async () => {
+    const { result, modelCalls } = await file([]);
+    expect(modelCalls).toBe(0);
+    expect((result as { validationContext: { acceptedUnverifiedSource?: { claims: string[] } } }).validationContext.acceptedUnverifiedSource?.claims).toEqual([]);
+    const refused = { [SESSION_EXECUTION_INTERNAL]: { verificationRecords: [], auditEvents: [{ type: "gate", target: "OUTBOUND_LEAK_CHECK", status: "BLOCKED" }] } };
+    expect((await file([], refused)).modelCalls).toBe(1);
+  });
+
   it("an invented judgment or a missing audit step is not let through this way", async () => {
     expect((await file(["UNVERIFIED_MARKED", "FABRICATED"])).modelCalls).toBe(1);
     expect((await file(["STATUS_CONTRADICTS_LEDGER"], { audit: { result: "BLOCKED", missing: ["verification"], violations: [] } })).modelCalls).toBe(1);

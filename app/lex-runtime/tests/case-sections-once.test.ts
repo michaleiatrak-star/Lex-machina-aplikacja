@@ -158,4 +158,22 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
     // Another conversation of the case gets its own instructions whole.
     expect(later("0001", "Napisz wypowiedzenie umowy.").system).toContain("## MODUŁ: slownik");
   });
+
+  // Live pleading 2027-01-01: another word of the firm's name became a symbol after the first answer, the conversation
+  // was taken for a new one and the next step wrote the case's files, modules and skills anew (434 of 440 thousand characters).
+  it("słowo nazwy zamienione na symbol po pierwszej odpowiedzi nie zmienia rozmowy", () => {
+    const question = (firm: string) => `Napisz pozew w imieniu [PII:PERSON:0002] przeciwko [PII:PERSON:0001], firma ${firm}, i przygotuj plik Word.`;
+    const system = (extra: string) => `INSTRUKCJE\n\n# SKILL: a\n${"zasada a ".repeat(800)}koniec${extra}`;
+    const ask = (stableText: string, text: string) => claudeCachedInput(`${rules}\n\n${module}\n\nCONVERSATION:\nUSER:\n${text}`, [], stableText, "sprawa-8");
+    const first = ask(system(""), question("Rowerownia Pod [PII:FIRM:0001]"));
+    const later = (firm: string, text = question(firm)) =>
+      ask(`${system(`\n\n# SKILL: b\n${"reguła ".repeat(200)}`)}\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\nUżytkownik: ${text}\n\nAsystent: plan\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]`, "Dalej.");
+    const second = later("[PII:FIRM:0002] Pod [PII:FIRM:0001]");
+    expect(second.system).toBe(first.system);
+    const texts = (stdin: string): string[] => JSON.parse(stdin).message.content.map((item: { text: string }) => item.text);
+    const at = texts(second.stdin).findIndex((text) => text.includes("# MODUŁ KC"));
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(texts(second.stdin).findIndex((text) => text.includes("Asystent: plan")));
+    expect(later("", "Sprawdź termin apelacji.").system).toContain("# SKILL: b");
+  });
 });

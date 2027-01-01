@@ -1,3 +1,4 @@
+import { afterSeam } from "./edit-seam.js";
 import type { ProcessPleadingCheckpoint, ProcessPleadingStage } from "./process-pleading-state.js";
 import { validateEvidenceInventory, type EvidenceInventory } from "./evidence-inventory.js";
 
@@ -319,7 +320,7 @@ export function applyTextEdits(text: string, edits: ReadonlyArray<{ from: string
     const found = from.length >= 8 ? whole.text.indexOf(from) : -1;
     const place = found < 0 ? placeholderPlace(result, edit.from) : null;
     if (place) {
-      result = result.slice(0, place.start) + edit.to.trim() + result.slice(place.end);
+      result = result.slice(0, place.start) + edit.to.trim() + afterSeam(result.slice(place.start, place.end), edit.to.trim(), result.slice(place.end));
       continue;
     }
     if (found < 0 || (!edit.repeats && whole.text.indexOf(from, found + 1) >= 0)) {
@@ -343,7 +344,7 @@ export function applyTextEdits(text: string, edits: ReadonlyArray<{ from: string
     const bold = /^\*\*/u.test(result.slice(start, end)) && !edit.to.includes("**");
     const lead = bold ? /^\*\*(.+?)\*\*/u.exec(result.slice(start, end))?.[1] : undefined;
     const to = edit.to.trim();
-    result = result.slice(0, start) + (lead && to.startsWith(lead) ? `**${lead}**${to.slice(lead.length)}` : to) + result.slice(end);
+    result = result.slice(0, start) + (lead && to.startsWith(lead) ? `**${lead}**${to.slice(lead.length)}` : to) + afterSeam(old, to, result.slice(end));
   }
   return { text: result.replace(/[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(), missed };
 }

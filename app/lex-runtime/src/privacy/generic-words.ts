@@ -63,6 +63,23 @@ export function isNumberedUnit(value: string): boolean {
 }
 
 /**
+ * "### II. Pożyczka ze stycznia": the number of a heading and a common word that is also a surname, not an
+ * initial and a surname. Masked, the heading came back as "II. I. Pożyczka" (live lawsuit 2027-01-01).
+ * Common: in the list of generic words, or written in this text with a small letter, in any case form.
+ */
+export function isNumberedHeading(text: string, span: { start: number; value: string }, generic = genericWords().generic): boolean {
+  const own = /^(?:([IVX]+)\.\s*)?(\p{Lu}\p{Ll}{3,})$/u.exec(span.value);
+  if (!own) return false;
+  const line = text.slice(text.lastIndexOf("\n", span.start - 1) + 1, span.start);
+  if (!/^[\s#*>„"(]*$/u.test(own[1] ? line.replace(/[IVX]+$/u, "") : line.replace(/[IVX]+\.\s*$/u, ""))) return false;
+  if (!own[1] && !/[IVX]+\.\s*$/u.test(line)) return false;
+  const word = own[2]!.toLowerCase();
+  if (generic.has(word)) return true;
+  const stem = word.slice(0, Math.max(4, word.length - 2));
+  return new RegExp(`(?<![\\p{L}])${stem}\\p{L}{0,4}(?![\\p{L}])`, "u").test(text);
+}
+
+/**
  * A detected "person" that starts with an institution noun ("Bank", "Bank
  * Pekao", "Rada Gminy") is not a person, unless a person-only word stands
  * right before it ("pani Rada"): null. A leading party role ("Najemca Jan
@@ -77,6 +94,7 @@ export function personPart<T extends { start: number; end: number; value: string
   const before = text.slice(Math.max(0, span.start - 40), span.start).match(WORD);
   const previous = before?.[before.length - 1]?.toLowerCase();
   if (previous && words.personOnlyTriggers.has(previous)) return span;
+  if (isNumberedHeading(text, span, words.generic)) return null;
   // "M. Kozłowska", "S. Nowak": a capital with a dot before a name is an initial, not
   // "m." (miasto) or a role abbreviation.
   if (/^\p{Lu}\.\s*\p{Lu}/u.test(span.value)) return span;

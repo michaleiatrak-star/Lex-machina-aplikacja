@@ -219,6 +219,40 @@ describe("case file tools over HTTP", () => {
     expect(JSON.stringify(on.body)).not.toContain("caseFiles");
   });
 
+  it("files added without anonymization turn it off for the whole case; one file with symbols turns it back on (user 2027-01-01)", async () => {
+    const { app, auth, cases, uploads, documentService, received } = fixture();
+    const { authorization, caseId } = await bootstrap(app);
+    const actor = auth.authenticateAuthorization(authorization);
+    const keyVersion = cases.openCase(actor, caseId).keyVersion;
+    const privacy = new Map<string, { findings: number; clearText?: boolean } | Error>();
+    const add = async (filename: string, state: { findings: number; clearText?: boolean } | Error) => {
+      const upload = await cases.withCaseDataKey(actor, caseId, "WRITE", (caseDataKey) =>
+        uploads.saveUpload({ caseId, caseDataKey, keyVersion, mediaType: "text/plain", filename, data: Buffer.from(filename) }));
+      privacy.set(`doc_${upload.sha256.slice(0, 24)}`, state);
+    };
+    vi.mocked(documentService.restoreDocument!).mockImplementation(async (args) => {
+      const state = privacy.get(args.documentId);
+      if (state instanceof Error) throw state;
+      return { documentId: args.documentId, privacy: state } as never;
+    });
+    const send = async () => {
+      await request(app).post("/api/sessions/execute").set("Authorization", authorization)
+        .send({ query: "Jaki jest termin zapłaty?", provider: "openai", model: "gpt-test", primarySkill: DR, mode: "PRAWNIK", knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 } })
+        .expect(200);
+      return received.at(-1)!.clearText;
+    };
+    expect(await send()).toBeUndefined();
+    await add("wyrok.txt", { findings: 0 });
+    expect(await send()).toBeUndefined();
+    await add("umowa.txt", { findings: 0, clearText: true });
+    await add("nieprzetworzony.txt", Object.assign(new Error("brak"), { code: "ENOENT" }));
+    expect(await send()).toBe(true);
+    await add("zeznania.txt", { findings: 4 });
+    expect(await send()).toBeUndefined();
+    privacy.forEach((state, key) => { if (!(state instanceof Error) && state.findings) privacy.set(key, new Error("odczyt nieudany")); });
+    expect(await send()).toBeUndefined();
+  });
+
   it("attaches a half-read document to the workflow's next step when the chat no longer carries it", async () => {
     const current = fixture();
     const { authorization, caseId } = await bootstrap(current.app);

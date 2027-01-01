@@ -147,6 +147,7 @@ import type { CaseFileAccess } from "../case-file-tool-runtime.js";
 import { mergeThreadEvidence, type ThreadEvidence } from "../thread-evidence.js";
 import { caseMaterialSignatures } from "../finalization-gate.js";
 import { realValueHashes } from "../privacy/example-data.js";
+import { anonymizationOff, type FilePrivacyState } from "../privacy/clear-text.js";
 import { defaultTemplateFor, draftingTarget, validTemplateRole, type GenerationDocumentType } from "../template-roles.js";
 import { detectQueryMode, parseModeSignals, type ModeSignals } from "../query-mode.js";
 import {
@@ -4519,6 +4520,36 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     }
   );
 
+  // Every client file of the case was added "without anonymization": its conversation, steps and
+  // drafts go as written too (privacy/clear-text.ts). Unreadable state: the anonymization stays on.
+  const caseWithoutAnonymization = async (context: AuthenticatedContext, caseId: string): Promise<boolean> => {
+    const access = options.caseAccessService;
+    const store = options.secureCaseUploadStore;
+    const restore = options.documentService?.restoreDocument?.bind(options.documentService);
+    if (!access || !store || !restore) return false;
+    try {
+      const keyVersion = access.openCase(context, caseId).keyVersion;
+      const read = async (caseDataKey: Buffer): Promise<boolean> => {
+        const files = (await store.listUploads({ caseId, caseDataKey, keyVersion })).filter((item) => !item.archive);
+        const states = await Promise.all(
+          files.map((item) =>
+            restore({ caseId, documentId: `doc_${item.sha256.slice(0, 24)}`, caseDataKey, keyVersion })
+              .then((document): FilePrivacyState | null => document.privacy ?? { findings: 1 })
+              // Never processed: it holds no choice. Any other failure counts as a file with symbols.
+              .catch((error: unknown) => ((error as { code?: string } | null)?.code === "ENOENT" ? null : { findings: 1 }))
+          )
+        );
+        return anonymizationOff(states.filter((state) => state !== null));
+      };
+      return access.withCaseDataKeyForRead
+        ? await access.withCaseDataKeyForRead(context, caseId, read)
+        : await access.withCaseDataKey(context, caseId, "READ", read);
+    } catch (error) {
+      console.error("CASE_PRIVACY_STATE_FAILED", error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  };
+
   // The case's name from its first question, written by the model after the first answer. Only a
   // name nobody chose is replaced: the client sends the automatic one it saw (currentName).
   app.post("/api/cases/:caseId/title", async (req, res) => {
@@ -4543,7 +4574,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         const current = service.openCase(actor, caseId);
         return current.role === "OWNER" && (current.displayName ?? "") === currentName;
       };
-      const title = unchanged() ? await titleThread({ provider, model, question }) : null;
+      const title = unchanged() ? await titleThread({ provider, model, question, ...((await caseWithoutAnonymization(actor, caseId)) ? { clearText: true } : {}) }) : null;
       res.json({ renamed: title && unchanged() ? await service.renameCase(actor, caseId, title) : null });
     } catch (error) {
       if (!sendCaseAccessError(res, error)) res.status(502).json({ error: "CASE_TITLE_FAILED" });
@@ -5902,6 +5933,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 chunkIndices: number[];
                 // false: OCR/text only, sent in clear (no anonymization key).
                 anonymized: boolean;
+                // Every page in clear by the user's choice (privacy/clear-text.ts).
+                clearText?: boolean;
                 // On the case's shared key (one symbol per entity in the case).
                 sharedKey: boolean;
                 shareableMaskedText?: boolean;
@@ -6005,6 +6038,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                                   ),
                               anonymized:
                                 restored.privacy.findings > 0,
+                              ...(restored.privacy.clearText === true ? { clearText: true } : {}),
                               sharedKey:
                                 options.documentService!.usesSharedKey?.(restored.documentId) ?? false,
                               ...(restored.privacy.reviewed === true && restored.privacy.shareableMaskedText === true
@@ -8447,6 +8481,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         );
       // Confirmed in the preview; a document without it never goes to a model outside the computer.
       const reviewed = req.body?.reviewed === true;
+      const publicSource = req.body?.publicSource === true;
       if (
         !/^doc_[a-f0-9]{24}$/.test(
           documentId
@@ -8521,7 +8556,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                             }
                           : {})
                       },
-                      reviewed
+                      reviewed,
+                      publicSource
                     )
               );
         } else {
@@ -8532,7 +8568,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 documentId,
                 directives,
                 undefined,
-                reviewed
+                reviewed,
+                publicSource
               );
         }
         res.json(result);
@@ -9462,6 +9499,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               ...(sharedGeneration && (sharedGeneration.members.size > 0 || sharedGeneration.snapshot.tokens.length > 0)
                 ? { privacySeed: sharedGeneration.snapshot }
                 : {}),
+              ...((await caseWithoutAnonymization(context, caseId)) ? { clearText: true } : {}),
               ...(req.body?.acceptUnverified === false ? {} : { acceptUnverified: true }),
               query:
                 sessionRequest
@@ -11366,6 +11404,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     ) {
       request.accountSessionKey =
         knowledge.caseId;
+      if (await caseWithoutAnonymization(responseAuthContext(res), knowledge.caseId)) request.clearText = true;
     }
 
     // Document aliases restored locally (the live draft, the court of a party's address).
@@ -12398,6 +12437,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     provider: request.provider,
                     model: request.model,
                     ...(request.privacySeed ? { privacySeed: request.privacySeed } : {}),
+                    ...(request.clearText ? { clearText: true } : {}),
                     ...(previousSummary ? { previousSummary } : {}),
                     messages,
                     ...(threadEvidence ? { threadEvidence } : {})

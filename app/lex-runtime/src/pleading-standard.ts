@@ -43,6 +43,16 @@ export type SchemaGap = { element: string; detail: string };
 
 /** What a reader of the draft can check of the seven elements. */
 // A motion to take evidence ("wnoszę o dopuszczenie dowodu z przesłuchania świadka", "wniosek dowodowy").
+// Evidence named at the fact, in the forms the letters use: the word itself, a quotation, the short form "(zał. nr 3,
+// wiadomość z 8 maja)", a row of the letter's own table of events, a card of the court file (trial of 2027-01-01: letters
+// that named every attachment this way were reported as eight to seventeen blocks without evidence).
+const EVIDENCE_AT_FACT =
+  /\[\[LEXDOC|„[^”]{15,}”|\(?Dowód|dowodem|protok[oó]ł|załącznik|(?<![\p{L}])zał\.\s*(?:nr\s*)?\d|(?<![\p{L}])poz\.\s*\d+(?:\s*(?:[–,-]|i|oraz)\s*\d+)*\s+tabeli|(?<![\p{L}])(?:k|karta)\.?\s*\d+\s+akt/iu;
+const FULL_DATE = /\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}\.\d{1,2}\.\d{4}/gu;
+const PARTY_ACT = /(?<![\p{L}])(?:powód|powódk|pozwan|skarżąc|stron[ayę]|organ|wykonawc|zamawiając|sprzedaw|kupując|najem|pracodaw|pracowni)\p{L}*(?:\s+[\p{L}\d.]+){0,8}?\s+\p{L}{2,}(?:ł|ła|ło|li|ły)(?![\p{L}])/iu;
+// An objection named and refuted ("Zarzut wad jest spóźniony") anticipates it as well as "może podnieść" does.
+const ANSWERED_OBJECTION =
+  /(?<![\p{L}])(?:zarzut|potrącen|twierdzeni)\p{L}*[^.\n]{0,120}?(?<![\p{L}])(?:jest|są|był|była|było|były|okazuje\s+się)\s+(?:\p{L}+\s+)?(?:spóźnion|chybion|bezzasadn|nietrafn|nieskuteczn|bezskuteczn|bezpodstawn|nieokreślon|nieuzasadnion|niezasadn|gołosłown)\p{L}*/iu;
 const EVIDENCE_MOTION =
   /(?<![\p{L}])(?:wnios\p{L}*\s+dowodow\p{L}*|wnosz\p{L}*\s+o\s+(?:dopuszczenie|przeprowadzenie|zobowiązanie|zwrócenie\s+się|przesłuchanie|zażądanie|dołączenie|włączenie)|dopuszczeni\p{L}*\s+(?:i\s+przeprowadzeni\p{L}*\s+)?dowod\p{L}*|przeprowadzeni\p{L}*\s+dowod\p{L}*|zobowiązani\p{L}*\s+(?:\p{L}+\s+){0,3}do\s+(?:złożenia|przedłożenia|przedstawienia)|zwróceni\p{L}*\s+się\s+do\s+(?:\p{L}+\s+){0,3}o\s+(?:nadesłanie|przesłanie|udostępnienie))/iu;
 // A fact the draft says is not in the material (to be proven, completed, known to the party only).
@@ -67,7 +77,7 @@ export function argumentSchemaGaps(written: string, options: { refusalOnExplanat
   const gaps: SchemaGap[] = [];
   const justification = /UZASADNIENIE/u.exec(answer);
   const body = justification ? answer.slice(justification.index) : answer;
-  if (!/(?:może\s+(?:podnieść|twierdzić|argumentować|zarzucić)|można\s+(?:by\s+)?(?:zarzucić|podnieść)|Argument\s+ten\s+(?:jest\s+)?(?:chybiony|nietrafny)|antycypac)/iu.test(body)) {
+  if (!/(?:może\s+(?:podnieść|twierdzić|argumentować|zarzucić)|można\s+(?:by\s+)?(?:zarzucić|podnieść)|Argument\s+ten\s+(?:jest\s+)?(?:chybiony|nietrafny)|antycypac)/iu.test(body) && !ANSWERED_OBJECTION.test(body)) {
     gaps.push({ element: "ANTYCYPACJA", detail: "brak przewidzianego zarzutu przeciwnika i jego obalenia przy najsilniejszej tezie" });
   }
   // "Gdyby sąd uznał …, i tak …" and a heading "Podstawa alternatywna" close the gap as well (V P 3/26 run).
@@ -80,7 +90,16 @@ export function argumentSchemaGaps(written: string, options: { refusalOnExplanat
   // on the other side's burden bring no fact of their own (objection 2026-12-27: a draft for its "Stanowisko" section).
   const position = (block: string) => /(?:Przyznaj|Zaprzecz|Kwestionuj)\p{L}*/iu.test(block) && /^[^\n]*(?:stanowisk|twierdze)/iu.test(block);
   const onBurden = (block: string) => block.length < 500 && /nie\s+(?:wykaza|udowodni)\p{L}*/iu.test(block);
-  const unproven = blocks.filter((block) => block.length > 300 && !position(block) && !onBurden(block) && !/\[\[LEXDOC|„[^”]{15,}”|\(?Dowód|dowodem|protok[oó]ł|załącznik/iu.test(block));
+  // A block that applies a provision or reckons (jurisdiction, interest, limitation) rests on facts proven earlier. It
+  // needs evidence of its own only for a new fact: an act of a party on a date that no block with evidence gives.
+  const provenText = blocks.filter((block) => EVIDENCE_AT_FACT.test(block)).join("\n");
+  const appliesLaw = (block: string) =>
+    /(?<![\p{L}])(?:art\.|§)\s*\d|\d\s*(?:zł|%|euro)\s*[×−+]/iu.test(block) &&
+    !block
+      .replace(/(?:ustaw|kodeks|rozporządzeni)\p{L}*\s+z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}/giu, "")
+      .split(/(?<=[.!?])\s+(?=\p{Lu})/u)
+      .some((sentence) => PARTY_ACT.test(sentence) && [...sentence.matchAll(FULL_DATE)].some((date) => !provenText.includes(date[0])));
+  const unproven = blocks.filter((block) => block.length > 300 && !position(block) && !onBurden(block) && !EVIDENCE_AT_FACT.test(block) && !appliesLaw(block));
   if (unproven.length) gaps.push({ element: "DOWÓD", detail: `${unproven.length} bloków uzasadnienia bez dowodu przy fakcie` });
   if (!/(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą)(?![\p{L}])/iu.test(answer)) gaps.push({ element: "WNIOSEK", detail: "brak wniosków (petitum)" });
   // A fact outside the material needs its evidence motion (point 7).

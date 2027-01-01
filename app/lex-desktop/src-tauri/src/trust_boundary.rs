@@ -1710,7 +1710,7 @@ fn route_allowed(method: &str, path: &str) -> bool {
         }
         // Klient konta Google (Antigravity CLI albo Gemini CLI): odczyt i wybór w Ustawieniach.
         "/api/provider-accounts/google/client" => matches!(method, "GET" | "PUT"),
-        "/api/core-law/settings" => method == "PUT",
+        "/api/core-law/settings" | "/api/core-law/history" => method == "PUT",
         // Model zapasowy routingu dziedzin (Ustawienia; lex-web api.ts).
         "/api/settings/domain-fallback" => matches!(method, "GET" | "PUT"),
         // Tryb offline modelu lokalnego (bez źródeł zewnętrznych).
@@ -2593,6 +2593,8 @@ mod tests {
         assert!(route_allowed("POST", "/api/core-law/check"));
         assert!(route_allowed("POST", "/api/core-law/apply"));
         assert!(route_allowed("PUT", "/api/core-law/settings"));
+        assert!(route_allowed("PUT", "/api/core-law/history"));
+        assert!(!route_allowed("DELETE", "/api/core-law/history"));
         assert!(!route_allowed("DELETE", "/api/core-law/settings"));
         assert!(route_allowed("GET", "/api/settings/domain-fallback"));
         assert!(route_allowed("PUT", "/api/settings/domain-fallback"));

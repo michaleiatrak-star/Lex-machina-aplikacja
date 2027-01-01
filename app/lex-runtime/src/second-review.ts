@@ -1,3 +1,4 @@
+import { afterSeam } from "./edit-seam.js";
 import { applyTextEdits, TEXT_EDIT, TEXT_EDIT_END } from "./process-pleading-draft.js";
 import { INDEPENDENT_REVIEW_TOOL, reviewableDraft, reviewReportSection, type IndependentReviewToolRuntime } from "./independent-review.js";
 
@@ -101,10 +102,11 @@ export function applyRemarks(text: string, edits: RemarkEdit[], known: string): 
       // The new wording brings its full stop and the sentence has one ("7 maja 2025 r.."): one stays.
       // Copied exactly and found once, marks included: "**123 179 zł**" stands once where "123 179 zł" stands twice.
       const pieces = next.split(edit.from);
-      const outcome = pieces.length === 2 ? { text: `${pieces[0]}${edit.to}${/\.[*_”"]*$/u.test(edit.to) && !/\.[*_”"]*$/u.test(edit.from) ? pieces[1]!.replace(/^\.(?!\.)/u, "") : pieces[1]!}`.replace(/[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(), missed: [] } : applyTextEdits(next, [edit]);
+      const outcome = pieces.length === 2 ? { text: `${pieces[0]}${edit.to}${afterSeam(edit.from, edit.to, pieces[1]!)}`.replace(/[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(), missed: [] } : applyTextEdits(next, [edit]);
       const reason = (() => {
         if (outcome.missed.length) return "wskazanego fragmentu nie ma w piśmie";
         if ((edit.to.match(FIELD)?.length ?? 0) > (edit.from.match(FIELD)?.length ?? 0)) return "nowe puste pole";
+        if (fillsOpenField(edit)) return "numer wpisany w pole, które autor zostawił puste; uzupełni je użytkownik z rejestru albo dokumentu";
         const provision = [...edit.to.matchAll(PROVISION)].find((match) => !knownProvisions.has(match[1]!.toLowerCase()));
         const repealed = [...edit.to.matchAll(/\bart\.\s*\d+[a-z]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-z]*/giu)].map((match) => match[0].toLowerCase().replace(/^art\.\s*/u, "art. ")).find((item) => dead.has(item) && !flat(text).includes(item));
         if (repealed) return `przepis uchylony (${repealed})`;
@@ -137,6 +139,17 @@ export function applyRemarks(text: string, edits: RemarkEdit[], known: string): 
   return result;
 }
 
+const openFields = (text: string): number => (text.match(/⬛/gu) ?? []).length;
+const longNumbers = (text: string): string[] => (text.match(/\d(?:[ -]?\d){6,}/gu) ?? []).map((number) => number.replace(/\D/gu, ""));
+/**
+ * A number put into a field the author had left open. The reviewers read only the files; the author had looked the
+ * number up in the register, found it belonged to another company and left the field for the user (2027-01-01).
+ */
+export function fillsOpenField(edit: Pick<RemarkEdit, "from" | "to">): boolean {
+  const held = new Set(longNumbers(edit.from));
+  return openFields(edit.to) < openFields(edit.from) && longNumbers(edit.to).some((number) => !held.has(number));
+}
+
 export function parseEdits(reply: string): RemarkEdit[] {
   return [...reply.matchAll(/^=== POPRAWKA ===([^\n]*)\n\s*BYŁO:[ \t]*([\s\S]*?)\n\s*MA BYĆ:[ \t]*([\s\S]*?)\n?^=== KONIEC POPRAWKI ===/gmu)]
     .map((match) => {
@@ -159,7 +172,7 @@ export function remarksCall(args: { text: string; reports: string; files: string
       "1. Uwaga recenzenta to hipoteza. Sprawdź ją w aktach z wiadomości. Trafną wprowadź, nietrafną odrzuć z konkretnym powodem. „Nie wpływa na wynik” nie jest powodem odrzucenia.",
       "2. Sprzeczność w piśmie (inna liczba dni, kwota, data albo numer załącznika w dwóch miejscach) popraw zawsze, we wszystkich miejscach.",
       "3. Żądania: jeśli recenzent wskazał brakujące żądanie uboczne albo wniosek, a jego przesłanki wynikają z akt, dodaj je razem z podstawą, kwotą i wartością przedmiotu sporu, która z tego wynika. Jeśli użytkownik polecił nie zadawać pytań, należne żądanie uboczne wchodzi do pisma, a w tabeli decyzji napisz, że można je usunąć. Nie dodawaj żądania, którego użytkownik wyraźnie nie chce.",
-      "4. Puste pole ⬛ tylko dla danej potrzebnej do roszczenia albo wymaganej formalnie. Zbędne pole usuń razem ze zdaniem, które bez niego nic nie wnosi. Jeśli użytkownik polecił przyjąć założenia, okoliczność znaną stronie, od której zależy żądanie (status przedsiębiorcy, brak dalszych wpłat), wpisz jako twierdzenie, a w tabeli decyzji oznacz jako założenie do potwierdzenia; numerów, dat, kwot i treści dokumentów nie zakładaj. Nowego pola nie dodawaj i nie zastępuj brakującej danej jej opisem („adres, z którego wysłano wiadomość”).",
+      "4. Puste pole ⬛ tylko dla danej potrzebnej do roszczenia albo wymaganej formalnie. Zbędne pole usuń razem ze zdaniem, które bez niego nic nie wnosi. Jeśli użytkownik polecił przyjąć założenia, okoliczność znaną stronie, od której zależy żądanie (status przedsiębiorcy, brak dalszych wpłat), wpisz jako twierdzenie, a w tabeli decyzji oznacz jako założenie do potwierdzenia; numerów, dat, kwot i treści dokumentów nie zakładaj. Pola na numer KRS, NIP, REGON, PESEL albo rachunku nie wypełniaj numerem z akt: autor mógł sprawdzić go w rejestrze i zostawić pole, bo numer należy do kogoś innego. Nowego pola nie dodawaj i nie zastępuj brakującej danej jej opisem („adres, z którego wysłano wiadomość”).",
       "5. Fakt opisuje się w tekście raz; powtórzyć go wolno tylko w tabeli. Drugi opis tego samego zdarzenia, cytatu albo rachunku zastąp krótkim odesłaniem, które nazywa fakt i miejsce („udostępnienie lokalu (pkt 3)”), bez ponownej daty i cytatu; zostaw to, co z faktu wynika dla przesłanki w tym miejscu. Przejdź listę „FAKTY OPISANE DRUGI RAZ”, jeśli jest w raportach. Nie ruszaj żądań, tez dowodowych, daty, która tylko oznacza dokument, ani daty początkowej w rachunku. Nie może zginąć dowód, argument ani podstawa prawna.",
       "6. Nie wzmacniaj twierdzeń ponad źródło i nie zapowiadaj w piśmie słabości własnego stanowiska. Rozbieżne rady recenzentów: wybierz tę, która mniej ryzykuje dla strony.",
       "7. Nie wprowadzaj przepisu, orzeczenia ani liczby, których nie ma w piśmie, w aktach, w raportach albo w tabeli kursów z wiadomości. Kwotę obliczoną podaj z działaniem i składnikami; kursu waluty nigdy nie podawaj z pamięci.",

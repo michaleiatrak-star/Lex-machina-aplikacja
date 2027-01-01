@@ -47,8 +47,8 @@
    "wcale": 0
   },
   "en": {
-   "całość": 115,
-   "częściowo": 34,
+   "całość": 114,
+   "częściowo": 35,
    "wcale": 1
   },
   "de": {
@@ -3685,7 +3685,7 @@
   },
   {
    "component": "CoreLawUpdatesSection",
-   "translatable": 72,
+   "translatable": 80,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 71,
@@ -3708,7 +3708,7 @@
    },
    "state": {
     "pl": "całość",
-    "en": "całość",
+    "en": "częściowo",
     "de": "częściowo",
     "fr": "częściowo",
     "it": "częściowo",
@@ -6350,13 +6350,13 @@
   },
   {
    "component": "MatterChatApp",
-   "translatable": 669,
+   "translatable": 671,
    "notYetTranslatable": 1,
    "translated": {
     "ca": 534,
     "da": 534,
     "de": 534,
-    "en": 617,
+    "en": 619,
     "es": 534,
     "et": 534,
     "fi": 534,

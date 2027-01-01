@@ -10,13 +10,14 @@ import { patternMaterialsRoute } from "./routing-materials.js";
 import type { MaterialsRoute } from "./routing-materials.js";
 import { actName, pendingAmendmentLines, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
 import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
+import { clearTextPseudonymizer } from "./privacy/clear-text.js";
 import { recordTurnUsage } from "./usage-log.js";
 import { currentPortalSearch, portalSearchPrompt, portalSignatures, searchOfficialPortals } from "./official-portal-search.js";
 import { lawSourceWithCheck, registerPageCheck, type VerifiedLawSource } from "./eli/law-source-sessions.js";
 import { ChatTurnJournal, errorCode, modelKindOf, PhaseClock, type ChatTurnRecord } from "./chat-turn-journal.js";
 import type { LlmImage } from "./providers/types.js";
 import { directImageNote, type DirectImage } from "./direct-images.js";
-import { todayWarsaw } from "./warsaw-date.js";
+import { todayWarsaw, withToday } from "./warsaw-date.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
 import { detectHealthData } from "./privacy/health-data.js";
 import { NON_BLOCKING_QUESTION, WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
@@ -393,7 +394,7 @@ import { answerContractLines, answerLetterLines, answerLetterMarkup, contractTex
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { keepReadFigures, readFiguresText } from "./read-figures.js";
 import { earlierCountedKeys, earlierNoticeRates, earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
-import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
+import { AUTHORITY_RULE, FULL_READING_CHARS, secondReading, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
 import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
 import { chooseProvisions, questionLanguage, statuteRouting, statuteWords } from "./national-rag/own-language.js";
@@ -506,6 +507,8 @@ export type SessionExecutionRequest = {
   query: string;
   // The case's shared key: names in the message get the documents' symbols.
   privacySeed?: PseudonymizationVaultSnapshot;
+  // The user works on this case without anonymization: nothing is masked (privacy/clear-text.ts).
+  clearText?: boolean;
   documentAttachments?: SessionDocumentAttachment[];
   // Images sent as they are (base64, unmasked), chosen by the user per file (direct-images.ts).
   directImages?: DirectImage[];
@@ -1919,13 +1922,14 @@ export type ThreadSummaryRequest = {
   provider: ProviderId;
   model: string;
   privacySeed?: PseudonymizationVaultSnapshot;
+  clearText?: boolean;
   // Summary so far (also one corrected by the user); updated, not replaced.
   previousSummary?: string;
   messages: Array<{ role: "user" | "assistant"; content: string }>;
   threadEvidence?: ThreadEvidence;
 };
 
-export type ThreadTitleRequest = { provider: ProviderId; model: string; question: string };
+export type ThreadTitleRequest = { provider: ProviderId; model: string; question: string; clearText?: boolean };
 
 export const THREAD_SUMMARY_PROMPT = [
   "Jesteś asystentem Lex Machina. Tworzysz streszczenie wcześniejszej części rozmowy w sprawie, które zastąpi te wiadomości w kontekście kolejnych odpowiedzi.",
@@ -2344,7 +2348,7 @@ export class SafeSessionExecutor implements SessionExecutor {
    */
   async summarizeThread(request: ThreadSummaryRequest): Promise<string> {
     const vault = new PseudonymizationVault(request.privacySeed);
-    const pseudonymizer = new LocalPolishPseudonymizer(vault, this.chatRecognizerFor(request.model), this.personMorphology, this.registryForms(request.model));
+    const pseudonymizer = request.clearText ? clearTextPseudonymizer : new LocalPolishPseudonymizer(vault, this.chatRecognizerFor(request.model), this.personMorphology, this.registryForms(request.model));
     const transcript = [
       ...(request.previousSummary ? [`[DOTYCHCZASOWE STRESZCZENIE]\n${request.previousSummary}\n[KONIEC STRESZCZENIA]`] : []),
       "[WIADOMOŚCI DO STRESZCZENIA]",
@@ -2372,7 +2376,7 @@ export class SafeSessionExecutor implements SessionExecutor {
   /** The title of a case from its first question; the question goes out pseudonymized, without tools. */
   async titleThread(request: ThreadTitleRequest): Promise<string | null> {
     const vault = new PseudonymizationVault();
-    const pseudonymizer = new LocalPolishPseudonymizer(vault, this.chatRecognizerFor(request.model), this.personMorphology, this.registryForms(request.model));
+    const pseudonymizer = request.clearText ? clearTextPseudonymizer : new LocalPolishPseudonymizer(vault, this.chatRecognizerFor(request.model), this.personMorphology, this.registryForms(request.model));
     const response = await this.providers.stream(request.provider, {
       model: request.model,
       systemPrompt: CASE_TITLE_PROMPT,
@@ -2469,7 +2473,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // wręcz zbędna"). A cloud router gets it pseudonymized.
     const localRouter = (routingTarget?.model ?? request.model).startsWith("local/");
     let protectedQuery: string = request.query;
-    if (!localRouter) {
+    if (!localRouter && !request.clearText) {
       const vault =
         new PseudonymizationVault(request.privacySeed);
       const pseudonymizer =
@@ -2600,7 +2604,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       request = { ...request, caseFiles: withPastedCaseFiles(request.caseFiles, request.casePastedStore) };
     }
     const step: ExecutionStepReporter = request.onStep ?? (() => undefined);
-    step("PREPARE", "anonimizacja wiadomości");
+    step("PREPARE", request.clearText ? "anonimizacja wyłączona: pliki tej sprawy dodano jako tekst jawny" : "anonimizacja wiadomości");
     if (request.documentAttachments?.length) {
       step("PREPARE", `pliki w kontekście: ${request.documentAttachments.length}`);
     }
@@ -2616,8 +2620,12 @@ export class SafeSessionExecutor implements SessionExecutor {
     const keptRecognition = request.recognitionStore
       ? { parts: parseRecognitionMemory(await request.recognitionStore.read().catch(() => null)), added: false }
       : undefined;
-    const chatPseudonymizer =
-      new LocalPolishPseudonymizer(
+    const leakCheck: typeof finalLeakCheck = request.clearText
+      ? (text) => ({ text, sealed: 0, sealedKinds: [], splitPersons: 0 })
+      : finalLeakCheck;
+    const chatPseudonymizer: Pick<LocalPolishPseudonymizer, "pseudonymize"> = request.clearText
+      ? clearTextPseudonymizer
+      : new LocalPolishPseudonymizer(
         chatPrivacyVault,
         this.chatRecognizerFor(
           request.model,
@@ -2672,7 +2680,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       } else {
         // Example data the assistant wrote earlier (a model letter) stays as written.
         const exampleData =
-          /(?:^|\n\n)Asystent: /.test(request.query)
+          !request.clearText && /(?:^|\n\n)Asystent: /.test(request.query)
             ? exampleDataKeepDirectives(
                 request.query,
                 (
@@ -2738,10 +2746,10 @@ export class SafeSessionExecutor implements SessionExecutor {
         // masked person, spaced-letter names, contact data and identifiers left in clear are
         // sealed; dates, case numbers and the gender a token carries are left as they are.
         {
-          const primaryCheck = finalLeakCheck(protectedQuery, chatPrivacyVault);
+          const primaryCheck = leakCheck(protectedQuery, chatPrivacyVault);
           protectedQuery = primaryCheck.text;
           const auxiliaryCheck = protectedAuxiliaryText !== undefined && protectedAuxiliaryText !== protectedQuery
-            ? finalLeakCheck(protectedAuxiliaryText, chatPrivacyVault)
+            ? leakCheck(protectedAuxiliaryText, chatPrivacyVault)
             : null;
           if (auxiliaryCheck) protectedAuxiliaryText = auxiliaryCheck.text;
           else if (protectedAuxiliaryText !== undefined && request.auxiliaryText === request.query) protectedAuxiliaryText = protectedQuery;
@@ -2780,7 +2788,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         }
         // The same for the closed steps' findings of the other case workflows: the stored answers carry the
         // restored names and identifiers (a PESEL left in clear in the next step's request, probe 2026-12-22).
-        const protectText = async (text: string) => finalLeakCheck(withKeptCases(text, await chatPseudonymizer.pseudonymize(text), chatPrivacyVault), chatPrivacyVault).text;
+        const protectText = async (text: string) => leakCheck(withKeptCases(text, await chatPseudonymizer.pseudonymize(text), chatPrivacyVault), chatPrivacyVault).text;
         const protectFindings = async (findings: StepFindings): Promise<StepFindings> =>
           Object.fromEntries(await Promise.all(Object.entries(findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding, text: await protectText(finding.text) }] as const)));
         if (protectedOrderedContext?.findings) protectedOrderedContext = { ...protectedOrderedContext, findings: await protectFindings(protectedOrderedContext.findings) };
@@ -2800,6 +2808,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           "G39I_CHAT_PRIVACY",
           "OK",
           {
+            ...(request.clearText ? { clearText: true } : {}),
             pseudonymized:
               protectedPrimary
                 .findings.length,
@@ -6380,7 +6389,9 @@ export class SafeSessionExecutor implements SessionExecutor {
               ...(accountCache.corpus ?? {}),
               messages: [
                 ...accountCache.leading,
-                { role: "user" as const, content: modelQuery },
+                // Letter for letter the main call's last turn (no selection header, the date after it), or the
+                // round read nothing of that call's message and wrote 180-240 thousand tokens anew (2027-01-01).
+                { role: "user" as const, content: withToday(parseSkillSelectionEnvelope(modelQuery).query.trim()) },
                 { role: "assistant" as const, content: answer },
                 { role: "user" as const, content: form ? `${instruction}\n\n${form}` : instruction }
               ]
@@ -6887,7 +6898,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // The next turn sends this answer back anonymized. Its names are looked for now, while the model
     // checks the answer: the recognizer keeps the paragraphs it has read, and the next step starts at
     // once (live 2026-12-24: about 40 s of name recognition before every step of a claim).
-    if (legalTurn && this.chatNamedEntityRecognizer && !request.model.startsWith("local/")) {
+    if (legalTurn && !request.clearText && this.chatNamedEntityRecognizer && !request.model.startsWith("local/")) {
       void privacyRecognizerFor(this.chatNamedEntityRecognizer, false)
         .recognize(restoreWithReport(modelOutput, chatPrivacyVault).text)
         .catch(() => undefined);
@@ -6933,7 +6944,20 @@ export class SafeSessionExecutor implements SessionExecutor {
         // A local model judges too (2026-11-09: without it Bielik's claims passed on the lexical check only).
         if (!documents.length) return null;
         try {
-          return parseSemanticVerdicts(await judge(JUDGE_SYSTEM, semanticJudgePrompt(topic, documents, { roles: true })), documents);
+          const check = parseSemanticVerdicts(await judge(JUDGE_SYSTEM, semanticJudgePrompt(topic, documents, { roles: true })), documents);
+          // A local model's window does not take a whole ruling.
+          const again = request.model.startsWith("local/") ? [] : secondReading(check, documents);
+          if (!again.length) return check;
+          const whole = await Promise.all(again.map(async (document) => {
+            try {
+              return parseSemanticVerdicts(await judge(JUDGE_SYSTEM, semanticJudgePrompt(topic, [document], { roles: true, budget: FULL_READING_CHARS })), [document]).verdicts;
+            } catch {
+              return [];
+            }
+          }));
+          const reread = whole.flat();
+          const settled = new Set(reread.map((verdict) => verdict.signature));
+          return { verdicts: [...check.verdicts.filter((verdict) => !settled.has(verdict.signature)), ...reread], rejected: check.rejected.filter((signature) => !settled.has(signature)) };
         } catch {
           return null;
         }

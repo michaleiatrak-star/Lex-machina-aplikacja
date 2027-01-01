@@ -34,6 +34,8 @@ const MAX_DOCUMENTS = 4;
 const HEAD_CHARS = 1_500;
 const PASSAGE_CHARS = 900;
 const BUDGET_CHARS = 8_000;
+/** The second reading of a ruling found not to say what the answer claims: its text whole, with the roles. */
+export const FULL_READING_CHARS = 120_000;
 
 const fold = (value: string): string =>
   value.normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLocaleLowerCase("pl");
@@ -144,7 +146,7 @@ export function caseSubject(text: string): string | null {
 /** Passages labelled by role, chosen as relevantExcerpt chooses them: the heading, the
  * decision, the start of the authority's own assessment, then the passages whose rare words
  * the question and the claim share, within the same budget, without the portal's chrome. */
-export function roleExcerpt(text: string, question: string, claim: string, signature = ""): string {
+export function roleExcerpt(text: string, question: string, claim: string, signature = "", budget = BUDGET_CHARS): string {
   const passages: Array<{ role: PassageRole; text: string; index: number }> = [];
   for (const sentence of passageRoles(cleanText(text, true), courtOfRulingSignature(signature))) {
     const last = passages.at(-1);
@@ -154,12 +156,12 @@ export function roleExcerpt(text: string, question: string, claim: string, signa
   const label = (passage: { role: PassageRole; text: string }) => `[${passage.role}] ${passage.text}`;
   const subject = caseSubject(text);
   const pinned = subject ? `[OKREŚLENIE SPRAWY] ${subject}\n` : "";
-  if (passages.reduce((sum, passage) => sum + passage.text.length, 0) <= BUDGET_CHARS) return pinned + passages.map(label).join("\n");
+  if (passages.reduce((sum, passage) => sum + passage.text.length, 0) <= budget) return pinned + passages.map(label).join("\n");
   const chosen = new Set<number>();
   let used = 0;
   const take = (index: number): void => {
     const passage = passages[index];
-    if (!passage || chosen.has(index) || used + passage.text.length > BUDGET_CHARS) return;
+    if (!passage || chosen.has(index) || used + passage.text.length > budget) return;
     chosen.add(index);
     used += passage.text.length;
   };
@@ -237,9 +239,20 @@ export const SEMANTIC_JUDGE_SYSTEM =
   "Nie korzystaj z wiedzy spoza podanego tekstu. Zwróć wyłącznie JSON: " +
   '{"verdicts":[{"signature":"…","criteria":"…","thesis":"…","topic":"MATCH|PARTIAL|NO_MATCH","claim":"SUPPORTED|PARTIAL|UNSUPPORTED","reason":"jedno zdanie po polsku","quote":"…"}]}';
 
+/**
+ * The documents to read again whole: a ruling too long for the first excerpt whose verdict is not "supported".
+ * The excerpt is a fifth of a long ruling, so "the passages do not say it" may speak of the excerpt alone: two
+ * rulings quoted word for word stayed marked as unverified through a whole lawsuit (live 2027-01-01).
+ */
+export function secondReading(check: SemanticCheck, documents: CitedDocument[]): CitedDocument[] {
+  const doubted = new Set(semanticProblems(check).map((verdict) => verdict.signature));
+  for (const signature of check.rejected) doubted.add(signature);
+  return documents.filter((document) => document.kind !== "statute" && doubted.has(document.signature) && cleanText(document.text, true).length > BUDGET_CHARS);
+}
+
 const KIND_LABEL: Record<CitedDocument["kind"], string> = { case: "orzeczenie", interpretation: "interpretacja", other: "orzeczenie lub decyzja", statute: "przepis (brzmienie z ELI)" };
 
-export type JudgeOptions = { roles?: boolean; fullText?: boolean };
+export type JudgeOptions = { roles?: boolean; fullText?: boolean; budget?: number };
 
 export function semanticJudgePrompt(question: string, documents: CitedDocument[], options: JudgeOptions = {}): string {
   return [
@@ -250,7 +263,7 @@ export function semanticJudgePrompt(question: string, documents: CitedDocument[]
         `CO ODPOWIEDŹ MÓWI O NIM:\n${document.claim.trim()}`,
         options.fullText
           ? `TEKST DOKUMENTU (pełny):\n${document.text}`
-          : `TEKST DOKUMENTU (fragmenty pobrane ze źródła):\n${options.roles ? roleExcerpt(document.text, question, document.claim, document.signature) : relevantExcerpt(document.text, question, document.claim)}`
+          : `TEKST DOKUMENTU (fragmenty pobrane ze źródła):\n${options.roles ? roleExcerpt(document.text, question, document.claim, document.signature, options.budget) : relevantExcerpt(document.text, question, document.claim)}`
       ].join("\n\n")
     )
   ].join("\n\n---\n\n");

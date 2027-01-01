@@ -1,0 +1,39 @@
+/**
+ * Release step: the law of past years read from ELI into one file, so that a computer downloads a ready base instead
+ * of asking ELI for hours. It starts from the previous release's file and reads on until its time is up; what is
+ * still missing the application adds itself.
+ *
+ *   node dist/law-history-build.js <directory> [--max-minutes 60] [--lanes 4]
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { pipeline } from "node:stream/promises";
+import { createGunzip, createGzip } from "node:zlib";
+import { HISTORY_PACK, LawHistory } from "./law-history.js";
+
+const args = process.argv.slice(2);
+const directory = path.resolve(args[0] ?? "law-history");
+const option = (name: string, fallback: number): number => {
+  const at = args.indexOf(`--${name}`);
+  const value = at < 0 ? Number.NaN : Number(args[at + 1]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+};
+
+fs.mkdirSync(directory, { recursive: true });
+const pack = path.join(directory, HISTORY_PACK);
+const base = path.join(directory, "law-history.sqlite");
+if (fs.existsSync(pack) && !fs.existsSync(base)) {
+  await pipeline(fs.createReadStream(pack), createGunzip(), fs.createWriteStream(base));
+}
+const history = new LawHistory(directory);
+const before = history.status();
+const report = setInterval(() => console.log("LAW_HISTORY", JSON.stringify(history.status())), 300_000);
+const read = await history.readAll(Date.now() + option("max-minutes", 60) * 60_000, option("lanes", 4));
+clearInterval(report);
+const after = history.status();
+history.close();
+console.log("LAW_HISTORY_BUILT", JSON.stringify({ read, before: before.statutes, after: after.statutes, scans: after.scans, failed: after.failed }));
+if (!after.statutes.held) process.exit(1);
+await pipeline(fs.createReadStream(base), createGzip({ level: 6 }), fs.createWriteStream(`${pack}.tmp`));
+fs.renameSync(`${pack}.tmp`, pack);
+console.log("LAW_HISTORY_PACK", fs.statSync(pack).size, "of", fs.statSync(base).size);

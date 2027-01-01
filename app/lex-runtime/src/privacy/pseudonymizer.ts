@@ -290,6 +290,10 @@ export function institutionAddress(text: string, start: number, value = ""): boo
   // ("Komornik Sądowy przy SR w Toruniu, ul. Grudziądzka 45"), never a town further on.
   const sentence = ownLine.split(/[.!?]\s+(?=\p{Lu})/u).at(-1) ?? "";
   if (/\d/u.test(value) && INSTITUTION_LINE.test(sentence) && !LEGAL_FORM_WORDS.test(sentence)) return true;
+  // In a table or after a label ("| Sąd | **Sąd Rejonowy w Iławie**, ul. Kopernika 4B", "Adresat: Sąd ..."): the cell
+  // that opens with the institution; masked there, the case text changed between two steps.
+  const cell = sentence.split(/[|:]/u).at(-1) ?? "";
+  if (/\d/u.test(value) && INSTITUTION_LINE.test(cell) && !LEGAL_FORM_WORDS.test(cell) && !/pow[oó]d|pozwan|zamieszka|\bzam\./iu.test(cell)) return true;
   if (ownLine.trim() && !INSTITUTION_BLOCK_LINE.test(ownLine)) return false;
   const previous = text.slice(Math.max(0, lineStart - 400), Math.max(0, lineStart - 1)).split("\n").reverse();
   for (const line of previous.slice(0, 5)) {

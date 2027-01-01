@@ -575,6 +575,25 @@ def block_layout(ast):
                 layout[index] = "center"
     return layout
 
+def closes_point(blocks):
+    """Indexes of the paragraphs after a point's sub-points and before the next number of the same points: they
+    end that point (a corrected contract, 2027-01-01) and stand under its text, not at the margin."""
+    found = set()
+    for index, block in enumerate(blocks):
+        if block.get("type") != "list" or not block.get("ordered"):
+            continue
+        levels = block.get("levels") if isinstance(block.get("levels"), list) else []
+        count = len(block.get("items") or [])
+        if not count or len(levels) != count or levels[-1] not in (1, 2):
+            continue
+        after = index + 1
+        while after < len(blocks) and blocks[after].get("type") == "paragraph" and not blocks[after].get("role"):
+            after += 1
+        following = blocks[after] if after < len(blocks) else {}
+        if following.get("type") == "list" and following.get("ordered") and following.get("start") == (block.get("start") or 1) + levels.count(0):
+            found.update(range(index + 1, after))
+    return found
+
 SIGN_LINE_RE = re.compile(r"(?:\u2026{2}|\.{5}|_{4})[\u2026._\s]*$")
 
 def signs(block):
@@ -620,6 +639,8 @@ def docx_block(block, align=None, profile=None, lists=None, width=None):
     width = width or DOCX_TEXT_WIDTH
     # The right half of the page within this document's margins.
     extra = '<w:ind w:left="%d"/><w:jc w:val="left"/>' % (width // 2) if align == "half" else DOCX_ALIGN.get(align, "")
+    if align == "point":
+        extra = '<w:ind w:left="%d"/>' % (357 if profile == "lex-office-tnr-v1" else 720)
     if t == "heading":
         level = int(block.get("level", 1))
         # The title of a letter: centred, in capitals (formatting, the text is unchanged).
@@ -1511,7 +1532,8 @@ def render_docx_parts(ast, letterhead=None, sender_extra=None):
         body.extend(layout_body(letterhead["layout"], layout_units(ast, skip), styles, ast.get("styleProfile"), lists, text_width))
     else:
         blocks = ast.get("blocks") or []
-        pieces = {index: docx_block(block, layout.get(index), ast.get("styleProfile"), lists, text_width) for index, block in enumerate(blocks) if index not in skip}
+        closing = closes_point(blocks)
+        pieces = {index: docx_block(block, layout.get(index) or ("point" if index in closing else None), ast.get("styleProfile"), lists, text_width) for index, block in enumerate(blocks) if index not in skip}
         # The signatures alone on a last page (a corrected contract, 2027-01-01): they follow the end of the text they sign
         # and stay together. The headings between already keep their next paragraph.
         for index in range(len(blocks) - 1):
@@ -1709,7 +1731,7 @@ def odt_text(text):
         return "".join('<text:span text:style-name="T_fill">%s</text:span>' % plain(piece) if field else plain(piece) for piece, field in fill_pieces(text))
     return plain(text)
 
-ODT_ALIGN = {"right": "P_right", "half": "P_half", "center": "P_center", "left": "P_left", "justify": None,
+ODT_ALIGN = {"point": "P_point", "right": "P_right", "half": "P_half", "center": "P_center", "left": "P_left", "justify": None,
              "place_date": "P_right", "party": "P_left", "addressee": "P_addressee"}
 
 def odt_block(block, align=None):
@@ -1790,9 +1812,10 @@ def render_odt(ast):
     if ast.get("title"):
         body.append('<text:p text:style-name="Title">%s</text:p>' % odt_inline(ast.get("title")))
     layout = block_layout(ast)
-    body.extend(odt_block(block, layout.get(index)) for index, block in enumerate(ast.get("blocks") or []))
+    closing = closes_point(ast.get("blocks") or [])
+    body.extend(odt_block(block, layout.get(index) or ("point" if index in closing else None)) for index, block in enumerate(ast.get("blocks") or []))
     content = """<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3"><office:automatic-styles><style:style style:name="Table" style:family="table"><style:table-properties style:width="16cm" table:align="margins"/></style:style><style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style><style:style style:name="P_right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style><style:style style:name="P_half" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="8cm" fo:text-align="start"/></style:style><style:style style:name="P_left" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="start"/></style:style><style:style style:name="P_center" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H1_center" style:family="paragraph" style:parent-style-name="Heading_20_1"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:text-transform="uppercase"/></style:style><style:style style:name="H2_center" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H3_center" style:family="paragraph" style:parent-style-name="Heading_20_3"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="P_addressee" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="9cm" fo:text-align="start" fo:margin-bottom="0.42cm"/></style:style><style:style style:name="T_bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="T_italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="T_bold_italic" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic"/></style:style><style:style style:name="T_fill" style:family="text"><style:text-properties fo:background-color="#ffff00"/></style:style></office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>""" % (
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3"><office:automatic-styles><style:style style:name="Table" style:family="table"><style:table-properties style:width="16cm" table:align="margins"/></style:style><style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style><style:style style:name="P_right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style><style:style style:name="P_half" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="8cm" fo:text-align="start"/></style:style><style:style style:name="P_point" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="1.27cm"/></style:style><style:style style:name="P_left" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="start"/></style:style><style:style style:name="P_center" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H1_center" style:family="paragraph" style:parent-style-name="Heading_20_1"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:text-transform="uppercase"/></style:style><style:style style:name="H2_center" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H3_center" style:family="paragraph" style:parent-style-name="Heading_20_3"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="P_addressee" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="9cm" fo:text-align="start" fo:margin-bottom="0.42cm"/></style:style><style:style style:name="T_bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="T_italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="T_bold_italic" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic"/></style:style><style:style style:name="T_fill" style:family="text"><style:text-properties fo:background-color="#ffff00"/></style:style></office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>""" % (
         ('<text:tracked-changes text:track-changes="false">%s</text:tracked-changes>' % "".join(ODT_CHANGES) if ODT_CHANGES else "") + "".join(body))
     entries = [
         ("mimetype", ODT_MIMETYPE),

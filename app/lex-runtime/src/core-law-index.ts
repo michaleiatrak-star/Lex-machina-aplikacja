@@ -37,7 +37,7 @@ import {
   pdfArticleAnchors
 } from "./source-anchor.js";
 import { activeJurisdictionPack, corpusFile, jurisdictionDomainMap, isDomainSkill, lawBaseClosed, listJurisdictions } from "./jurisdiction.js";
-import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./eli-changes.js";
+import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince, seenChanges, sinceWithOverlap, unseenChanges } from "./eli-changes.js";
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, plainRefs, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
 import { findMszTreaty, MSZ_SEARCH, MSZ_TREATIES } from "./eli/msz-treaties.js";
@@ -292,6 +292,8 @@ const FULL_CHECK_AFTER_MS = 7 * CHECK_AFTER_MS;
 // The feed counts as followed when it answered within two days.
 const CHANGES_FRESH_MS = 2 * CHECK_AFTER_MS;
 const CHANGES_EVERY_MS = 60 * 60 * 1000;
+const CHANGES_RULE = 2;
+const CHANGES_REACH_MS = 60 * CHECK_AFTER_MS;
 const RETRY_AFTER_BLOCK_MS = 60 * 60 * 1000;
 const SCHEDULE_TICK_MS = 60 * 60 * 1000;
 const REQUEST_GAP_MS = 750;
@@ -930,7 +932,7 @@ export function splitParagraphs(text: string): { order: string[]; articles: Reco
 }
 
 // Abbreviations of the codes (as in the act maps and the questions) -> the code's name.
-const CODE_NAMES: Record<string, string> = {
+export const CODE_NAMES: Record<string, string> = {
   kc: "Kodeks cywilny",
   kpc: "Kodeks postępowania cywilnego",
   kk: "Kodeks karny",
@@ -989,6 +991,8 @@ function nameForms(name: string): NameForms {
 }
 
 type ActState = {
+  // The repealed text handed over to the law of past years (retireReplaced): the search leaves it out.
+  retired?: string;
   title: string | null;
   status: string | null;
   textSource: CoreActRecord["textSource"] | null;
@@ -998,6 +1002,8 @@ type ActState = {
   checkedAt?: string | null;
   relationsCheckedAt?: string | null;
   currentEli?: string;
+  // The act whose consolidated text is held: ELI's list of changes names it, not the text.
+  baseEli?: string;
   amendmentsAfter?: CoreAmendment[];
   pendingConsolidated?: CoreAmendment | null;
   pendingAmendments?: CoreAmendment[];
@@ -1047,6 +1053,11 @@ type RefreshOptions = {
   repeated?: boolean; allUpgrades?: boolean;
   // Time (ms) after which no further act is begun; what was read is kept and the next run goes on from there.
   until?: number;
+  // With a fresh list of ELI's changes: time (ms) until which the periodic full checks of unchanged acts are made, the
+  // longest unchecked first; the rest wait for the next run (the release copy: 2700 acts fell due on one day, 2027-01-01).
+  periodicUntil?: number;
+  // A repealed act not held is not downloaded (the release copy); the installed application reads it as any other act.
+  skipRepealed?: boolean;
 };
 
 type IndexState = {
@@ -1056,10 +1067,13 @@ type IndexState = {
   autoApply?: boolean;
   lastCheckAt?: string;
   changes?: CoreLawChange[];
+  // Files handed over to the law of past years (retireReplaced): the shipped copy does not bring them back.
+  retiredFiles?: string[];
   // Akty spoza map DR dołączone po weryfikacji w źródle (ELI t.j. i tytuł).
   adopted?: AdoptedAct[];
   // Task 08.4b: the ELI changes feed. With a fresh feed every act is checked in full once a week.
-  eliChanges?: { since: string; checkedAt: string | null; error?: string | null };
+  // rule 2: the amending acts' base acts are followed too; seen: the records of the overlap already taken.
+  eliChanges?: { since: string; checkedAt: string | null; error?: string | null; rule?: number; seen?: Record<string, string> };
 };
 
 type AdoptedAct = {
@@ -1168,11 +1182,12 @@ export function seedCoreLawCopy(directory: string, seedDir: string): { added: st
     state.acts[eli] = { ...entry, lastError: null };
     added.push(eli);
   }
+  const retired = new Set(state.retiredFiles ?? []);
   // Amending acts and other records the seed holds besides the map acts (read for post-t.j. changes).
   for (const name of fs.readdirSync(seedDir)) {
     if (!name.endsWith(".json") || name === "index.json") continue;
     const destination = path.join(directory, name);
-    if (!fs.existsSync(destination)) fs.copyFileSync(path.join(seedDir, name), destination);
+    if (!fs.existsSync(destination) && !retired.has(name)) fs.copyFileSync(path.join(seedDir, name), destination);
   }
   if (added.length) {
     fs.writeFileSync(`${target}.tmp`, JSON.stringify(state, null, 1));
@@ -1204,6 +1219,15 @@ class CoreLawPermanentError extends Error {
     super(message);
   }
 }
+
+/** An act no longer in force, left out of the release copy. */
+class CoreLawRepealedError extends CoreLawPermanentError {
+  constructor(readonly status: string, readonly title: string | null) {
+    super(`Akt nie obowiązuje (${status}): bez kopii w instalatorze, program pobiera go sam.`);
+  }
+}
+const REPEALED_STATUS = /uchyl|nieobowi|wyga[sś]/iu;
+export const isRepealedStatus = (status: string | null): boolean => REPEALED_STATUS.test(status ?? "");
 
 /** ELI has a page or two about the treaty (its number's contents, the announcement), not its articles. */
 function treatyWithoutText(act: Pick<CoreActRecord, "title" | "type" | "articleOrder" | "textSource"> & { pages?: number }): boolean {
@@ -1309,7 +1333,7 @@ export class CoreLawIndex {
   private readonly backgroundUseChecks = new Set<string>();
 
   constructor(
-    private readonly directory: string = defaultCoreLawDir(),
+    readonly directory: string = defaultCoreLawDir(),
     private readonly fetcher: CoreLawFetch = globalThis.fetch.bind(globalThis),
     // Wiersze z PDF: splitArticles szuka "Art. N." na początku wiersza; bez nich tekst
     // jednolity dostępny tylko w PDF (np. kodeksy) dawał zero artykułów.
@@ -1996,6 +2020,7 @@ export class CoreLawIndex {
       // A regulation held as text was counted with 0 units before paragraphs (2444 in the seed):
       // its copy is read anyway, and the count is put right for the next summaries.
       if (act.articleCount === 0 && !act.fetchedAt) continue;
+      if (this.state.acts[act.eli]?.retired === (this.state.acts[act.eli]?.currentEli ?? act.eli)) continue;
       const current = this.state.acts[act.eli]?.currentEli ?? act.eli;
       wanted.set(current, { files: [current, act.eli], plain: Boolean(act.plain), read: () => this.readRecord(current) ?? this.readRecord(act.eli) });
     }
@@ -2106,6 +2131,12 @@ export class CoreLawIndex {
     return feed && this.now() - Date.parse(feed) < CHANGES_FRESH_MS ? FULL_CHECK_AFTER_MS : CHECK_AFTER_MS;
   }
 
+  /** ELI's list of changes was read in the last hour or two: an act it does not name has not changed. */
+  private changesFollowed(): boolean {
+    const feed = this.state.eliChanges;
+    return Boolean(feed?.checkedAt && !feed.error && feed.rule === CHANGES_RULE && this.now() - Date.parse(feed.checkedAt) < 4 * CHANGES_EVERY_MS);
+  }
+
   /**
    * Acts changed in ELI since the previous look (at most hourly): those touching the copy are
    * checked in this run. The first run only sets the starting point; the daily check covers it.
@@ -2114,14 +2145,28 @@ export class CoreLawIndex {
     const startedAt = eliSince(new Date(this.now()));
     const feed = this.state.eliChanges;
     if (!feed) {
-      this.state.eliChanges = { since: startedAt, checkedAt: null };
+      this.state.eliChanges = { since: startedAt, checkedAt: null, rule: CHANGES_RULE };
       this.saveState();
       return;
     }
     if (feed.checkedAt && this.now() - Date.parse(feed.checkedAt) < CHANGES_EVERY_MS) return;
     try {
-      const changed = await fetchEliChanges(feed.since, this.fetcher);
-      const tracked = this.refs.map((ref) => ({ eli: ref.eli, currentEli: this.state.acts[ref.eli]?.currentEli }));
+      // A copy followed without the base acts missed their amendments: once from the oldest check of an act held.
+      const oldest = Object.values(this.state.acts).map((state) => state.checkedAt).filter((at): at is string => Boolean(at)).sort()[0];
+      const from =
+        feed.rule === CHANGES_RULE || !oldest
+          ? feed.since
+          : eliSince(new Date(Math.max(Math.min(Date.parse(oldest), Date.parse(`${feed.since}Z`)), this.now() - CHANGES_REACH_MS)));
+      const listed = await fetchEliChanges(sinceWithOverlap(from), this.fetcher);
+      const changed = unseenChanges(listed, feed.rule === CHANGES_RULE ? feed.seen : {});
+      const bases = new Map<string, string[]>();
+      for (const act of Object.values(loadCatalog(this.directory).acts)) bases.set(act.tj, [...(bases.get(act.tj) ?? []), act.eli]);
+      const adopted = new Map((this.state.adopted ?? []).map((act) => [act.eli, act.baseEli]));
+      const tracked = this.refs.map((ref) => {
+        const state = this.state.acts[ref.eli];
+        const base = [state?.baseEli, adopted.get(ref.eli)].filter((eli): eli is string => Boolean(eli));
+        return { eli: ref.eli, currentEli: state?.currentEli, baseElis: [...base, ...(bases.get(state?.currentEli ?? ref.eli) ?? []), ...(bases.get(ref.eli) ?? [])] };
+      });
       for (const eli of affectedTrackedActs(changed, tracked)) {
         const state = this.state.acts[eli];
         if (state) {
@@ -2129,7 +2174,7 @@ export class CoreLawIndex {
           state.relationsCheckedAt = null;
         }
       }
-      this.state.eliChanges = { since: nextEliSince(changed, startedAt), checkedAt: new Date(this.now()).toISOString(), error: null };
+      this.state.eliChanges = { since: nextEliSince(listed, startedAt), checkedAt: new Date(this.now()).toISOString(), error: null, rule: CHANGES_RULE, seen: seenChanges(listed) };
     } catch (error) {
       // The feed down: the daily per-act check takes over (checkAfterMs) until it answers again.
       this.state.eliChanges = { ...feed, error: error instanceof Error ? error.message.slice(0, 120) : "ELI_CHANGES_FAILED" };
@@ -2260,6 +2305,67 @@ export class CoreLawIndex {
     return record;
   }
 
+  /** Takes the texts this copy no longer serves (law-history.ts); they are moved there, not lost. */
+  onRetired: ((record: CoreActRecord) => void) | null = null;
+
+  /**
+   * Moves to the law of past years what the copy of today's law no longer uses: the consolidated text a newer one
+   * replaced, the amendments that one took in. A repealed act goes there too; its file stays for the warnings that name
+   * the repeal, but the search leaves it out.
+   */
+  async retireReplaced(): Promise<string[]> {
+    const keep = this.onRetired;
+    if (!keep) return [];
+    const used = this.usedFiles();
+    const moved: string[] = [];
+    for (const name of fs.readdirSync(this.directory)) {
+      const eli = /^(DU)_(\d{4})_(\d+)\.json$/u.exec(name)?.slice(1).join("/");
+      if (!eli || used.has(eli)) continue;
+      const record = this.readRecord(eli);
+      if (!record) continue;
+      try {
+        keep(record);
+      } catch {
+        continue;
+      }
+      fs.rmSync(path.join(this.directory, name), { force: true });
+      this.cache.delete(eli);
+      moved.push(eli);
+      this.state.retiredFiles = [...new Set([...(this.state.retiredFiles ?? []), name])];
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    for (const [eli, state] of Object.entries(this.state.acts)) {
+      const current = state.currentEli ?? eli;
+      if (state.retired === current || !this.repealedToday(state)) continue;
+      const record = this.readRecord(current);
+      if (!record) continue;
+      try {
+        keep(record);
+      } catch {
+        continue;
+      }
+      state.retired = current;
+      moved.push(current);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    if (moved.length) {
+      this.searchChanged(moved);
+      this.saveState();
+    }
+    return moved;
+  }
+
+  /** The act itself is repealed as of today (not only one of its consolidated texts replaced). */
+  private repealedToday(state: ActState): boolean {
+    const today = todayWarsaw(this.now());
+    return isRepealedStatus(state.status) && (state.repealedBy ?? []).some((item) => item.date && item.date <= today);
+  }
+
+  /** One act read by this copy's rules and not kept (law-history.ts). */
+  readAct(eli: string): Promise<CoreActRecord> {
+    return this.fetchAct(eli).finally(() => (this.progress = null));
+  }
+
   /** The newest consolidated text of an act that ELI lists as in force. */
   private async newestConsolidated(eli: string): Promise<string | null> {
     await this.pause();
@@ -2323,6 +2429,7 @@ export class CoreLawIndex {
         );
       }
     } else {
+      state.baseEli = base.eli;
       await this.pause();
       const baseReferences = await (
         await this.get(`${ELI_API}/acts/${base.eli}/references`, "application/json", timeoutMs)
@@ -2492,24 +2599,24 @@ export class CoreLawIndex {
         ref.consolidated &&
         (options.force ||
           !state.checkedAt ||
-          this.now() - Date.parse(state.checkedAt) >= this.checkAfterMs());
-      if (downloaded && !checkDue && !upgrade) {
-        // Pobrany inną drogą (np. nowelizacja ściągnięta przy sprawdzaniu t.j.): bez stanu
-        // akt na liście wyglądałby na niepobrany (DU/2026/184 przy t.j. 2023/501).
-        if (!state.fetchedAt) {
-          Object.assign(state, {
-            title: held!.title,
-            status: held!.status,
-            textSource: held!.textSource,
-            articleCount: unitCount(held!),
-            fetchedAt: held!.fetchedAt,
-            currentEli: state.currentEli ?? ref.eli
-          });
-          this.state.acts[ref.eli] = state;
-          this.saveState();
-        }
-        continue;
+          (this.now() - Date.parse(state.checkedAt) >= this.checkAfterMs() &&
+            (options.periodicUntil === undefined || !this.changesFollowed() || this.now() < options.periodicUntil)));
+      // Pobrany inną drogą (np. nowelizacja ściągnięta przy sprawdzaniu t.j.): bez stanu akt na liście wyglądałby na
+      // niepobrany (DU/2026/184 przy t.j. 2023/501), także gdy w tym samym przebiegu przypada jego sprawdzenie.
+      if (held && !state.fetchedAt) {
+        Object.assign(state, {
+          title: held.title,
+          status: held.status,
+          textSource: held.textSource,
+          articleCount: unitCount(held),
+          fetchedAt: held.fetchedAt,
+          currentEli: state.currentEli ?? ref.eli
+        });
+        this.state.acts[ref.eli] = state;
+        this.saveState();
       }
+      if (downloaded && !checkDue && !upgrade) continue;
+      if (!downloaded && options.skipRepealed && isRepealedStatus(state.status)) continue;
       this.scansWait = Boolean(ref.plain) && !options.only?.includes(ref.eli);
       this.plainAct = Boolean(ref.plain);
       if (!downloaded && !options.force && !(state.scanWaits && this.ocr?.holdsFile?.(state.scanWaits)) && !FORMER_NO_TEXT.test(state.unavailable ?? "") && !(state.ocrFailed && state.ocrFailed.since !== OCR_READING_RULE) && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
@@ -2520,10 +2627,11 @@ export class CoreLawIndex {
 
       try {
         if (!downloaded) {
-          const record = await this.store(ref.eli).catch(async (error) => {
+          this.inForceOnly = Boolean(options.skipRepealed);
+          const record = await this.store(ref.eli).finally(() => (this.inForceOnly = false)).catch(async (error) => {
             // The file of the first text is a scan or only its forms (DU/1996/99, 1996/100): the
             // consolidated text in force has the provisions.
-            const newest = error instanceof CoreLawPermanentError ? await this.newestConsolidated(ref.eli).catch(() => null) : null;
+            const newest = error instanceof CoreLawPermanentError && !(error instanceof CoreLawRepealedError) ? await this.newestConsolidated(ref.eli).catch(() => null) : null;
             if (!newest) throw error;
             await this.pause();
             return this.store(newest);
@@ -2571,7 +2679,10 @@ export class CoreLawIndex {
       } catch (error) {
         // Keep the text already held; only record why this attempt failed.
         state.lastError = error instanceof Error ? error.message : String(error);
-        if (error instanceof CoreLawPermanentError) {
+        if (error instanceof CoreLawRepealedError) {
+          // Nothing keeps the installed application from reading it at its first start, like any act it lacks.
+          Object.assign(state, { title: error.title, status: error.status, lastError: null, retryAt: null, unavailable: null });
+        } else if (error instanceof CoreLawPermanentError) {
           // Brak tekstu w ELI to nie awaria źródła: nie blokuje pozostałych aktów.
           state.retryAt = new Date(this.now() + PERMANENT_RETRY_MS).toISOString();
           state.unavailable = error.noText ? error.message : null;
@@ -2608,6 +2719,7 @@ export class CoreLawIndex {
     // Single connections cut in a run that otherwise worked: once more at its end, not in a day (user's list, 2026-12-27).
     if (cut.length && !options.repeated) await this.refreshAll({ ...options, only: cut, repeated: true });
     if (!options.only?.length) {
+      await this.retireReplaced();
       this.state.lastCheckAt = new Date(this.now()).toISOString();
     }
     this.saveState();
@@ -2819,10 +2931,13 @@ export class CoreLawIndex {
     return { ...(await this.pdfText(eli, bytes, languages)), url, sha256 };
   }
 
+  private inForceOnly = false;
+
   private async fetchAct(eli: string): Promise<CoreActRecord> {
     const base = `${ELI_API}/acts/${eli}`;
     const meta = (await (await this.get(base, "application/json")).json()) as Record<string, unknown>;
     const text = (value: unknown) => (typeof value === "string" ? value : null);
+    if (this.inForceOnly && REPEALED_STATUS.test(text(meta.status) ?? "")) throw new CoreLawRepealedError(text(meta.status)!, text(meta.title));
 
     let body = "";
     let textSource: CoreActRecord["textSource"] = "none";

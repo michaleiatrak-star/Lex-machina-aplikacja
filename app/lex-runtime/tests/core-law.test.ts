@@ -279,7 +279,7 @@ describe("core law index", () => {
     // The first run after the copy sets the feed's starting point only.
     const quiet = later(store, start + DAY, { changes: [] });
     await quiet.index.refresh();
-    expect(quiet.eli.changes[0]).toContain("since=2026-09-23T12%3A00%3A00");
+    expect(quiet.eli.changes[0]).toContain("since=2026-09-21T12%3A00%3A00");
     // A fresh feed: the daily per-act check waits for the weekly one.
     const next = later(store, start + 2 * DAY + 2 * 3_600_000, { changes: [] });
     await next.index.refresh();
@@ -288,6 +288,60 @@ describe("core law index", () => {
     const changed = later(store, start + 2 * DAY + 4 * 3_600_000, { changes: [{ ELI: "DU/2026/1700", changeDate: "2026-09-25T10:00:00", references: { "Akty zmienione": [{ id: "DU/2025/383" }] } }] });
     await changed.index.refresh();
     expect(changed.eli.requested.filter((url) => url.endsWith("/references"))).toEqual(["https://api.sejm.gov.pl/eli/acts/DU/2025/383/references"]);
+  });
+
+  const BASE = { references: { "DU/2025/383": { "Tekst jednolity dla aktu": [{ act: { ELI: "DU/1997/553", title: "Kodeks karny" } }] } } };
+  const relations = (eli: ReturnType<typeof fakeEli>) => eli.requested.filter((url) => url.endsWith("/references")).map((url) => url.split("/acts/")[1]);
+
+  it("an amending act names the base act: the consolidated text held is checked, once for one change", async () => {
+    const store = tempDir("lex-core-base-");
+    const start = Date.parse("2026-09-23T12:00:00Z");
+    await downloadedIndex(store, start);
+    // A full check reads whose consolidated text is held.
+    await later(store, start + DAY, BASE).index.refresh({ force: true });
+    await later(store, start + DAY + 2 * 3_600_000, { ...BASE, changes: [] }).index.refresh();
+    const change = [{ ELI: "DU/2026/1700", changeDate: "2026-09-25T00:00:00", references: { "Akty zmienione": [{ id: "DU/1997/553" }] } }];
+    const named = later(store, start + 2 * DAY + 4 * 3_600_000, { ...BASE, changes: change });
+    await named.index.refresh();
+    expect(relations(named.eli)).toEqual(["DU/2025/383/references", "DU/1997/553/references"]);
+    // The same record comes again in the overlap of two days: nothing new.
+    const again = later(store, start + 2 * DAY + 6 * 3_600_000, { ...BASE, changes: change });
+    await again.index.refresh();
+    expect(again.eli.changes).toHaveLength(1);
+    expect(relations(again.eli)).toEqual([]);
+  });
+
+  it("a run for the release leaves the weekly checks of unchanged acts to later runs, unless ELI's list of changes is down", async () => {
+    const start = Date.parse("2026-09-23T12:00:00Z");
+    for (const followed of [true, false]) {
+      const store = tempDir("lex-core-periodic-");
+      await downloadedIndex(store, start);
+      await later(store, start + DAY, { changes: [] }).index.refresh({ force: true });
+      const now = start + 20 * DAY;
+      const run = later(store, now, followed ? { changes: [] } : {});
+      await run.index.refresh({ until: now + 60_000, periodicUntil: now });
+      expect(relations(run.eli)).toHaveLength(followed ? 0 : 2);
+      const rest = later(store, now + 1, { changes: [] });
+      await rest.index.refresh({ until: now + 60_000, periodicUntil: now + 30_000 });
+      expect(relations(rest.eli)).toHaveLength(followed ? 2 : 0);
+    }
+  });
+
+  it("the release copy takes no act repealed; the installed application reads it at its first start as any other act", async () => {
+    const store = tempDir("lex-core-repealed-");
+    const eli = fakeEli();
+    const fetcher = async (url: string) => (url.endsWith("/DU/2025/734") ? Response.json({ title: "Kodeks wykroczeń", status: "uchylony", textPDF: true }) : eli.fetcher(url));
+    const index = new CoreLawIndex(store, fetcher as never, eli.pdf as never, undefined, 0);
+    index.load(corpus());
+    await index.refresh({ skipRepealed: true });
+    const act = () => index.summaries().find((item) => item.eli === "DU/2025/734")!;
+    expect(act().fetchedAt).toBeNull();
+    expect([act().status, act().lastError, act().unavailable]).toEqual(["uchylony", null, null]);
+    expect(index.summaries().find((item) => item.eli === "DU/2025/383")!.fetchedAt).not.toBeNull();
+    await index.refresh();
+    expect(act().fetchedAt).not.toBeNull();
+    expect(act().articleCount).toBeGreaterThan(0);
+    expect(index.record("DU/2025/734")!.status).toBe("uchylony");
   });
 
   it("downloads each text once and afterwards only checks ELI relations", async () => {
@@ -306,6 +360,22 @@ describe("core law index", () => {
 
     await index.refresh();
     expect(eli.requested).toHaveLength(2);
+  });
+
+  it("gives a text held without an entry its title and date also when its check falls in the same run", async () => {
+    const store = tempDir("lex-core-held-");
+    const start = Date.parse("2026-09-23T12:00:00Z");
+    await downloadedIndex(store, start);
+    const file = path.join(store, "index.json");
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    delete saved.acts["DU/2025/383"];
+    fs.writeFileSync(file, JSON.stringify(saved));
+    const { index: again } = later(store, start + DAY, {});
+    await again.refresh({ force: true });
+    const act = again.summaries().find((item) => item.eli === "DU/2025/383")!;
+    expect(act.title).toContain("Kodeks karny");
+    expect(act.fetchedAt).not.toBeNull();
+    expect(act.articleCount).toBeGreaterThan(0);
   });
 
   it("reads the consolidated text from PDF when ELI serves an empty text.html", async () => {

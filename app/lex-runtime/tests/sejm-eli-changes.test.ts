@@ -92,6 +92,12 @@ describe("ELI changes feed (task 08.4b)", () => {
       { eli: "DU/1997/553", currentEli: "DU/2023/1610" }
     ];
     expect(affectedTrackedActs(changed, tracked).sort()).toEqual(["DU/1964/93", "DU/1974/141"]);
+    // The base act stands for every text held of it.
+    expect(affectedTrackedActs([{ ELI: "DU/2026/1", references: { "Akty zmienione": [{ id: "DU/1997/553" }] } }], [
+      { eli: "DU/2025/383", baseElis: ["DU/1997/553"] },
+      { eli: "DU/2024/17", baseElis: ["DU/1997/553"] },
+      { eli: "DU/2025/734" }
+    ]).sort()).toEqual(["DU/2024/17", "DU/2025/383"]);
     expect(nextEliSince(changed, "2026-11-24T08:00:00")).toBe("2026-11-21T12:00:00");
   });
 });
