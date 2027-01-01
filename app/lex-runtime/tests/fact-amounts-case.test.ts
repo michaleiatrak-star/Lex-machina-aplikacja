@@ -55,6 +55,7 @@ describe("values written another way", () => {
   });
   it("counts a daily rate over a year and the days of a range on the same line", () => {
     expect(ratioKeysOnLine("Stawka 0,5% dziennie (182,5% rocznie) zostałaby obniżona")).toContain("182,5P");
+    expect(ratioKeysOnLine("Zamiast kary 0,5% dziennie; stawka odpowiadała około 182% rocznie")).toEqual(expect.arrayContaining(["182P", "183P"]));
     expect(ratioKeysOnLine("Stawka 0,5% dziennie")).not.toContain("182,5P");
     expect(daysBetweenOnLine("Umowa dawała na montaż 21 dni (10–31 marca).")).toContain("21D");
   });

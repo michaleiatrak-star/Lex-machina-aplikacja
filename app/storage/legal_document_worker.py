@@ -575,6 +575,27 @@ def block_layout(ast):
                 layout[index] = "center"
     return layout
 
+SIGN_LINE_RE = re.compile(r"(?:\u2026{2}|\.{5}|_{4})[\u2026._\s]*$")
+
+def signs(block):
+    """A signature block, or a short line to sign on ("Zamawiający: ………")."""
+    if block.get("type") == "signature":
+        return True
+    if block.get("type") not in ("paragraph", "heading"):
+        return False
+    text = inline_plain(block.get("content")).strip()
+    return len(text) <= 200 and bool(SIGN_LINE_RE.search(text))
+
+def keep_with_next(xml):
+    """The last paragraph of this block stays on the page of what follows it."""
+    at = xml.rfind("<w:p>")
+    if at < 0 or "<w:keepNext/>" in xml[at:]:
+        return xml
+    head, last = xml[:at], xml[at:]
+    if last.startswith("<w:p><w:pPr>"):
+        return head + re.sub(r'^<w:p><w:pPr>(<w:pStyle [^>]*/>)?', lambda m: m.group(0) + "<w:keepNext/>", last, count=1)
+    return head + "<w:p><w:pPr><w:keepNext/></w:pPr>" + last[len("<w:p>"):]
+
 def has_line_break(nodes):
     return any("\n" in (node.get("text", "") or "") for node in nodes or [] if node.get("type") == "text")
 
@@ -1489,7 +1510,17 @@ def render_docx_parts(ast, letterhead=None, sender_extra=None):
     if styles:
         body.extend(layout_body(letterhead["layout"], layout_units(ast, skip), styles, ast.get("styleProfile"), lists, text_width))
     else:
-        body.extend(docx_block(block, layout.get(index), ast.get("styleProfile"), lists, text_width) for index, block in enumerate(ast.get("blocks") or []) if index not in skip)
+        blocks = ast.get("blocks") or []
+        pieces = {index: docx_block(block, layout.get(index), ast.get("styleProfile"), lists, text_width) for index, block in enumerate(blocks) if index not in skip}
+        # The signatures alone on a last page (a corrected contract, 2027-01-01): they follow the end of the text they sign
+        # and stay together. The headings between already keep their next paragraph.
+        for index in range(len(blocks) - 1):
+            following = index + 1
+            while not signs(blocks[index]) and following < len(blocks) - 1 and blocks[following].get("type") == "heading" and not signs(blocks[following]):
+                following += 1
+            if signs(blocks[following]) and index in pieces and blocks[index].get("type") in ("paragraph", "heading", "list", "quote", "signature"):
+                pieces[index] = keep_with_next(pieces[index])
+        body.extend(pieces[index] for index in sorted(pieces))
     if letterhead and letterhead.get("body"):
         body.extend(letterhead["after"])
     top, right, bottom, left = PAGE_MARGINS.get(ast.get("styleProfile"), (1417, 1417, 1417, 1417))

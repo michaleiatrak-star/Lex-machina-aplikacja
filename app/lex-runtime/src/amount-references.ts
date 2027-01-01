@@ -248,6 +248,8 @@ export function ratioKeysOnLine(lineText: string): string[] {
     for (const match of lineText.matchAll(/(\d+(?:,\d+)?)\s*%\s*(dziennie|za\s+(?:każdy\s+)?dzień|miesięcznie)/giu)) {
       const yearly = Math.round(Number(match[1]!.replace(",", ".")) * (/^mies/iu.test(match[2]!) ? 12 : 365) * 100) / 100;
       keys.add(`${String(yearly).replace(".", ",")}P`);
+      // "około 182% rocznie" from 182,5%.
+      if (yearly >= 10) for (const whole of [Math.floor(yearly), Math.ceil(yearly)]) if (Math.abs(whole - yearly) <= 0.5) keys.add(`${whole}P`);
     }
   }
   // The base a share of which the line's sum is ("próg 3%: 600 zł, gdy wskaźnik jest niższy niż 20 000 zł").
