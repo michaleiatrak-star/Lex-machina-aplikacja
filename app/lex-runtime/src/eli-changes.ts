@@ -38,25 +38,46 @@ export async function fetchEliChanges(since: string, fetcher: CoreLawFetch, time
   return items;
 }
 
-/** Tracked acts (map ELI with its current consolidated ELI) touched by the changed records. */
-export function affectedTrackedActs(changed: EliChangedAct[], tracked: Array<{ eli: string; currentEli?: string | undefined }>): string[] {
-  const owner = new Map<string, string>();
+/**
+ * Tracked acts (map ELI, its current consolidated ELI and its base acts) touched by the changed records. An amending
+ * act names the base act, not the consolidated text the copy holds: without the base acts the list showed 18 of the 29
+ * acts a full check found amended within a week, with them all 29 (2027-01-01).
+ */
+export function affectedTrackedActs(changed: EliChangedAct[], tracked: Array<{ eli: string; currentEli?: string | undefined; baseElis?: readonly string[] | undefined }>): string[] {
+  const owner = new Map<string, Set<string>>();
   for (const act of tracked) {
-    owner.set(act.eli, act.eli);
-    if (act.currentEli) owner.set(act.currentEli, act.eli);
+    for (const eli of [act.eli, act.currentEli, ...(act.baseElis ?? [])]) {
+      if (eli) owner.set(eli, (owner.get(eli) ?? new Set()).add(act.eli));
+    }
   }
   const hit = new Set<string>();
   for (const item of changed) {
-    const own = owner.get(item.ELI);
-    if (own) hit.add(own);
+    for (const own of owner.get(item.ELI) ?? []) hit.add(own);
     for (const key of AFFECTING) {
       for (const ref of item.references?.[key] ?? []) {
-        const target = ref.id ? owner.get(ref.id) : undefined;
-        if (target) hit.add(target);
+        for (const target of (ref.id ? owner.get(ref.id) : undefined) ?? []) hit.add(target);
       }
     }
   }
   return [...hit];
+}
+
+// Some records carry a day alone ("2026-12-28T00:00:00"): asked from the last check's hour they would be missed. The
+// list is asked from two days earlier, and what was seen then is left out.
+const OVERLAP_MS = 2 * 24 * 60 * 60 * 1000;
+
+export function sinceWithOverlap(since: string): string {
+  return eliSince(new Date(Date.parse(`${since}Z`) - OVERLAP_MS));
+}
+
+const seenKey = (item: EliChangedAct): string => item.changeDate ?? "";
+
+export function unseenChanges(changed: EliChangedAct[], seen: Record<string, string> = {}): EliChangedAct[] {
+  return changed.filter((item) => seen[item.ELI] !== seenKey(item));
+}
+
+export function seenChanges(changed: EliChangedAct[]): Record<string, string> {
+  return Object.fromEntries(changed.map((item) => [item.ELI, seenKey(item)]));
 }
 
 /** The next "since": the latest change seen, never later than the moment the check started. */

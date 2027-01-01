@@ -29,6 +29,12 @@ export type SeedReport = {
   minutes: number;
 };
 
+// Every release asked ELI about each act held again once its week had passed: all 2700 fell due on one day and the
+// release waited three hours (0.2.138). The previous release's copy is taken over, ELI's list of changes names what to
+// read again, and the full check goes round the copy in parts; the installed application makes its own every week.
+const PERIODIC_MINUTES = 10;
+const RECHECKS = 100;
+
 export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinutes = 120, fullCatalog = false, options: { ocr?: OcrEngine | null; only?: string[] } = {}): Promise<SeedReport> {
   // fullCatalog: every Polish act in force with a consolidated text (eli-catalog.ts: the in-force
   // t.j. announcements, their base acts, the newest t.j. and the amendments after it), not only
@@ -41,11 +47,11 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
   fs.mkdirSync(seedDir, { recursive: true });
   if (fullCatalog) {
     const mapDomains = new Map(extractCoreActs(path.resolve(corpus)).map((ref) => [ref.eli, ref.domains]));
-    // The amendments of the acts held are checked again one by one (three requests an act): at most a third of the
-    // time, so that the acts with no text yet are read in this run.
+    // A first build: at most a third of the time, so that the texts are read in this run. Later ones only add what is
+    // new; the amendments of the acts held come with ELI's list of changes (core-law-index.ts).
     let budget = Math.round(maxMinutes * 20);
     for (let part = 0; part < 50 && budget > 0 && Date.now() < until; part += 1) {
-      const result = await refreshEliCatalog({ directory: path.resolve(seedDir), mapDomains: (eli) => mapDomains.get(eli) ?? [], maxRequests: budget }).catch(() => null);
+      const result = await refreshEliCatalog({ directory: path.resolve(seedDir), mapDomains: (eli) => mapDomains.get(eli) ?? [], maxRequests: budget, maxRechecks: RECHECKS }).catch(() => null);
       budget -= result?.requests ?? 0;
       if (result && (result.complete || result.requests > 0)) break;
       await new Promise((resolve) => setTimeout(resolve, 30_000));
@@ -68,7 +74,7 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
   for (let pass = 0; pass < (fullCatalog ? 30 : 6) && Date.now() - started < maxMinutes * 60_000; pass += 1) {
     const left = missing().map((act) => act.eli);
     if (pass > 0 && left.length === 0) break;
-    await index.refresh(pass === 0 ? (options.only?.length ? { force: true, only: options.only, until } : { allUpgrades: true, until }) : { force: true, only: left, until });
+    await index.refresh(pass === 0 ? (options.only?.length ? { force: true, only: options.only, until } : { allUpgrades: true, until, periodicUntil: Math.min(until, Date.now() + PERIODIC_MINUTES * 60_000), skipRepealed: true }) : { force: true, only: left, until, skipRepealed: true });
     const scans = pass === 0 ? index.summaries().filter((act) => wanted(act) && scanOnly(act)).map((act) => act.eli) : [];
     if (scans.length) await index.refresh({ force: true, only: scans, until });
     if (missing().length === 0 || Date.now() >= until) break;

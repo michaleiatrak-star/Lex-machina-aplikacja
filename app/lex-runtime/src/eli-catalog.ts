@@ -190,6 +190,8 @@ export async function refreshEliCatalog(args: {
   onProgress?: (stage: string, done: number, total: number) => void;
   // Stop after this many requests (a long build goes in parts between the index's ticks).
   maxRequests?: number;
+  // Acts with an unchanged t.j. whose amendments are read again in this run, at most (ELI's list of changes covers the others).
+  maxRechecks?: number;
 }): Promise<{ catalog: EliCatalog; requests: number; complete: boolean }> {
   const fetcher = args.fetcher ?? (globalThis.fetch.bind(globalThis) as unknown as Fetch);
   const gap = args.gapMs ?? 750;
@@ -305,7 +307,7 @@ export async function refreshEliCatalog(args: {
     const stale = Object.values(catalog.acts)
       .filter((act) => !act.amendmentsCheckedAt || now() - Date.parse(act.amendmentsCheckedAt) >= AMENDMENTS_RECHECK_MS)
       .sort((a, b) => String(a.amendmentsCheckedAt ?? "").localeCompare(String(b.amendmentsCheckedAt ?? "")));
-    for (let index = 0; index < stale.length && requests + 3 <= limit; index += 1) {
+    for (let index = 0; index < Math.min(stale.length, args.maxRechecks ?? Infinity) && requests + 3 <= limit; index += 1) {
       const act = stale[index]!;
       const amendments = await readAmendments(act.eli, act.tj);
       act.amendments = amendments;
