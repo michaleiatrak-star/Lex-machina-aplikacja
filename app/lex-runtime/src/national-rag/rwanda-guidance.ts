@@ -51,6 +51,8 @@ export function guidanceRows(pages: string[]): NationalRow[] {
       const name = plain(label!);
       // Laws, orders and court cases: on amategeko.gov.rw, with their amendments.
       if (address.hostname !== "www.rra.gov.rw" || !name || /^(?:law|ministerial|presidential|prime\s+min\S*)\b/iu.test(name) || /^ruling\s+cas|taxpayers convicted/iu.test(name)) continue;
+      // A part of the links is written with http; the site gives the same files over https.
+      address.protocol = "https:";
       const ref = `rra:${address.pathname}`;
       const type = kindOf(`${name} ${/gazette|vol/iu.test(file) && !/ruling|directive|official/iu.test(name) ? "eac gazette" : ""}`);
       const titled = type === "eac gazette" && !/gazette/iu.test(name) ? `EAC Gazette ${name}` : name;
