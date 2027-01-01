@@ -4514,6 +4514,8 @@ export type CaseLawServerStatus = {
   sources: Array<{ source: string; label: string; documents: number; progress: string; phase?: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building?: boolean; refreshing?: boolean; lastRun: CaseLawSyncRun | null; bodies?: CaseLawBody[] }>;
   notBulk: Array<{ source: string; reason: string }>;
   split?: { done: boolean; remaining: number; blocked: { source: string; neededBytes: number; freeBytes: number } | null } | null;
+  /** Acts of the repealed law held here. */
+  repealedLaw?: number;
 };
 
 export function getCaseLawLibrary(query = ""): Promise<{ enabled: boolean; available: boolean; entries: CaseLawCatalogEntry[]; server?: CaseLawServerStatus }> {

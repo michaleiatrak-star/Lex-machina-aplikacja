@@ -216,6 +216,55 @@ describe("gotowa baza z wydania", () => {
   });
 });
 
+describe("paczka prawa uchylonego", () => {
+  const full = async () => {
+    const source = store();
+    await source.readAll(Date.now() + 20_000, 3);
+    return source;
+  };
+  it("wczytana z wierszy: te same teksty, daty i wyszukiwanie; drugie wczytanie nic nie dodaje", async () => {
+    const source = await full();
+    const lines = [...source.exportLines()].map((line) => (JSON.parse(line) as { law: unknown }).law);
+    expect(lines).toHaveLength(source.held());
+    const loaded = store();
+    expect(lines.map((law) => loaded.importEntry(law))).toEqual(lines.map(() => "imported"));
+    for (const { eli: id } of lines as Array<{ eli: string }>) {
+      expect(loaded.record(id)).toEqual(source.record(id));
+      expect(loaded.act(id)).toMatchObject({ validFrom: source.act(id)!.validFrom, validTo: source.act(id)!.validTo, meta: source.act(id)!.meta, metaAt: source.act(id)!.metaAt });
+    }
+    expect(loaded.search("opłata za latarnię", "2013-01-01")[0]).toMatchObject({ eli: "DU/2010/20" });
+    expect(lines.map((law) => loaded.importEntry(law))).toEqual(lines.map(() => "skipped"));
+    expect(loaded.importEntry({ eli: "../x", title: "t", articleOrder: ["1"], articles: { "1": "t" } })).toBe("invalid");
+    expect(loaded.importEntry({ eli: "DU/2001/10", title: "t", articleOrder: ["1"], articles: {} })).toBe("invalid");
+  });
+  it("gotowy plik bazy: większy zastępuje i zachowuje teksty stąd, mniejszy dokłada tylko brakujące", async () => {
+    const source = await full();
+    const offered = source.held();
+    const copy = (from: LawHistory) => {
+      from.close();
+      open.splice(open.indexOf(from), 1);
+      const file = path.join(temp(), "plik.sqlite");
+      fs.copyFileSync(from.file, file);
+      return file;
+    };
+    const big = copy(source);
+    const small = store();
+    small.keep(record("DU/1999/7", { "1": "Art. 1. Tekst stąd." }));
+    expect(await small.importFile(big)).toEqual({ imported: offered, skipped: 0 });
+    expect(small.record("DU/1999/7")!.articles["1"]).toBe("Art. 1. Tekst stąd.");
+    const other = store();
+    other.keep(record("DU/1998/3", { "1": "Art. 1. Inny tekst." }));
+    other.keep(record("DU/1999/7", { "1": "Art. 1. Ten już jest." }));
+    expect(await small.importFile(copy(other))).toEqual({ imported: 1, skipped: 1 });
+    expect(small.record("DU/1999/7")!.articles["1"]).toBe("Art. 1. Tekst stąd.");
+    expect(fs.readdirSync(small.directory).filter((name) => /import|before/u.test(name))).toEqual([]);
+    const broken = path.join(temp(), "zly.sqlite");
+    fs.writeFileSync(broken, "SQLite format 3\0 i nic więcej");
+    await expect(small.importFile(broken)).rejects.toThrow("LAW_HISTORY_FILE_INVALID");
+    expect(small.held()).toBe(offered + 2);
+  });
+});
+
 describe("przenoszenie z bazy prawa obowiązującego", () => {
   const copy = (acts: Record<string, unknown>, files: CoreActRecord[], dir = temp()) => {
     fs.writeFileSync(path.join(dir, "index.json"), JSON.stringify({ acts, blockedUntil: null, adopted: Object.keys(acts).map((eli) => ({ eli, title: "Ustawa o latarniach", domain: "test", addedAt: "2026-01-01T00:00:00Z" })) }));

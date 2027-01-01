@@ -9,6 +9,9 @@ import { createInterface } from "node:readline";
 import { createWriteStream } from "node:fs";
 import { rename, stat, unlink } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
+import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import { lawHistory } from "../law-history.js";
 import { validateSaveAsPath } from "../download-save.js";
 import type { Express, Request, Response } from "express";
 import { localBrowserAnswers, setupLocalSearxng } from "../searxng-local.js";
@@ -139,6 +142,26 @@ function sendConnectorError(
             ? 503
             : 500;
   res.status(status).json({ error: code });
+}
+
+/** The repealed law in a package of the bases, beside the sources of rulings. */
+const REPEALED_LAW = "PRAWO_UCHYLONE";
+const DATABASE_FILE = "SQLite format 3\0";
+
+/** A stream's first bytes, and the whole stream again for its reader. */
+async function opening(stream: Readable, length: number): Promise<{ first: string; body: Readable }> {
+  const chunks = stream[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+  let head = Buffer.alloc(0);
+  while (head.length < length) {
+    const next = await chunks.next();
+    if (next.done) break;
+    head = Buffer.concat([head, next.value]);
+  }
+  const whole = async function* (): AsyncGenerator<Buffer> {
+    if (head.length) yield head;
+    for (let next = await chunks.next(); !next.done; next = await chunks.next()) yield next.value;
+  };
+  return { first: head.subarray(0, length).toString("latin1"), body: Readable.from(whole(), { objectMode: false }) };
 }
 
 export function registerMcpConnectorRoutes(
@@ -876,12 +899,18 @@ export function registerMcpConnectorRoutes(
       : Array.isArray(raw) && raw.length
         ? raw.filter((item): item is string => (CASE_LAW_SOURCES as readonly string[]).includes(String(item)))
         : null;
-    const library = repository ? [...repository.exportEntries(sources)] : [];
-    const documents = database ? database.documentCounts(sources as CaseLawSource[] | null) : {};
+    // Repealed law beside the rulings (user, 2027-01-01): a source of its own in the same package.
+    const asked = typeof raw === "string" && raw ? raw.split(",") : Array.isArray(raw) && raw.length ? raw.map(String) : null;
+    const history = !asked || asked.includes(REPEALED_LAW) ? lawHistory() : null;
+    const acts = history?.held() ?? 0;
+    const rulings = !asked || sources?.length;
+    const library = repository && rulings ? [...repository.exportEntries(sources)] : [];
+    const documents: Record<string, number> = { ...(database && rulings ? database.documentCounts(sources as CaseLawSource[] | null) : {}), ...(acts ? { [REPEALED_LAW]: acts } : {}) };
     if (!library.length && !Object.values(documents).some((count) => count > 0)) return null;
     return (function* () {
       yield caseLawPackageManifest(documents, library.length);
-      if (database) yield* database.exportLines(sources as CaseLawSource[] | null, false);
+      if (database && rulings) yield* database.exportLines(sources as CaseLawSource[] | null, false);
+      if (history && acts) yield* history.exportLines();
       for (const entry of library) yield JSON.stringify({ library: entry });
     })();
   };
@@ -958,8 +987,20 @@ export function registerMcpConnectorRoutes(
     const result: CaseLawImportResult = { format: null, imported: 0, skipped: 0, invalid: 0, sources: {} };
     const repository = caseLawRepository();
     let database = sharedCaseLawDatabase();
-    const body = req.headers["content-type"] === "application/gzip" ? req.pipe(createGunzip()) : req;
+    const sent: Readable = req.headers["content-type"] === "application/gzip" ? req.pipe(createGunzip()) : req;
+    let taken: string | null = null;
     try {
+      // The whole base of repealed law, as published for download: a database file, not lines.
+      const { first, body } = await opening(sent, DATABASE_FILE.length);
+      if (first === DATABASE_FILE) {
+        const history = lawHistory();
+        if (!history) throw new Error("CASE_LAW_IMPORT_FAILED");
+        taken = legiPath.join(history.directory, `law-history.import-${randomUUID()}.sqlite`);
+        await pipeline(body, createWriteStream(taken));
+        const added = await history.importFile(taken);
+        res.json({ ...result, format: CASE_LAW_PACKAGE_FORMAT, ...added, sources: { [REPEALED_LAW]: added.imported }, server: caseLawSyncStatus() });
+        return;
+      }
       for await (const line of createInterface({ input: body, crlfDelay: Infinity })) {
         if (!line.trim()) continue;
         if (result.format === null) {
@@ -984,6 +1025,12 @@ export function registerMcpConnectorRoutes(
           }
           continue;
         }
+        if (line.startsWith('{"law":')) {
+          const outcome = lawHistory()?.importEntry((JSON.parse(line) as { law: unknown }).law) ?? "invalid";
+          result[outcome] += 1;
+          if (outcome === "imported") result.sources[REPEALED_LAW] = (result.sources[REPEALED_LAW] ?? 0) + 1;
+          continue;
+        }
         if (!database) {
           database = new CaseLawDatabase(defaultCaseLawDbDir());
           setSharedCaseLawDatabase(database);
@@ -991,13 +1038,15 @@ export function registerMcpConnectorRoutes(
         database.importLine(line, result);
       }
       if (result.format === null) throw new Error("CASE_LAW_PACKAGE_FORMAT_UNKNOWN");
-      if (repository && Object.keys(result.sources).length && !repository.libraryEnabled()) repository.setLibraryEnabled(true);
+      if (repository && Object.keys(result.sources).some((source) => source !== REPEALED_LAW) && !repository.libraryEnabled()) repository.setLibraryEnabled(true);
       res.json({ ...result, server: caseLawSyncStatus() });
     } catch (error) {
       const code = error instanceof Error && error.message === "CASE_LAW_PACKAGE_FORMAT_UNKNOWN" ? error.message : "CASE_LAW_IMPORT_FAILED";
       req.unpipe();
       req.resume();
       res.status(400).json({ error: code, ...result });
+    } finally {
+      if (taken) await unlink(taken).catch(() => undefined);
     }
   });
   // Pages read by the open window of a source behind a check (desktop): the window asks for the pages

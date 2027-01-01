@@ -238,6 +238,25 @@ export function actName(title: string): string {
     .replace(/^[\s\-–—]+|[\s.]+$/gu, "");
 }
 
+/** An act in a package: its text and ELI's dates and links. */
+type PackedAct = HistoricalRecord & { meta: string | null; metaAt: number | null; validFrom: string | null; validTo: string | null };
+
+/** How many acts with text a file of this base holds; 0 when it is not one or is damaged. */
+function sound(file: string): number {
+  let base: DatabaseSync | null = null;
+  try {
+    base = new DatabaseSync(file, { readOnly: true });
+    if ((base.prepare("PRAGMA quick_check").get() as { quick_check?: string }).quick_check !== "ok") return 0;
+    return (base.prepare("SELECT count(*) AS n FROM act JOIN unit ON unit.act=act.id AND unit.pos=1 WHERE act.state='TEXT'").get() as { n: number }).n;
+  } catch {
+    return 0;
+  } finally {
+    base?.close();
+    // Left behind by opening a file for reading only.
+    for (const end of ["-wal", "-shm"]) fs.rmSync(file + end, { force: true });
+  }
+}
+
 export class LawHistory {
   private db: DatabaseSync;
   private readonly reader: CoreLawIndex;
@@ -747,39 +766,115 @@ export class LawHistory {
     if (this.mode() === "OFF" || held >= PACK_BELOW || this.now() - (Date.parse(this.setting("packAt") ?? "") || 0) < RETRY_MS) return false;
     this.set("packAt", new Date(this.now()).toISOString());
     const taken = path.join(this.directory, "law-history.pack.sqlite");
-    let pack: DatabaseSync | null = null;
     try {
       const reply = (await this.fetcher(PACK_URL, { signal: AbortSignal.timeout(3_600_000) } as never)) as Response;
       if (!reply.ok || !reply.body) return false;
       await pipeline(Readable.fromWeb(reply.body as never), createGunzip(), fs.createWriteStream(taken));
-      pack = new DatabaseSync(taken, { readOnly: true });
-      const sound = (pack.prepare("PRAGMA quick_check").get() as { quick_check?: string }).quick_check === "ok";
-      const offered = (pack.prepare("SELECT count(*) AS n FROM act JOIN unit ON unit.act=act.id AND unit.pos=1 WHERE act.state='TEXT'").get() as { n: number }).n;
-      pack.close();
-      pack = null;
-      if (!sound || offered <= held) return false;
-      await this.listing?.catch(() => undefined);
-      const own = this.all<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT'").map((row) => this.record(row.eli)!);
-      const mode = this.mode();
-      const packAt = this.setting("packAt")!;
-      this.db.close();
-      try {
-        fs.renameSync(taken, this.file);
-      } finally {
-        this.db = this.opened(this.file);
-        this.takeDictionary();
-        this.names = null;
-      }
-      this.set("mode", mode);
-      this.set("packAt", packAt);
-      for (const record of own) if (!this.holds(record.eli)) this.keep({ ...record, text: "" } as CoreActRecord);
-      return true;
+      return await this.takeFile(taken, held);
     } catch {
       return false;
     } finally {
-      pack?.close();
       for (const end of ["", "-wal", "-shm"]) fs.rmSync(taken + end, { force: true });
     }
+  }
+
+  /** Puts a whole base in place of this one when it holds more; the texts held only here go into it. */
+  private async takeFile(taken: string, held: number): Promise<boolean> {
+    if (sound(taken) <= held) return false;
+    await this.listing?.catch(() => undefined);
+    const mode = this.mode();
+    const packAt = this.setting("packAt");
+    const before = `${this.file}.before`;
+    this.db.close();
+    try {
+      fs.renameSync(this.file, before);
+      fs.renameSync(taken, this.file);
+    } finally {
+      if (!fs.existsSync(this.file)) fs.renameSync(before, this.file);
+      this.db = this.opened(this.file);
+      this.takeDictionary();
+      this.names = null;
+    }
+    this.set("mode", mode);
+    if (packAt) this.set("packAt", packAt);
+    if (fs.existsSync(before)) {
+      await this.addFrom(before);
+      for (const end of ["", "-wal", "-shm"]) fs.rmSync(before + end, { force: true });
+    }
+    return true;
+  }
+
+  /** The texts of another base that this one lacks. */
+  private async addFrom(file: string): Promise<{ imported: number; skipped: number }> {
+    const result = { imported: 0, skipped: 0 };
+    const folder = fs.mkdtempSync(path.join(this.directory, "import-"));
+    fs.renameSync(file, path.join(folder, "law-history.sqlite"));
+    const other = new LawHistory(folder, this.fetcher, this.now, 0);
+    try {
+      const lacking = new Set(other.all<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT'").map((row) => row.eli).filter((eli) => !this.holds(eli)));
+      result.skipped = other.held() - lacking.size;
+      for (const line of lacking.size ? other.exportLines(lacking) : []) {
+        const outcome = this.importEntry((JSON.parse(line) as { law: unknown }).law);
+        if (outcome !== "invalid") result[outcome] += 1;
+        // The window and the questions go on while thousands of acts are added.
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      other.close();
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+    return result;
+  }
+
+  // ---- the package of a base: export and import ----
+
+  held(): number {
+    return this.one<{ n: number }>("SELECT count(*) AS n FROM act WHERE state='TEXT'")!.n;
+  }
+
+  /** Every text held, one act a line, with what ELI says of its dates and links. */
+  *exportLines(only?: ReadonlySet<string>): Generator<string> {
+    for (const { eli } of this.all<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT' ORDER BY id")) {
+      if (only && !only.has(eli)) continue;
+      const row = this.act(eli);
+      const record = this.record(eli);
+      if (!row || !record) continue;
+      const law: PackedAct = { ...record, meta: row.meta, metaAt: row.metaAt, validFrom: row.validFrom, validTo: row.validTo };
+      yield JSON.stringify({ law });
+    }
+  }
+
+  importEntry(value: unknown): "imported" | "skipped" | "invalid" {
+    const law = value as Partial<PackedAct> | null;
+    if (!law || typeof law !== "object" || typeof law.eli !== "string" || !/^DU\/\d{4}\/\d{1,5}$/u.test(law.eli) || typeof law.title !== "string" ||
+      !Array.isArray(law.articleOrder) || !law.articleOrder.length || !law.articles || typeof law.articles !== "object" ||
+      !law.articleOrder.every((id) => typeof id === "string" && typeof law.articles![id] === "string")) return "invalid";
+    if (this.holds(law.eli)) return "skipped";
+    const date = (day: unknown) => (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(day) ? day : null);
+    let meta: string | null = null;
+    try {
+      const read = JSON.parse(law.meta ?? "null") as Meta | null;
+      meta = read && Array.isArray(read.tjs) ? JSON.stringify(read) : null;
+    } catch {
+      // Without it the background run asks ELI for the act's dates and links.
+    }
+    this.keep({ ...law, text: "" } as CoreActRecord);
+    this.db.prepare("UPDATE act SET validFrom=coalesce(validFrom,?1), validTo=coalesce(validTo,?2), metaAt=CASE WHEN meta IS NULL AND ?3 IS NOT NULL THEN ?4 ELSE metaAt END, meta=coalesce(meta,?3) WHERE eli=?5")
+      .run(date(law.validFrom), date(law.validTo), meta, Number.isFinite(law.metaAt) ? Math.min(Number(law.metaAt), this.now()) : 0, law.eli);
+    this.names = null;
+    return "imported";
+  }
+
+  /** A whole base chosen in the window (the file published for download), already unpacked from gzip. */
+  async importFile(taken: string): Promise<{ imported: number; skipped: number }> {
+    const offered = sound(taken);
+    if (!offered) throw new Error("LAW_HISTORY_FILE_INVALID");
+    const held = this.held();
+    if (await this.takeFile(taken, held)) {
+      const now = this.held();
+      return { imported: now - held, skipped: held - (now - offered) };
+    }
+    return this.addFrom(taken);
   }
 
   start(): void {

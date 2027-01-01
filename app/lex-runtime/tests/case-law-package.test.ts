@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { AuthError, type AuthService } from "../src/auth/service.js";
 import { CaseLawDatabase, setSharedCaseLawDatabase, type CaseLawImportResult } from "../src/case-law-db.js";
 import { caseLawRepository, configureCaseLawStore } from "../src/case-law-store.js";
+import { LawHistory, setLawHistory } from "../src/law-history.js";
 import { registerMcpConnectorRoutes } from "../src/http/mcp-connector-routes.js";
 import { LegalFederationToolRuntime } from "../src/legal-federation-tool-runtime.js";
 import { LexMcpConnectorStore } from "../src/lex-mcp-connectors.js";
@@ -162,6 +163,47 @@ describe("package routes", () => {
     expect(caseLawRepository()!.libraryEnabled()).toBe(true);
     expect(caseLawRepository()!.get(cardUrl)).toMatchObject({ court: "SN", signature: "IV TST 4/26", form: "postanowienie" });
     configureCaseLawStore(null);
+  });
+
+  it("the repealed law travels in the same package and as the base file published for download", async () => {
+    const offline = (() => Promise.reject(new Error("offline"))) as never;
+    const act = { eli: "DU/1999/7", title: "Ustawa testowa", type: "Ustawa", status: "uchylony", promulgation: "1999-01-20", textSource: "html", sourceUrl: "https://example.test", fetchedAt: "2026-01-01T00:00:00Z", text: "", articles: { "1": "Art. 1. Tekst testowy." }, articleOrder: ["1"] };
+    const load = (type: string, body: Buffer) => request(app).post("/api/case-law/import").set("Authorization", "Bearer admin").set("Content-Type", type).send(body);
+    const first = new LawHistory(temp("lex-pkg-law-a-"), offline);
+    first.keep(act as never);
+    setLawHistory(first);
+    const exported = await request(app).get("/api/case-law/export?sources=PRAWO_UCHYLONE").set("Authorization", "Bearer user").buffer(true).parse((res, done) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk: Buffer) => chunks.push(chunk));
+      res.on("end", () => done(null, Buffer.concat(chunks)));
+    });
+    const lines = gunzipSync(exported.body as Buffer).toString("utf8").trim().split("\n");
+    expect(lines).toHaveLength(2);
+    expect(JSON.parse(lines[0]!)).toMatchObject({ documents: { PRAWO_UCHYLONE: 1 } });
+    first.close();
+    const file = fs.readFileSync(first.file);
+
+    for (const [type, body] of [["application/gzip", exported.body as Buffer], ["application/gzip", gzipSync(file)], ["application/x-ndjson", file]] as const) {
+      const next = new LawHistory(temp("lex-pkg-law-b-"), offline);
+      setLawHistory(next);
+      const loaded = await load(type, body);
+      expect(loaded.status).toBe(200);
+      expect(loaded.body).toMatchObject({ imported: 1, skipped: 0, sources: { PRAWO_UCHYLONE: 1 }, server: { repealedLaw: 1 } });
+      expect(next.record("DU/1999/7")!.articles["1"]).toBe("Art. 1. Tekst testowy.");
+      expect((await load(type, body)).body).toMatchObject({ imported: 0, skipped: 1 });
+      expect(fs.readdirSync(next.directory).filter((name) => name.includes("import"))).toEqual([]);
+      next.close();
+    }
+    setLawHistory(null);
+    const none = await load("application/gzip", gzipSync(file));
+    expect(none.status).toBe(400);
+  });
+
+  it("damaged or empty uploads are refused without stopping the program", async () => {
+    for (const body of [Buffer.from("nie gzip"), gzipSync(""), gzipSync("SQLite format 3\0uszkodzony")]) {
+      const reply = await request(app).post("/api/case-law/import").set("Authorization", "Bearer admin").set("Content-Type", "application/gzip").send(body);
+      expect(reply.status).toBe(400);
+    }
   });
 
   it("a file that is not a package is refused", async () => {

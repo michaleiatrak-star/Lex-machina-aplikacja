@@ -1,3 +1,4 @@
+import { lawHistory } from "./law-history.js";
 import { nsaProgress, nsaState, runNsaFile } from "./case-law-nsa-file.js";
 import { userWork } from "./user-work.js";
 import { sharedSemanticIndex } from "./case-law-semantic.js";
@@ -4471,9 +4472,12 @@ export function caseLawSyncStatus(): {
   sources: CaseLawSourceStatus[];
   notBulk: typeof CASE_LAW_NOT_BULK;
   split: SplitStatus | null;
+  repealedLaw: number;
 } {
   const database = sharedCaseLawDatabase();
   return {
+    // Acts of the repealed law held here: in the package window beside the sources of rulings.
+    repealedLaw: lawHistory()?.held() ?? 0,
     active: syncActive,
     // The move of the documents stored before the split into the files of each kind (case-law-db.ts).
     split: database ? database.splitStatus() : null,
