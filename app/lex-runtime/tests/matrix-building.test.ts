@@ -66,6 +66,7 @@ describe("fact matrix: the model's reply", () => {
       "",
       async (system, user) => {
         if (/Etap 1/u.test(system)) return { text: '{"temat":"umowa","cechy":["data"],"dokumenty":["D02 — umowa"]}\n{"temat":"zapłata","cechy":["kwota"],"dokumenty":["D03 — pozew"]}', failure: "" };
+        if (/Etap 3/u.test(system)) return { text: "", failure: "" };
         asked.push(user);
         const day = /zawarta (\d) maja/u.exec(user)![1];
         return { text: `{"temat":"umowa","cecha":"data","wartosc":"${day}.05.2025","cytat":"zawarta ${day} maja 2025"}`, failure: "" };
