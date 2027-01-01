@@ -24,6 +24,12 @@ describe("a quote followed by its statute is not a case-document quote (contract
     expect(processDocumentCitationMarkers(row("Twierdzenie powódki"), [contract as never]).text).toContain(QUOTE_UNSOURCED_MARKER);
   });
 
+  it("the answer foreseen to an attacked fragment is no quote; an answer in another table is checked", () => {
+    const table = (first: string) => `Umowę podpisała pozwana.\n| ${first} | Odpowiedź przeciwnika | Obrona |\n|---|---|---|\n| II.4 umowy | „To grzecznościowy list, a nie uznanie długu” | Brak dowodu |`;
+    expect(processDocumentCitationMarkers(table("Atakowany fragment"), [contract as never]).text).not.toContain(QUOTE_UNSOURCED_MARKER);
+    expect(processDocumentCitationMarkers(table("Pismo"), [contract as never]).text).toContain(QUOTE_UNSOURCED_MARKER);
+  });
+
   it("wording proposed for the pleading is no quote from the files", () => {
     for (const text of [
       "Oświadczenie pozwanego utrwalone w protokole, który powódka podpisała. W piśmie: „jak odnotowano w protokole oględzin”",
