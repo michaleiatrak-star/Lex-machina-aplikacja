@@ -1166,10 +1166,10 @@ export function LocalAiSetupPanel({
   const extended = Boolean(
     selected && contextTokens > selected.nativeContextWindow
   );
-  // Installation runs on Windows and on Macs with Apple Silicon (runtime:
+  // Installation runs on Windows, Macs with Apple Silicon and Linux x64 (runtime:
   // LOCAL_MODEL_PROVISIONING_PLATFORM_UNSUPPORTED elsewhere); elsewhere it is not offered.
   const provisioningSupported = data?.runtime.hardware?.platform
-    ? data.runtime.hardware.platform === "win32" || (data.runtime.hardware.platform === "darwin" && data.runtime.hardware.arch === "arm64")
+    ? data.runtime.hardware.platform === "win32" || (data.runtime.hardware.platform === "darwin" && data.runtime.hardware.arch === "arm64") || (data.runtime.hardware.platform === "linux" && data.runtime.hardware.arch === "x64")
     : !/Linux/i.test(typeof navigator !== "undefined" ? navigator.userAgent : "");
   const canProvision =
     provisioningSupported &&

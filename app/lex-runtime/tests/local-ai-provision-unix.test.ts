@@ -4,7 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAC_BACKEND, provisionLocalAiMacos } from "../src/local-ai-provision-macos.js";
+import { provisionLocalAiUnix } from "../src/local-ai-provision-unix.js";
+import { linuxGraphicsCards } from "../src/local-model-runtime.js";
+
+const MAC_BACKEND = "METAL_ARM64" as const;
 
 const sha = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 let dir = "";
@@ -60,17 +63,17 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-describe("provisionLocalAiMacos", () => {
+describe("provisionLocalAiUnix", () => {
   it("installs the Metal engine and the model, writes the config Windows writes", async () => {
     const model = Buffer.from("gguf model bytes");
     const { manifestPath, fetchImpl, fetched, localRoot } = setup(archive(engineTree), model);
     const progress: string[] = [];
-    const result = await provisionLocalAiMacos({
+    const result = await provisionLocalAiUnix({
       manifestPath,
       localRoot,
       modelId: "local/bielik",
       contextTokens: 64000,
-      backendMode: "AUTO",
+      backend: MAC_BACKEND, backendMode: "AUTO",
       fetchImpl,
       tar: "tar",
       onProgress: (item) => progress.push(`${item.phase}:${item.label}`)
@@ -88,14 +91,14 @@ describe("provisionLocalAiMacos", () => {
     expect(fetched).toHaveLength(2);
 
     // A second run (another context) keeps the engine and the verified model: nothing downloaded.
-    await provisionLocalAiMacos({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32000, backendMode: "AUTO", fetchImpl, tar: "tar" });
+    await provisionLocalAiUnix({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32000, backend: MAC_BACKEND, backendMode: "AUTO", fetchImpl, tar: "tar" });
     expect(fetched).toHaveLength(2);
   });
 
   it("refuses a model whose checksum differs and keeps no partial file", async () => {
     const { manifestPath, fetchImpl, localRoot } = setup(archive(engineTree), Buffer.from("tampered"), "0".repeat(64));
     await expect(
-      provisionLocalAiMacos({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32000, backendMode: "AUTO", fetchImpl, tar: "tar" })
+      provisionLocalAiUnix({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32000, backend: MAC_BACKEND, backendMode: "AUTO", fetchImpl, tar: "tar" })
     ).rejects.toThrow(/LOCAL_LLM_HASH_MISMATCH:model:local\/bielik/u);
     expect(fs.readdirSync(path.join(localRoot, "models"))).toEqual([]);
     expect(fs.existsSync(path.join(localRoot, "config.json"))).toBe(false);
@@ -108,7 +111,7 @@ describe("provisionLocalAiMacos", () => {
     });
     const { manifestPath, fetchImpl, localRoot } = setup(engine, Buffer.from("m"));
     await expect(
-      provisionLocalAiMacos({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32000, backendMode: "AUTO", fetchImpl, tar: "tar" })
+      provisionLocalAiUnix({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32000, backend: MAC_BACKEND, backendMode: "AUTO", fetchImpl, tar: "tar" })
     ).rejects.toThrow(/LOCAL_LLM_ENGINE_ARCHIVE_UNSAFE/u);
     expect(fs.existsSync(path.join(localRoot, "engine", "llama", "b1", MAC_BACKEND))).toBe(false);
   });
@@ -116,10 +119,35 @@ describe("provisionLocalAiMacos", () => {
   it("checks the context against the model and the policy", async () => {
     const { manifestPath, fetchImpl, localRoot } = setup(archive(engineTree), Buffer.from("m"));
     await expect(
-      provisionLocalAiMacos({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32500, backendMode: "AUTO", fetchImpl, tar: "tar" })
+      provisionLocalAiUnix({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32500, backend: MAC_BACKEND, backendMode: "AUTO", fetchImpl, tar: "tar" })
     ).rejects.toThrow(/LOCAL_LLM_CONTEXT_STEP_INVALID/u);
     await expect(
-      provisionLocalAiMacos({ manifestPath, localRoot, modelId: "local/other", contextTokens: 32000, backendMode: "AUTO", fetchImpl, tar: "tar" })
+      provisionLocalAiUnix({ manifestPath, localRoot, modelId: "local/other", contextTokens: 32000, backend: MAC_BACKEND, backendMode: "AUTO", fetchImpl, tar: "tar" })
     ).rejects.toThrow(/LOCAL_LLM_MODEL_UNKNOWN/u);
+  });
+
+  it("Linux: the same archive runs on the card or on the processor alone", async () => {
+    const { manifestPath, fetchImpl, localRoot } = setup(archive(engineTree), Buffer.from("gguf"));
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const [engine] = manifest.runtime.llamaCpp.backends;
+    manifest.runtime.llamaCpp.backends = [{ ...engine, id: "VULKAN_X64", gpuOffload: true }, { ...engine, id: "CPU_X64_PORTABLE", gpuOffload: false }];
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+    for (const [backend, layers, gpuOffload] of [["VULKAN_X64", "999", true], ["CPU_X64_PORTABLE", "0", false]] as const) {
+      const { configPath } = await provisionLocalAiUnix({ manifestPath, localRoot, modelId: "local/bielik", contextTokens: 32000, backend, backendMode: "AUTO", fetchImpl, tar: "tar" });
+      const { engine: written } = JSON.parse(fs.readFileSync(configPath, "utf8"));
+      expect(written).toMatchObject({ backend, gpuOffload });
+      expect(written.launchArgs).toEqual(expect.arrayContaining(["--n-gpu-layers", layers]));
+    }
+  });
+
+  it("Linux: names the cards of the known vendors and nothing without one", () => {
+    const card = path.join(dir, "drm", "renderD128", "device");
+    fs.mkdirSync(card, { recursive: true });
+    fs.writeFileSync(path.join(card, "vendor"), "0x1002\n");
+    fs.writeFileSync(path.join(card, "device"), "0x744c\n");
+    expect(linuxGraphicsCards(path.join(dir, "drm"))).toEqual([{ name: "AMD GPU (0x744c)" }]);
+    fs.writeFileSync(path.join(card, "vendor"), "0x1af4\n");
+    expect(linuxGraphicsCards(path.join(dir, "drm"))).toEqual([]);
+    expect(linuxGraphicsCards(path.join(dir, "missing"))).toEqual([]);
   });
 });

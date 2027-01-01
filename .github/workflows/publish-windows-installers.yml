@@ -12,6 +12,7 @@ on:
       - ".github/workflows/offline-windows-installer.yml"
       - ".github/workflows/publish-windows-installers.yml"
       - ".github/workflows/macos-installer.yml"
+      - ".github/workflows/linux-installer.yml"
   workflow_dispatch:
 
 permissions:
@@ -34,6 +35,7 @@ jobs:
       version: ${{ steps.read.outputs.version }}
       released: ${{ steps.read.outputs.released }}
       offline: ${{ steps.read.outputs.offline }}
+      linux_missing: ${{ steps.read.outputs.linux_missing }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # A skill update pushed to main after the release: validation runs, the installers are not rebuilt.
@@ -48,6 +50,11 @@ jobs:
           echo "offline=$RELEASE_OFFLINE_INSTALLER" >> "$GITHUB_OUTPUT"
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "released=true" >> "$GITHUB_OUTPUT"
+            # A release published before its Linux package existed gets the package added.
+            names="$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            if ! grep -qxF "Lex-Machina-$version-Linux-x64.deb" <<<"$names"; then
+              echo "linux_missing=true" >> "$GITHUB_OUTPUT"
+            fi
             echo "::notice::v$version already published; installers are not rebuilt (bump applicationVersion for a new release)."
           else
             echo "released=false" >> "$GITHUB_OUTPUT"
@@ -182,6 +189,56 @@ jobs:
       core_law_seed: true
     secrets: inherit
 
+  linux:
+    needs: [version, core_law_seed]
+    if: ${{ !cancelled() && needs.version.outputs.released != 'true' }}
+    uses: ./.github/workflows/linux-installer.yml
+    with:
+      asset_name: Lex-Machina-${{ needs.version.outputs.version }}-Linux-x64.deb
+      core_law_seed: true
+    secrets: inherit
+
+  # The Linux package for a release already published without one (built with that release's ELI copy).
+  linux_addition:
+    needs: version
+    if: ${{ needs.version.outputs.released == 'true' && needs.version.outputs.linux_missing == 'true' }}
+    uses: ./.github/workflows/linux-installer.yml
+    with:
+      asset_name: Lex-Machina-${{ needs.version.outputs.version }}-Linux-x64.deb
+      core_law_seed_release: v${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  add_linux:
+    name: Add the accepted Linux installer to the published release
+    needs: [version, linux_addition]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: LexMachina-Linux-Installer
+          path: linux
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
+          NAME: Lex-Machina-${{ needs.version.outputs.version }}-Linux-x64.deb
+        run: |
+          set -euo pipefail
+          expected="$(awk -F= '$1=="sha256"{print $2}' linux/SHA256.txt | tr -d '\r\n ')"
+          [[ -f "linux/$NAME" && "$(sha256sum "linux/$NAME" | awk '{print $1}')" == "$expected" ]] || { echo "RELEASE_LINUX_HASH_MISMATCH:$NAME" >&2; exit 1; }
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir sums
+          grep -vF "  $NAME" sums/SHA256SUMS.txt > sums/new.txt || true
+          printf '%s  %s\n' "$expected" "$NAME" >> sums/new.txt
+          mv sums/new.txt sums/SHA256SUMS.txt
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          if ! grep -qF "$NAME" notes.md; then
+            printf '\n### Linux\n\n`%s`: pakiet dla systemów Debian i Ubuntu (x86-64, od Ubuntu 22.04 i Debiana 12). Instalacja: `sudo apt install ./%s`. Pozostałe składniki (ok. 2 GB) aplikacja pobiera przy pierwszym uruchomieniu.\n' "$NAME" "$NAME" >> notes.md
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "linux/$NAME" sums/SHA256SUMS.txt
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+
   runtime:
     uses: ./.github/workflows/lex-runtime.yml
     # Release 0.1.20 only (user's decision): sn.pl search (snproxy) answers HTTP 403
@@ -222,6 +279,7 @@ jobs:
       - offline
       - macos
       - macos_offline
+      - linux
       - law_history
     # A skipped offline build (RELEASE_OFFLINE_INSTALLER) does not hold the release back;
     # every other job must have passed.
@@ -232,6 +290,7 @@ jobs:
           needs.structural_audit.result == 'success' &&
           needs.online.result == 'success' &&
           needs.macos.result == 'success' &&
+          needs.linux.result == 'success' &&
           (needs.offline.result == 'success' ||
            (needs.offline.result == 'skipped' && needs.version.outputs.offline != 'true')) &&
           (needs.macos_offline.result == 'success' ||
@@ -282,6 +341,12 @@ jobs:
         with:
           name: LexMachina-macOS-Online-Installer
           path: release-input/macos
+
+      - name: Download accepted Linux installer
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: LexMachina-Linux-Installer
+          path: release-input/linux
 
       - name: Download accepted macOS offline installer
         if: needs.version.outputs.offline == 'true'
@@ -383,6 +448,15 @@ jobs:
             summed+=("$mac_offline_out")
           fi
 
+          linux_name="Lex-Machina-${version}-Linux-x64.deb"
+          linux_expected="$(awk -F= '$1=="sha256"{print $2}' release-input/linux/SHA256.txt | tr -d '\r\n ')"
+          if [[ ! -f "release-input/linux/$linux_name" || "$(sha256sum "release-input/linux/$linux_name" | awk '{print $1}')" != "$linux_expected" ]]; then
+            echo "RELEASE_LINUX_HASH_MISMATCH:$linux_name" >&2
+            exit 1
+          fi
+          cp "release-input/linux/$linux_name" "$out/$linux_name"
+          summed+=("$linux_name")
+
           # The ELI copy shipped in the installers, for the next release to update instead of rebuilding.
           if [[ -f release-input/core-law-seed/core-law-seed.zip ]]; then
             cp release-input/core-law-seed/core-law-seed.zip "$out/core-law-seed.zip"
@@ -421,12 +495,14 @@ jobs:
           cat > release-assets/RELEASE-NOTES.md <<'EOF'
           ## Lex Machina installers
 
-          This release contains the Windows online and offline installers and the macOS (Apple silicon) online and offline packages:
+          This release contains the Windows online and offline installers, the macOS (Apple silicon) online and offline packages and the Linux package:
 
           - **Online** — small core installer; downloads and verifies missing runtime components during installation.
           - **Offline** — standalone installer with the complete core runtime bundle for a network-blocked installation.
           - **macOS (Apple silicon) online** — `.pkg`; downloads and verifies the runtime components during installation (internet required, about 2 GB).
           - **macOS (Apple silicon) offline** — `Mac-arm64-Offline.pkg`; all runtime components inside, for an installation without network.
+
+          - **Linux (x86-64)**: `Linux-x64.deb` for Debian and Ubuntu (Ubuntu 22.04 / Debian 12 or newer); install with `sudo apt install ./<file>.deb`. The application downloads the remaining components (about 2 GB) at the first start; a newer version is installed the same way.
 
           The in-app update always uses the online installer of the platform.
 
@@ -446,7 +522,7 @@ jobs:
           EOF
           if [[ "$OFFLINE" != "true" ]]; then
             sed -i \
-              -e 's/^This release contains the Windows online and offline installers and the macOS (Apple silicon) online and offline packages:$/This release contains the Windows online installer and the macOS online package (no offline installers in this release):/' \
+              -e 's/^This release contains the Windows online and offline installers, the macOS (Apple silicon) online and offline packages and the Linux package:$/This release contains the Windows online installer, the macOS online package and the Linux package (no offline installers in this release):/' \
               -e '/^- \*\*Offline\*\*/d' \
               -e '/^- \*\*macOS (Apple silicon) offline\*\*/d' \
               -e 's/not\*\* bundled into either installer/not** bundled into the installers/' \
@@ -510,6 +586,7 @@ jobs:
             --latest \
             release-assets/*.exe \
             release-assets/*.pkg \
+            release-assets/*.deb \
             release-assets/SHA256-ONLINE.txt \
             "${offline_receipt[@]}" \
             "${seed[@]}" \

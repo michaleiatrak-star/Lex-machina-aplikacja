@@ -1,6 +1,15 @@
-//! Preparation runs before the runtime, so its UI also works on a clean Mac.
+//! macOS and Linux: preparation runs before the runtime, so its UI also works on a clean system.
 use std::{path::Path, sync::{Arc, Mutex, atomic::{AtomicI32, Ordering}}, process::{Command, Stdio}};
 use tauri::Manager;
+
+#[cfg(target_os = "macos")]
+const COMPONENTS: &str = "Library/Application Support/LexMachina/runtime";
+#[cfg(not(target_os = "macos"))]
+const COMPONENTS: &str = ".local/share/LexMachina/runtime";
+#[cfg(target_os = "macos")]
+const BOOTSTRAP: &str = "bootstrap/macos-online-bootstrap.sh";
+#[cfg(not(target_os = "macos"))]
+const BOOTSTRAP: &str = "bootstrap/linux-online-bootstrap.sh";
 
 #[derive(Default)]
 pub struct SetupState {
@@ -9,7 +18,7 @@ pub struct SetupState {
 }
 fn root() -> std::path::PathBuf {
     std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default()
-        .join("Library/Application Support/LexMachina/runtime")
+        .join(COMPONENTS)
 }
 fn read(path: &Path) -> serde_json::Value {
     std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(serde_json::Value::Null)
@@ -20,7 +29,7 @@ pub fn needed(resource: &Path) -> bool { needed_at(resource, &root()) }
 pub fn ready(resource: &Path) -> bool { !needed(resource) && !root().join(".setup-lock").exists() }
 fn needed_at(resource: &Path, components: &Path) -> bool {
     let code = resource.join("runtime");
-    if !code.join("bootstrap/macos-online-bootstrap.sh").is_file() { return false; }
+    if !code.join(BOOTSTRAP).is_file() { return false; }
     let manifest = read(&code.join("release-source.json"));
     let lock = read(&components.join("component-lock.json"));
     manifest["applicationVersion"].as_str().is_none()
@@ -46,7 +55,7 @@ pub fn start(app: tauri::AppHandle, state: Arc<SetupState>) -> Result<(), String
     let _ = std::fs::remove_file(root().join("setup-progress.json"));
     use std::os::unix::process::CommandExt;
     let mut child = Command::new("/bin/bash")
-        .arg(code.join("bootstrap/macos-online-bootstrap.sh")).arg(&code).arg(root())
+        .arg(code.join(BOOTSTRAP)).arg(&code).arg(root())
         .process_group(0).stdin(Stdio::null()).stdout(log).stderr(err)
         .spawn().map_err(|e| e.to_string())?;
     state.pid.store(child.id() as i32, Ordering::SeqCst);
@@ -82,7 +91,7 @@ mod tests {
         let resource = base.join("resources");
         let components = base.join("components");
         std::fs::create_dir_all(resource.join("runtime/bootstrap")).unwrap();
-        std::fs::write(resource.join("runtime/bootstrap/macos-online-bootstrap.sh"), "").unwrap();
+        std::fs::write(resource.join("runtime").join(BOOTSTRAP), "").unwrap();
         std::fs::write(resource.join("runtime/release-source.json"), r#"{"applicationVersion":"0.1.70"}"#).unwrap();
         assert!(needed_at(&resource, &components));
         std::fs::create_dir_all(components.join("node/bin")).unwrap();

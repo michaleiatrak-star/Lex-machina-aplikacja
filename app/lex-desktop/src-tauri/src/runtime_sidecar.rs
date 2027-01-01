@@ -33,8 +33,8 @@ fn runtime_root() -> Result<PathBuf, String> {
 
 /// Downloaded components (node, python, models, component lock). On Windows they
 /// live next to the code in the install directory; on macOS the code is inside
-/// the signed app bundle, so the online bootstrap puts them in the user's
-/// Application Support directory instead.
+/// the signed app bundle and on Linux in /usr/lib, so the online bootstrap puts them in the user's
+/// own data directory instead.
 fn components_root(code_root: &Path) -> PathBuf {
     if let Some(configured) = env::var_os("LEX_COMPONENTS_ROOT") {
         return PathBuf::from(configured);
@@ -47,6 +47,13 @@ fn components_root(code_root: &Path) -> PathBuf {
                 .join("Application Support")
                 .join("LexMachina")
                 .join("runtime");
+        }
+    }
+    // Linux: the code is in /usr/lib, installed by the system's package manager.
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(home) = env::var_os("HOME") {
+            return PathBuf::from(home).join(".local/share/LexMachina/runtime");
         }
     }
     code_root.to_path_buf()

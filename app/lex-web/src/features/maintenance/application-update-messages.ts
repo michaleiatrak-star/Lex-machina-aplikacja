@@ -75,7 +75,7 @@ export function friendlyError(error: unknown): string {
     code.includes("APPLICATION_UPDATE_MANUAL_INSTALL_REQUIRED") ||
     code.includes("APPLICATION_UPDATE_PLATFORM_UNSUPPORTED")
   ) {
-    return t("Aplikację aktualizuje się instalatorem ze strony wydania: pobierz najnowszy instalator Lex Machina (Windows: Online-x64-Setup.exe, macOS: .pkg) i uruchom go (dane i ustawienia zostają).");
+    return t("Aplikację aktualizuje się instalatorem ze strony wydania: pobierz najnowszy instalator Lex Machina (Windows: Online-x64-Setup.exe, macOS: .pkg, Linux: .deb) i uruchom go (dane i ustawienia zostają).");
   }
   if (code === "APPLICATION_UPDATE_NOT_AVAILABLE") {
     return t("Brak nowszej wersji programu do pobrania.");
@@ -96,6 +96,8 @@ export function applicationUpdateError(problem: unknown): string {
 export function manualUpdateInstruction(userAgent: string): string {
   return /Mac OS X|Macintosh/i.test(userAgent)
     ? t("Otworzono stronę wydania w przeglądarce: pobierz plik .pkg dla macOS (Apple silicon) i uruchom go. Dane i ustawienia zostają.")
+    : /Linux/i.test(userAgent)
+    ? t("Otworzono stronę wydania w przeglądarce: pobierz plik .deb dla Linuksa i zainstaluj go. Dane i ustawienia zostają.")
     : t("Na stronie wydania pobierz instalator Online-x64-Setup.exe dla Windows i uruchom go. Dane i ustawienia zostają.");
 }
 
