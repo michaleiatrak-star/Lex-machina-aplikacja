@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
 import { RIO_CITY_SEEDS } from "./case-law-rio-seeds.js";
 import { lettersLost, repairEncoding } from "./case-law-text-repair.js";
-import { authoritySignature, pageContentText, pagesWithoutText, rioAdapter, RPO_HOST, rpoAdapter, rpoLetterMissing, rulingDate, runAdapter, sejmAdapter, type SyncFetch } from "./case-law-sync.js";
+import { authoritySignature, pageContentText, pagesWithoutText, rioAdapter, RPO_HOST, rpoAdapter, rpoLetterMissing, rulingDate, runAdapter, sejmAdapter, SyncContext, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
 vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
@@ -132,5 +132,17 @@ describe("a document's whole text, not a part of its page (user 2027-01-01)", ()
     const inside = `https://bip-api.olsztyn.rio.gov.pl/api/attachments/0a1b-22#${encodeURIComponent("Uchwały/101_2026.docx")}`;
     expect(db.has("RIO", inside)).toBe(true);
     expect(asked.filter((url) => url.endsWith("0a1b-22"))).toHaveLength(1);
+  });
+
+  it("cookies that multiply with every page do not end the walk", async () => {
+    let visit = 0;
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      const cookie = (init.headers as Record<string, string>).cookie ?? "";
+      if (cookie.length > 8_000) return new Response("", { status: 400 });
+      visit += 1;
+      return new Response("<p>strona</p>", { headers: [["content-type", "text/html"], ...Array.from({ length: 20 }, (_, n): [string, string] => ["set-cookie", `licznik_${visit}_${n}=1798930237; path=/`])] });
+    }) as SyncFetch;
+    const ctx = new SyncContext(database(), fetcher, 100, 0, now, null);
+    for (let n = 0; n < 40; n += 1) expect(await ctx.html(`https://bip.example.pl/${n}`)).toContain("strona");
   });
 });

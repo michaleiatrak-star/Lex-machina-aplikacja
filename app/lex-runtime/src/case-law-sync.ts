@@ -100,12 +100,18 @@ export const DISK_SILENT = "DISK_SILENT: dysk z bazą orzeczeń nie odpowiada pr
  */
 const turnMs = () => Number(process.env.LEX_CASE_LAW_TURN_MS) || 10 * 60_000;
 
+const COOKIES_MAX = 4_000;
+
 /**
  * How long one answer is waited for and how often asked again. eureka.mf.gov.pl answers within two seconds or not at
  * all (2026-12-29: 14 of 30 requests got nothing, the rest 0.2-1.7 s): 90 s for each of them, and three in a row
  * ended the run.
  */
-const PATIENCE: Record<string, { answerMs: number; retries: number }> = { "eureka.mf.gov.pl": { answerMs: 15_000, retries: 7 } };
+const PATIENCE: Record<string, { answerMs: number; retries: number }> = {
+  "eureka.mf.gov.pl": { answerMs: 15_000, retries: 7 },
+  // Drops about three connections in four, whatever the pace (15 requests 1-12 s apart, 2027-01-01).
+  "bip.lodz.rio.gov.pl": { answerMs: 60_000, retries: 9 }
+};
 
 /** An interface made for programs, one request at a time: 80 in a row at this pace answered without a refusal (2027-01-01). */
 const HOST_GAP_MS: Record<string, number> = { [SP_API_HOST]: 300 };
@@ -227,6 +233,9 @@ export class SyncContext {
       this.lastHost = host;
       const jar = this.jars.get(host) ?? new Map<string, string>();
       this.jars.set(host, jar);
+      // A site whose every answer adds cookies named after the last ones (RIO Rzeszów: 3, 6, 13...) refuses its own
+      // header at the twentieth page (HTTP 400): a new visit begins before that.
+      if ([...jar].reduce((size, [name, value]) => size + name.length + value.length + 3, 0) > COOKIES_MAX) jar.clear();
       const response = await this.fetchRetrying(target, {
         ...request,
         redirect: "manual",
