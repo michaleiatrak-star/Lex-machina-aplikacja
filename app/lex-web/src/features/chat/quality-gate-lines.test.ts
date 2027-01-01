@@ -300,4 +300,10 @@ describe("kody kroków i trybów oceny dowodów", () => {
     expect(withoutQualityGateLines("## 7. Relacje\nTreść.\n\n## 8. Bramki\n**CN-GATE:** czasowy – tak\n\n## 9. Założenia\nZ-1.")).not.toContain("Bramki");
     expect(withoutQualityGateLines("## 7. Relacje\n### Umowa\nTreść.\n**CN-GATE:** tak")).toContain("## 7. Relacje\n### Umowa");
   });
+
+  it("leaves out the list of a REM line that is left out, and keeps the next one", () => {
+    const shown = withoutQualityGateLines("**REM-GATE**\n- **REM-0:** przepisy odczytane u źródła\n- **REM-1:** roszczenia i warianty:\n  - Sąd uzna karę → żądanie zmniejszenia\n- **REM-4:** kara: PEŁNA");
+    expect(shown).not.toContain("Sąd uzna karę");
+    expect(shown).toContain("Pokrycie źródłami");
+  });
 });

@@ -235,7 +235,15 @@ function plainRemBlockLine(line: string): string {
 export function plainRemGate(lines: string[]): string[] {
   const out: string[] = [];
   let inBlock = false;
+  // Indent of a REM line left out: its own list goes with it, else "Sąd uzna karę → …" stood with no heading of its own
+  // (live court analysis 2026-12-31).
+  let dropped = -1;
+  const indent = (line: string) => /^\s*/u.exec(line)![0].length;
   for (const line of lines) {
+    if (dropped >= 0) {
+      if (line.trim() && indent(line) > dropped && !REM_LABEL.test(line)) continue;
+      dropped = -1;
+    }
     if (REM_HEADING.test(line)) {
       inBlock = true;
       out.push(`**${t("Braki i pokrycie źródłami")}**`);
@@ -250,6 +258,7 @@ export function plainRemGate(lines: string[]): string[] {
     }
     const plain = plainRemLine(line);
     if (plain !== null) out.push(plainRemBlockLine(plain));
+    else dropped = indent(line);
   }
   // A block whose lines all went leaves no heading.
   const heading = `**${t("Braki i pokrycie źródłami")}**`;
