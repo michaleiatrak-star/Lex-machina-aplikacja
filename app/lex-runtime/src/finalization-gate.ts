@@ -432,7 +432,7 @@ const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|
 const abbreviationKey = (value: string): string => value.replace(/[.\s]/gu, "").toLocaleLowerCase("pl");
 
 // "ustawy z dnia 8 marca 2013 r. o przeciwdziałaniu …": the act's full name, up to the bracket or the end of the phrase.
-const ACT_IN_FULL = /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?(\d{1,2}\s+\p{L}+\s+\d{4})\s*r?\.?\s+)?(o\s+[^().,;:|\n]{6,200}?)\s*(?=[().,;:|\n]|$|\s(?:i|oraz|lub|a\s+także|w\s+z\p{L}+)\s+(?:art|§|ustaw|Kodeks))/gu;
+const ACT_IN_FULL = /(?<![\p{L}])[Uu]staw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?(\d{1,2}\s+\p{L}+\s+\d{4})\s*r?\.?\s+)?(o\s+[^().,;:|\n]{6,200}?)\s*(?=[().,;:|\n]|$|\s(?:i|oraz|lub|a\s+także|w\s+z\p{L}+)\s+(?:art|§|ustaw|Kodeks))/gu;
 // After an article (and its units): "tej ustawy", "tejże ustawy", or the act by its date alone.
 const ACT_REFERRED = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}])|\s*(?:,|i|oraz|lub)\s*\d+[a-z]?(?![\p{L}\d]))*\s*(?:(?:(?:tej(?:że)?|powołanej|wskazanej)\s+ustawy(?!\s+(?:z\s|o\s))|(?:wyżej\s+|ww\.\s*)(?:powołanej|wskazanej|wymienionej|przywołanej|cytowanej)\s+ustawy|ustawy\s+(?:powołanej|wskazanej|wymienionej|przywołanej|cytowanej)\s+(?:(na\s+(?:wstępie|początku))|wyżej|powyżej))|ustawy\s+z\s+(?:dnia\s+)?(\d{1,2}\s+\p{L}+\s+\d{4})(?!\s*(?:r\b\.?\s*)?(?:o|Prawo|Kodeks|Ordynacja|[–—-])(?![\p{L}])))/u;
 
@@ -1219,9 +1219,10 @@ const EU_ACT = /^(dyrektyw|rozporządze)\p{L}*\s[^]*?(\d+\/\d+)/u;
  * line, is that provision (it is not marked unverified again). Only one such record.
  */
 function namedActRecord(ledger: VerificationLedger, written: DetectedLegalReference): VerificationRecord | undefined {
-  // "art. 7 UTH" read as "art. 7 ustawy o …" (definedAbbreviations): the title counts as on the line.
+  // "art. 7 UTH" read as "art. 7 ustawy o …" (definedAbbreviations): the title counts as on the line. Only that title: another
+  // statute the line also names is not the one cited ("… Ustawa o radcach prawnych też je ma: art. 4 tej ustawy").
   const title = / ustawy o .+$/u.exec(written.claim)?.[0];
-  const reference = title && written.span ? { ...written, claim: written.claim.slice(0, -title.length), lineText: `${written.lineText} ${title}` } : written;
+  const reference = title && written.span ? { ...written, claim: written.claim.slice(0, -title.length), lineText: `${written.claim.slice(0, -title.length)}${title}` } : written;
   if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return undefined;
   const acronyms = lineAcronyms(reference.lineText);
   if (!namesOtherAct(reference.lineText) && acronyms.size === 0) return undefined;
@@ -1668,6 +1669,10 @@ export class FinalizationGate {
         const euMarker = euRecord?.status === "VERIFIED" ? expectedVerificationMarker(euRecord) : null;
         if (euMarker) allowedLineMarkers.add(euMarker);
         for (const marker of verifiedMarkersOf(ledger, candidate.claim)) allowedLineMarkers.add(marker);
+        // "art. 4 pkt 1" resting on the article read under its act's name: that article's marker is the line's own.
+        const unit = namesOtherAct(candidate.lineText) ? undefined : bareUnitRecord(ledger, candidate);
+        const unitMarker = unit && expectedVerificationMarker(unit);
+        if (unitMarker) allowedLineMarkers.add(unitMarker);
       }
       // Wyliczenie "art. 233 i 234 KK": znacznik drugiego przepisu też należy do wiersza.
       for (const claim of statuteClaimsInLine(reference.lineText)) {

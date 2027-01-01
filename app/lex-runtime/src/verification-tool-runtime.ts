@@ -104,6 +104,22 @@ export function claimOfAct(claim: string, act: string): string {
   return /^(?:ustawy|prawa|rozporządzenia)\s/iu.test(genitive) ? `${claim} ${genitive}` : claim;
 }
 
+/**
+ * The act asked for by its address ("DU/2023/1790", "Dz.U. 2023 poz. 1790"), under its registered title: "ustawa o
+ * przeciwdziałaniu …". Recorded as bare "art. 4", it put ✅ at art. 4 of the GDPR (corrected contract, live run 2027-01-01).
+ * A code or a "Prawo …" title is left to its abbreviation.
+ */
+export function actNameOfTitle(title: string): string | null {
+  const consolidated = /jednolitego\s+tekstu\s+((?:ustawy|rozporządzenia)\s.+)$/iu.exec(title)?.[1];
+  const name = (consolidated ?? title)
+    .replace(/^\s*Ustawa(?=\s)/iu, "ustawy")
+    .replace(/^\s*Rozporządzenie(?=\s)/iu, "rozporządzenia")
+    .replace(/\s+z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s+r\.(?=\s)/u, "")
+    .replace(/\s*\((?:t\.\s*j\.|tekst\s+jedn)[^)]*\)\s*$/iu, "")
+    .trim();
+  return /^(?:ustawy\s+o\s|rozporządzenia\s.*w\s+sprawie\s)/u.test(name) ? name : null;
+}
+
 /** The single checks behind a call that names several provisions of one act; null for an ordinary call. */
 export function provisionCalls(call: NormalizedToolCall): NormalizedToolCall[] | null {
   if (call.name !== TOOL_NAME || !Array.isArray(call.input.claims)) return null;
@@ -2790,6 +2806,12 @@ export class LegalVerificationToolRuntime {
           ? call.input.act.trim()
           : "";
       if (typeof call.input.claim === "string" && actInput) call.input.claim = claimOfAct(call.input.claim.trim(), actInput);
+      if (typeof call.input.claim === "string" && /^(?:DU|MP)\/\d{4}\/\d+$|\bpoz\.?\s*\d/iu.test(actInput)) {
+        const eli = this.coreLaw?.resolve(actInput)?.eli;
+        const title = eli ? this.coreLaw?.summary(eli)?.title : undefined;
+        const named = title ? actNameOfTitle(title) : null;
+        if (named) call.input.claim = claimOfAct(call.input.claim, named);
+      }
       // asOf today or later (a letter's or regulation's effective date) is no past state: the
       // current wording, whose changes not yet in force the check reports (pendingWording).
       // Before, such a call was DENIED (AS_OF_MUST_BE_A_PAST_ISO_DATE) and the provision stayed
