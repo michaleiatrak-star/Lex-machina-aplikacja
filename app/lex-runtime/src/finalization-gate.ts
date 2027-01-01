@@ -1957,6 +1957,9 @@ export class FinalizationGate {
         if (demanded.has(amount.key) && !statutory && /(?<![\p{L}])termin\p{L}*\s+(?:to\s+|wynosi\s+)?\**$/iu.test(before) && statuteClaimsInLine(before).length === 0) continue;
         if (!statutory && statuteClaimsInLine(sentence).length === 0 && /(?<![\p{L}])to\s+(?:\p{L}+\s+){0,2}propozycj/iu.test(sentence)) continue;
         if (!ownProvision && !/ustawow/iu.test(lineText.replace(/(?<![\p{L}])nie\s+(?:jest\s+)?(?:to\s+)?(?:termin\p{L}*\s+)?ustawow\p{L}*/giu, "")) && SET_BY_SENDER.test(lineText.slice(0, amount.start))) continue;
+        // "Szansę, że kara odpadnie w całości, oceniam na około 70%": the answer's own forecast, no rate of the law
+        // (live court analysis 2027-01-01).
+        if (amount.key.endsWith("P") && !statutory && statuteClaimsInLine(sentence).length === 0 && /(?<![\p{L}])(?:szans|prawdopodobieńst)\p{L}*[^%;|]{0,200}$/iu.test(before.replace(/\d+(?:,\d+)?\s*%/gu, ""))) continue;
         const reference: DetectedLegalReference = { claim: amount.text, kind: "amount", line: index + 1, lineText };
         // A comparison table names the provision in the column's heading ("| Zagrożenie | … | do 2 lat |" under
         // "art. 238 KK"): the rows above it are about other provisions (live test 2026-12-22).

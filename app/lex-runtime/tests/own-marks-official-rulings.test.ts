@@ -34,3 +34,12 @@ describe("a term that introduces the provisions listed below it", () => {
     expect(open("90 dni")).toHaveLength(1);
   });
 });
+
+describe("the answer's own forecast in percent", () => {
+  const open = (line: string) => new FinalizationGate().evaluate(line, new VerificationLedger()).findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.reference.claim);
+  it("is no rate of the law; a rate beside a provision or without a chance still is", () => {
+    expect(open("Szansę, że kara odpadnie w całości, oceniam na około 70%, a szansę na pełną kwotę na około 45%.")).toEqual([]);
+    expect(open("Szansa wygranej jest duża. Stawka odsetek wynosi 11,25% w skali roku.")).toHaveLength(1);
+    expect(open("Szansa na odsetki ustawowe w wysokości 11,25% jest duża.")).toHaveLength(1);
+  });
+});
