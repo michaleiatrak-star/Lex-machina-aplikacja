@@ -21,7 +21,9 @@ import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-s
 import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { lenientGet, malformedHeader } from "./lenient-fetch.js";
-import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
+import { lettersLost, polishShare, repairEncoding } from "./case-law-text-repair.js";
+import { RIO_CITY_SEEDS } from "./case-law-rio-seeds.js";
+import { isIncompleteChain, missingIntermediates } from "./courts/tls-chain.js";
 import { threadWatch } from "./thread-held.js";
 import { CaseLawDatabase, caseLawDisk, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, sameRulingKind, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
 import { SAME_DOCUMENT_CONTAIN, duplicateProgress, textAgreement, type DuplicateCheck } from "./case-law-agreement.js";
@@ -71,15 +73,15 @@ export function runErrorText(error: unknown): string {
 const trustedIntermediates = new Set<string>();
 
 /**
- * The missing intermediate of a host added to the process's default trust list (the roots stay
+ * The missing intermediates of a host added to the process's default trust list (the roots stay
  * the only anchors: OpenSSL builds the chain up to a root it trusts). True when one was added.
  */
-async function trustIntermediateOf(host: string): Promise<boolean> {
-  const pem = await missingIntermediate(host).catch(() => null);
-  if (!pem) return false;
-  if (trustedIntermediates.has(pem)) return true;
-  trustedIntermediates.add(pem);
-  tls.setDefaultCACertificates([...tls.getCACertificates("default"), pem]);
+async function trustIntermediatesOf(host: string): Promise<boolean> {
+  const found = await missingIntermediates(host).catch(() => []);
+  if (!found.length) return false;
+  const fresh = found.filter((pem) => !trustedIntermediates.has(pem));
+  for (const pem of fresh) trustedIntermediates.add(pem);
+  if (fresh.length) tls.setDefaultCACertificates([...tls.getCACertificates("default"), ...fresh]);
   return true;
 }
 
@@ -278,7 +280,7 @@ export class SyncContext {
         // checked 2026-12-04: UNABLE_TO_VERIFY_LEAF_SIGNATURE; the journal was never read): the
         // intermediate is taken from the address its certificate names, as a browser does, and the
         // request is sent again, still verified against the system's roots (courts/tls-chain.ts).
-        if (attempt < 2 && isIncompleteChain(error) && (await trustIntermediateOf(new URL(target).hostname))) continue;
+        if (attempt < 2 && isIncompleteChain(error) && (await trustIntermediatesOf(new URL(target).hostname))) continue;
         if (malformedHeader(error) && (init.method ?? "GET") === "GET") {
           const response = await lenientGet(target, init.headers, init.signal ?? AbortSignal.timeout(90_000));
           this.lastActivity = Date.now();
@@ -1588,7 +1590,7 @@ export const snAdapter: SyncAdapter = {
 // posts); the seeds below are the pages found, checked 2026-11-14 (DR-12 mod-ustawa-odpowiedzialnosc-
 // dyscyplinarna-zawodow lists the chambers and which publish). A run reads a chamber's list pages and
 // fetches the rulings not held yet; the next chamber continues in the next run.
-type CrawlSeed = {
+export type CrawlSeed = {
   id: string; body: string; start: string; listing: RegExp | null; item: RegExp;
   // More start pages (search result pages), hosts the files are served from, the page limit of one pass.
   starts?: string[]; itemHosts?: string[]; pageLimit?: number;
@@ -1687,7 +1689,8 @@ const READ_AGAIN: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["KNF", "R
 const LONG_SCAN_MAX_PAGES = 1_000;
 
 function noteUnreadScan(db: CaseLawDatabase, card: Card): void {
-  if (!READ_AGAIN.has(card.source) || !card.url) return;
+  // A document inside an archive has no address of its own to be read again from.
+  if (!READ_AGAIN.has(card.source) || !card.url || card.url.includes("#")) return;
   const list = db.state<UnreadScans>(`${card.source}:UNREAD`) ?? {};
   if (list[card.sourceId] || Object.keys(list).length >= UNREAD_SCANS_MAX) return;
   db.saveState(`${card.source}:UNREAD`, { ...list, [card.sourceId]: { tries: 0, at: null } });
@@ -1696,7 +1699,7 @@ function noteUnreadScan(db: CaseLawDatabase, card: Card): void {
 /**
  * Numbers of the pages whose content is only in their picture: no text layer, or nothing in it but the running header
  * the other pages have too. URE's bulletin prints its header over the scanned annexes: 8 572 of 9 305 decisions passed
- * for read with 73 thousand such pages (2027-01-01).
+ * for read with 73 thousand such pages (2027-01-01). Or a layer that lost its letters (lettersLost).
  */
 export function pagesWithoutText(pages: string[]): number[] {
   const size = (text: string) => text.replace(/[\s\p{Pd}_.]+/gu, "").length;
@@ -1704,7 +1707,7 @@ export function pagesWithoutText(pages: string[]): number[] {
   const on = new Map<string, number>();
   for (const lines of linesOf) for (const line of new Set(lines)) on.set(line, (on.get(line) ?? 0) + 1);
   return pages.flatMap((page, index) => {
-    if (size(page) < 30) return [index + 1];
+    if (size(page) < 30 || lettersLost(page)) return [index + 1];
     // A longer page that repeats another is a second copy, not a header.
     if (size(page) > 400) return [];
     return size(linesOf[index]!.filter((line) => on.get(line) === 1).join("")) < 30 ? [index + 1] : [];
@@ -1725,7 +1728,7 @@ async function pdfText(ctx: SyncContext, data: Uint8Array, { maxPages = OCR_MAX_
   const extracted = await pdfExtractor.extract(data);
   const pages = extracted.pageTexts ?? [extracted.text];
   const scanned = pagesWithoutText(pages);
-  if (!scanned.length) return squeeze(pages.join("\n"));
+  if (!scanned.length) return squeeze(repairEncoding(pages.join("\n")));
   const key = `SCAN:${createHash("sha256").update(data).digest("hex").slice(0, 32)}`;
   const read: Record<number, string> = ctx.db.state<Record<number, string>>(key) ?? {};
   const todo = scanned.filter((page) => typeof read[page] !== "string");
@@ -1758,11 +1761,12 @@ async function pdfText(ctx: SyncContext, data: Uint8Array, { maxPages = OCR_MAX_
       clearInterval(working);
     }
   }
-  for (const page of scanned) if (typeof read[page] === "string") pages[page - 1] = read[page]!;
+  // A page with a layer of its own keeps it unless the picture gives more of the Polish letters (a page of figures).
+  for (const page of scanned) if (typeof read[page] === "string" && (!lettersLost(pages[page - 1]!) || polishShare(read[page]!) > polishShare(pages[page - 1]!))) pages[page - 1] = read[page]!;
   const unread = scanned.filter((page) => typeof read[page] !== "string").length;
   ctx.unreadPages += unread;
   if (!unread && Object.keys(read).length) ctx.db.saveState(key, null);
-  return squeeze(pages.join("\n"));
+  return squeeze(repairEncoding(pages.join("\n")));
 }
 
 /** An unreadable file costs the document that file's text; a computer without room for OCR ends the run instead. */
@@ -1946,6 +1950,30 @@ async function listingPage(ctx: SyncContext, source: CaseLawSource, page: string
   }
 }
 
+type ArchivedFile = { name: string; bytes: () => Buffer };
+/** A ZIP that holds documents (a year's resolutions in one file, Olsztyn 2026); null for anything else, a Word file too. */
+async function archivedFiles(response: Response): Promise<ArchivedFile[] | null> {
+  const data = new Uint8Array(await response.arrayBuffer());
+  if (data[0] !== 0x50 || data[1] !== 0x4b) return null;
+  const files = [...zipEntries(data)];
+  return files.some(({ name }) => name === "word/document.xml") ? null : files.filter(({ name }) => /\.(?:pdf|docx)$/iu.test(name));
+}
+const ARCHIVES_READ_MAX = 2_000;
+const archiveRead = (ctx: SyncContext, source: CaseLawSource, url: string): boolean => (ctx.db.state<string[]>(`${source}:ZIP`) ?? []).includes(url);
+/** Each document of an archive stored as its own; false when the run ended before the last one. */
+async function storeArchived(ctx: SyncContext, seed: CrawlSeed, url: string, files: ArchivedFile[], source: CaseLawSource): Promise<boolean> {
+  for (const { name, bytes } of files) {
+    if (!ctx.open) return false;
+    const id = `${url}#${encodeURIComponent(name)}`;
+    if (ctx.db.has(source, id)) continue;
+    const data = new Uint8Array(bytes());
+    const text = data[0] === 0x50 ? docxText(data) : await pdfText(ctx, data).catch(unlessDeferred);
+    storeDisciplinary(ctx, seed, id, squeeze(name.replace(/^.*\//u, "").replace(/\.\w+$/u, "").replace(/_/gu, " ")), text || null, source);
+  }
+  ctx.db.saveState(`${source}:ZIP`, [...(ctx.db.state<string[]>(`${source}:ZIP`) ?? []), url].slice(-ARCHIVES_READ_MAX));
+  return true;
+}
+
 async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSource = "OSD", resume?: { cursor?: SeedCursor | null | undefined; save: (cursor: SeedCursor | null) => void }): Promise<boolean> {
   const fresh = [seed.start, ...(seed.starts ?? [])];
   // A walk cut by the budget resumes where it stopped (2026-12-18: UKE and RIO walked part 1 from its
@@ -1956,10 +1984,13 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
   const keep = (current?: string) => resume?.save({ queue: current ? [current, ...queue] : [...queue], seen: [...seen] });
   const hosts = new Set([new URL(seed.start).host, ...(seed.itemHosts ?? [])]);
   const links = (html: string, page: string) =>
-    [...html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/giu)].flatMap((match) => {
+    // Joomla sites minified by a plug-in (Wrocław) write addresses without quotation marks.
+    [...html.matchAll(/<a\b[^>]*?\bhref=(?:"([^"#]+)"|([^\s"'>#]+))[^>]*>([\s\S]*?)<\/a>/giu)].flatMap((match) => {
       try {
-        const link = new URL(match[1]!.replace(/&amp;/gu, "&"), page);
-        return hosts.has(link.host) ? [{ href: link.toString(), match }] : [];
+        const link = new URL((match[1] ?? match[2])!.replace(/&amp;/gu, "&"), page);
+        // "?v=3" counts a file's versions, or hits of its page: the document is the same one.
+        if (/[?&]v=\d+(?:&|$)/u.test(link.search)) link.searchParams.delete("v");
+        return hosts.has(link.host) ? [{ href: link.toString(), match: { index: match.index, label: match[3]! } }] : [];
       } catch {
         return [];
       }
@@ -1982,7 +2013,7 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
       for (const { href, match } of links(html, page)) {
         if (seed.item.test(href)) {
           // The link's own text, or (a bare "Pobierz") the table row it sits in.
-          let label = squeeze(plainText(match[2]!));
+          let label = squeeze(plainText(match.label));
           if (label.length < 12) {
             const row = html.lastIndexOf("<tr", match.index);
             const end = html.indexOf("</tr>", match.index);
@@ -2008,17 +2039,32 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
           keep(page);
           return false;
         }
-        if (source === "OSD" ? heldRuling(ctx, url) : ctx.db.has(source, url)) continue;
+        if (source === "OSD" ? heldRuling(ctx, url) : ctx.db.has(source, url) || archiveRead(ctx, source, url)) continue;
         let documentUrl = url;
         let title = label;
         if (seed.attachment) {
           const itemPage = (await guardedItem<string | null, string>(ctx, `${source}:ITEM`, url, () => ctx.html(url), null)) ?? "";
           title = squeeze(plainText(/<h1\b[\s\S]*?<\/h1>/u.exec(itemPage)?.[0] ?? "")) || label;
-          const file = links(itemPage, url).find(({ href }) => seed.attachment!.test(href));
+          const files = links(itemPage, url).filter(({ href }) => seed.attachment!.test(href));
+          // A question and its answer under one item: the chamber's document is the answer.
+          const file = files.find(({ match }) => /stanowisk|wyja[śs]nieni|odpowied/iu.test(plainText(match.label))) ?? files[0];
           if (!file) continue;
           documentUrl = file.href;
         }
-        const text = await textOrRetry(ctx, source, documentUrl, () => documentText(ctx, documentUrl));
+        let inside: ArchivedFile[] | null = null;
+        const text = await textOrRetry(ctx, source, documentUrl, async () => {
+          const response = await ctx.get(documentUrl);
+          if (!response) return null;
+          inside = await archivedFiles(response.clone());
+          return inside ? null : responseText(ctx, response);
+        });
+        if (inside) {
+          if (!(await storeArchived(ctx, seed, url, inside, source))) {
+            keep(page);
+            return false;
+          }
+          continue;
+        }
         storeDisciplinary(ctx, seed, url, title, text, source);
       }
       reading = undefined;
@@ -2350,6 +2396,14 @@ export const sejmAdapter: SyncAdapter = {
 
 // ── DOCX text (word/document.xml) without a zip library ──
 export function docxText(data: Uint8Array): string {
+  for (const entry of zipEntries(data)) {
+    if (entry.name === "word/document.xml") return squeeze(plainText(entry.bytes().toString("utf8").replace(/<\/w:p>/gu, "</p>").replace(/<w:tab\/>/gu, " ")));
+  }
+  return "";
+}
+
+/** The files of a ZIP archive, read from its central directory. */
+export function* zipEntries(data: Uint8Array): Generator<{ name: string; bytes: () => Buffer }> {
   const buffer = Buffer.from(data);
   // End of central directory: the last "PK\x05\x06".
   let end = -1;
@@ -2359,7 +2413,7 @@ export function docxText(data: Uint8Array): string {
       break;
     }
   }
-  if (end < 0) return "";
+  if (end < 0) return;
   const count = buffer.readUInt16LE(end + 10);
   let at = buffer.readUInt32LE(end + 16);
   for (let n = 0; n < count && at + 46 <= buffer.length; n += 1) {
@@ -2371,15 +2425,17 @@ export function docxText(data: Uint8Array): string {
     const comment = buffer.readUInt16LE(at + 32);
     const local = buffer.readUInt32LE(at + 42);
     const name = buffer.toString("utf8", at + 46, at + 46 + nameLength);
-    if (name === "word/document.xml") {
-      const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
-      const raw = buffer.subarray(start, start + size);
-      const xml = (method === 8 ? inflateRawSync(raw) : raw).toString("utf8");
-      return squeeze(plainText(xml.replace(/<\/w:p>/gu, "</p>").replace(/<w:tab\/>/gu, " ")));
-    }
+    yield {
+      name,
+      bytes: () => {
+        const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+        const raw = buffer.subarray(start, start + size);
+        return method === 8 ? inflateRawSync(raw) : raw;
+      }
+    };
     at += 46 + nameLength + extra + comment;
   }
-  return "";
+  return;
 }
 
 // ── NIL (Portal Orzeczeń Sądowych, SharePoint): on the session the user opened in the application ──
@@ -2589,12 +2645,12 @@ export const nilAdapter: SyncAdapter = {
 
 // ── Decisions of authorities published as tables of files (URE) ──
 const AUTHORITY_SIGNATURE = /\b([A-ZŁŚŻ]{2,5}(?:[.-][A-Z0-9]{1,6})*[ .-]?\d{1,5}\/\d{4}|[A-ZŁŚŻ][a-ząćęłńóśźż]{2,12} \d{1,5}\/\d{4}|[IVXL]{1,5}\.\d{3,4}(?:\.\d{1,5}){1,3}\.\d{4})\b/u;
-const RESOLUTION_NUMBER = /\b(?:Uchwał[ay]|Rozstrzygnięci[ea]|Postanowieni[ea])[^\n]{0,60}?\bNr\s+([0-9IVXLA-Z][\w./-]*?\d{4})(?:\b|\s)/u;
+const RESOLUTION_NUMBER = /(?<!\p{L})(?:U\s*c\s*h\s*w\s*a\s*ł\s*[ay]|Rozstrzygnięci[ea]|Postanowieni[ea])[^\n]{0,60}?(?<!\p{L})Nr\s+([0-9IVXLA-Z][\w./ -]{0,40}?\/\s?\d{2,4}|[0-9IVXLA-Z][\w./-]*?\d{4})(?![\d/])/iu;
 const CASE_REFERENCE = /\b([A-Za-z]{2,5}(?:\.[A-Za-z]{2,6})+\.\d{3,4}(?:\.\d{1,5}){1,2}\.\d{4})\b/u;
 export function authoritySignature(...texts: string[]): string | null {
   for (const text of texts) {
     const resolution = RESOLUTION_NUMBER.exec(text.normalize("NFKC"))?.[1];
-    if (resolution) return `Nr ${resolution}`;
+    if (resolution) return `Nr ${resolution.replace(/\s*([/-])\s*/gu, "$1")}`;
     const reference = CASE_REFERENCE.exec(text.normalize("NFKC"))?.[1];
     if (reference) return reference.toLocaleUpperCase("pl");
   }
@@ -2847,10 +2903,11 @@ export const RIO_SEEDS: CrawlSeed[] = [
       listing: null,
       paged: { link: /\/artykuly\/\d+-/u, full: 40 },
       item: /\/kategorie\/\d+-[^/]+\/artykuly\/\d+-[^/?]*(?:uchwal|rozstrzygn|wyjasn|stanowisk)[^/]*$/u,
-      attachment: /\/api\/attachments\/\d+$/u,
+      attachment: /\/api\/attachments\/[\da-f-]+$/u,
       itemHosts: [`bip-api.${city}.rio.gov.pl`]
     };
   }),
+  ...RIO_CITY_SEEDS,
   { id: "krrio-stanowiska", body: "Krajowa Rada Regionalnych Izb Obrachunkowych", start: "https://rio.gov.pl/181/stanowiska-krrio.html", listing: /rio\.gov\.pl\/\d+\/[^/]*(?:stanowisk|uchwal)[^/]*\.html$/u, item: /\.(?:pdf|docx)$/iu },
   { id: "krrio-uchwaly", body: "Krajowa Rada Regionalnych Izb Obrachunkowych", start: "https://rio.gov.pl/180/uchwaly-krrio.html", listing: /rio\.gov\.pl\/\d+\/[^/]*(?:stanowisk|uchwal)[^/]*\.html$/u, item: /\.(?:pdf|docx)$/iu }
 ];
@@ -4068,7 +4125,6 @@ export const CASE_LAW_NOT_BULK: Array<{ source: string; reason: string }> = [
   { source: "SAOS", reason: "kopia nieoficjalna — używana tylko do wyszukiwania, bez pobierania i bez zapisu w bazie" },
   { source: "Sądy dyscyplinarne samorządu psychologów", reason: "samorząd powstaje na podstawie ustawy z 23.01.2026 r. (Dz.U. 2026 poz. 187), która w części o samorządzie wchodzi w życie 19.05.2028 (art. 161); orzeczeń jeszcze nie ma" },
   { source: "ORKA2 (Sejm)", reason: "serwis chroniony przed automatami; druki i procesy pobierane z API Sejmu (źródło „Sejm”)" },
-  { source: "RIO Katowice, Łódź, Lublin, Olsztyn, Opole, Rzeszów, Wrocław", reason: "BIP-y na innych systemach niż pozostałe izby; uchwały dostępne w ich BIP-ach, bez pobierania do bazy" },
   { source: "Izby adwokackie i izby radców prawnych bez archiwum orzeczeń", reason: "wykaz izb i powód przy każdej — w pozycji sądów dyscyplinarnych I instancji (wybór izby)" }
 ];
 

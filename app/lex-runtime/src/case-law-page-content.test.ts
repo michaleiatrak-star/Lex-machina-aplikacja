@@ -4,7 +4,9 @@ import path from "node:path";
 import { crc32 } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { pageContentText, RPO_HOST, rpoAdapter, rpoLetterMissing, rulingDate, runAdapter, sejmAdapter, type SyncFetch } from "./case-law-sync.js";
+import { RIO_CITY_SEEDS } from "./case-law-rio-seeds.js";
+import { lettersLost, repairEncoding } from "./case-law-text-repair.js";
+import { authoritySignature, pageContentText, pagesWithoutText, rioAdapter, RPO_HOST, rpoAdapter, rpoLetterMissing, rulingDate, runAdapter, sejmAdapter, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
 vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
@@ -13,8 +15,8 @@ const now = () => new Date("2027-01-01T12:00:00Z");
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-page-")));
 const ruling = "Orzeczenie łączne. Sąd Dyscyplinarny po rozpoznaniu sprawy orzeka karę nagany. ".repeat(12);
 /** A Word file with this body: a ZIP of one stored entry. */
-const wordFile = (xml: string): Buffer => {
-  const name = Buffer.from("word/document.xml");
+const wordFile = (xml: string, entryName = "word/document.xml"): Buffer => {
+  const name = Buffer.from(entryName);
   const data = Buffer.from(xml);
   const sizes = Buffer.alloc(12);
   sizes.writeUInt32LE(crc32(data), 0);
@@ -83,5 +85,52 @@ describe("a document's whole text, not a part of its page (user 2027-01-01)", ()
     }) as SyncFetch;
     await runAdapter(sejmAdapter, db, fetcher, 60, 0, now);
     expect(db.texts(["SEJM:druk:10/420"]).get("SEJM:druk:10/420")).toContain("Ustawa określa zasady");
+  });
+
+  it("a layer that lost the Polish letters is read from the picture; figures, English and citations are not", () => {
+    const whole = "Kolegium Izby po rozpoznaniu sprawy uchyla uchwałę z dnia 7 października i stwierdza jej nieważność, gdyż naruszono przepisy ustawy. ".repeat(6);
+    const lost = whole.replace(/[ąćęłńóśźż]/gu, " ");
+    expect(lettersLost(lost)).toBe(true);
+    expect(pagesWithoutText([whole, lost])).toEqual([2]);
+    for (const text of [whole, "The authority shall assess whether the undertaking complies with the requirements of this act. ".repeat(6), "1 200,50 34 000,00 ".repeat(60)]) expect(lettersLost(text)).toBe(false);
+  });
+
+  it("Windows-1250 read as Latin-1 is put right; footnote marks and cubic metres are not", () => {
+    const text = "S¹du Wojewódzkiego oddali³ kasacjê, powódka wnios³a o zobowi¹zanie, w ca³oœci, koszty pokry³a Spó³ka, a s¹d je zas¹dzi³";
+    expect(repairEncoding(text)).toContain("Sądu Wojewódzkiego oddalił kasację, powódka wniosła o zobowiązanie, w całości");
+    expect(repairEncoding("zużycie 15 m³ wody¹ i 20 m³ ścieków²")).toBe("zużycie 15 m³ wody¹ i 20 m³ ścieków²");
+  });
+
+  it("RIO: resolution numbers of the seven chambers", () => {
+    const cases: Array<[string, string]> = [["UCHWAŁA NR 11/21/2026\nK", "Nr 11/21/2026"], ["UCHWAŁA NR 0102-109/26\nK", "Nr 0102-109/26"], ["Uchwała Nr 929.1.2026\nK", "Nr 929.1.2026"], ["U c h w a ł a Nr XXV/ 5776/2012\nz dnia", "Nr XXV/5776/2012"], ["Uchwała Nr 213.XXV.2026\nK", "Nr 213.XXV.2026"]];
+    for (const [text, number] of cases) expect(authoritySignature(text)).toBe(number);
+  });
+
+  it("RIO: a listing without quotation marks, the answer among two files, and a year's resolutions in one ZIP", async () => {
+    const wroclaw = RIO_CITY_SEEDS.find((seed) => seed.id === "rio-wroclaw")!;
+    const olsztyn = RIO_CITY_SEEDS.find((seed) => seed.id === "rio-olsztyn")!;
+    const resolution = (number: string) => `<w:document><w:body>${`<w:p><w:r><w:t>Uchwała Nr ${number} Kolegium Izby z dnia 4 maja 2026 r. stwierdza nieważność.</w:t></w:r></w:p>`.repeat(2)}</w:body></w:document>`;
+    const pages: Record<string, string> = {
+      [wroclaw.start]: `<a class=x href=/dzialalnosc-nadzorcza/uchwaly-kolegium/5-uchwala-nr-66-2026>Uchwała nr 66/2026</a>`,
+      "https://bip.wroclaw.rio.gov.pl/dzialalnosc-nadzorcza/uchwaly-kolegium/5-uchwala-nr-66-2026": `<h1>Uchwała nr 66/2026</h1><a href="/dokumenty/pytanie.pdf">Pytanie gminy</a><a href="/dokumenty/odp.pdf?v=3">Stanowisko izby</a>`,
+      [olsztyn.start]: `<a href="/kategorie/48-uchwaly/artykuly/7-uchwaly-kolegium-izby-2026-rok?lang=PL">2026</a>`,
+      "https://bip.olsztyn.rio.gov.pl/kategorie/48-uchwaly/artykuly/7-uchwaly-kolegium-izby-2026-rok?lang=PL": `<a href="https://bip-api.olsztyn.rio.gov.pl/api/attachments/0a1b-22">Uchwały 2026 w jednym pliku</a>`
+    };
+    const asked: string[] = [];
+    const fetcher = (async (url: string) => {
+      asked.push(url);
+      if (/odp\.pdf$/u.test(url)) return new Response(new Uint8Array(wordFile(resolution("66/2026"))));
+      if (/attachments\/0a1b-22$/u.test(url)) return new Response(new Uint8Array(wordFile("<inner/>", "Uchwały/101_2026.docx")));
+      const page = pages[url];
+      return page ? new Response(page, { headers: { "content-type": "text/html" } }) : new Response("<p>brak</p>", { headers: { "content-type": "text/html" } });
+    }) as SyncFetch;
+    const db = database();
+    for (let run = 0; run < 40; run += 1) await runAdapter(rioAdapter, db, fetcher, 50, 0, now);
+    const held = "RIO:https://bip.wroclaw.rio.gov.pl/dzialalnosc-nadzorcza/uchwaly-kolegium/5-uchwala-nr-66-2026";
+    expect(db.texts([held]).get(held)).toContain("stwierdza nieważność");
+    expect(asked.some((url) => url.includes("pytanie.pdf"))).toBe(false);
+    const inside = `https://bip-api.olsztyn.rio.gov.pl/api/attachments/0a1b-22#${encodeURIComponent("Uchwały/101_2026.docx")}`;
+    expect(db.has("RIO", inside)).toBe(true);
+    expect(asked.filter((url) => url.endsWith("0a1b-22"))).toHaveLength(1);
   });
 });
