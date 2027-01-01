@@ -21,6 +21,8 @@ import type {
 } from "./document-generation-validation.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
 import { draftToLetterMarkup, emphasisRuns, isLetterMarkup, LETTER_MARKUP_CONTRACT, letterMarkupAst, LetterMarkupError, withoutEmphasis } from "./letter-markup.js";
+import { answerDocumentMarkup } from "./answer-document.js";
+import { astLines, compareFileWithDraft, draftLines } from "./file-consistency.js";
 import { splitSourceText, wordCoverage } from "./long-document.js";
 import { ExportGateBlockedError } from "./document-authoring-service.js";
 import { verificationOnlyBlock } from "./document-generation-validation.js";
@@ -659,16 +661,32 @@ const REPAIRABLE_AST_ERROR = /^(?:DOCUMENT_AST_JSON_(?:MISSING|INVALID)|DOCUMENT
  * A letter or a pleading outside the process pipeline: the model writes the text in the
  * letter markup (letter-markup.ts) and the application lays it out, in the office's style.
  */
-/** The stored draft as the letter markup, when the application can make it and read it back. */
+/**
+ * The stored draft as the letter markup, when the application can make it and read it back. A pipeline's pleading
+ * whose layout the first reading does not know gets the second one (that of a letter in a chat answer), accepted
+ * only when it loses nothing of the draft. Before, such a pleading went to the model whole: two files of a large
+ * lawsuit failed after eight calls each and the third, retold, was laid out this way anyway (live 2027-01-01).
+ */
 function presetMarkup(request: LegalDocumentAstGenerationRequest): string | null {
-  const markup = draftToLetterMarkup(request.sourceText!.text.replace(CASE_FILE_MARKER, ""));
-  if (!markup) return null;
-  try {
-    letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile, ...(request.sourceText ? { sourceText: request.sourceText } : {}) });
-    return markup;
-  } catch {
-    return null;
-  }
+  const text = request.sourceText!.text.replace(CASE_FILE_MARKER, "");
+  const read = (markup: string | null | undefined): { markup: string; ast: LegalDocumentAst } | null => {
+    if (!markup) return null;
+    try {
+      const ast = letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile, ...(request.sourceText ? { sourceText: request.sourceText } : {}) });
+      return { markup, ast };
+    } catch {
+      return null;
+    }
+  };
+  const first = read(draftToLetterMarkup(text));
+  if (first || request.documentType !== "pleading" || !request.processRenderOnly) return first?.markup ?? null;
+  // A symbol still in the text would become an empty field there.
+  if (text.includes("[PII:")) return null;
+  const chat = answerDocumentMarkup(text);
+  const second = chat?.letter ? read(chat.markup) : null;
+  if (!second || compareFileWithDraft(draftLines(text), astLines(second.ast)).length) return null;
+  console.warn("PRESET_MARKUP_SECOND_READING", `chars=${text.length}`);
+  return second.markup;
 }
 
 export function letterMarkupMode(request: Pick<LegalDocumentAstGenerationRequest, "documentType" | "processRenderOnly">): boolean {
