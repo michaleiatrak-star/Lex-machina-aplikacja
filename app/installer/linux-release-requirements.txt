@@ -1,0 +1,22 @@
+# The CPU build of PyTorch: the one on PyPI brings several GB of NVIDIA libraries.
+--extra-index-url https://download.pytorch.org/whl/cpu
+av==19.0.2
+ctranslate2==4.8.5
+faster-whisper==1.2.1
+huggingface_hub==2.4.0
+morfeusz2==1.99.15
+msoffcrypto-tool==6.0.0
+numpy==2.3.5
+olefile==0.47
+onnxruntime==1.31.1
+paddleocr==3.8.0
+paddlex==3.8.0
+paddlepaddle==3.2.2
+Pillow==12.3.0
+pillow-heif==1.8.1
+PyMuPDF==1.28.2
+sherpa-onnx==2.0.1
+stanza==1.14.0
+tokenizers==0.23.3
+torch==2.14.0+cpu
+uv==0.12.17

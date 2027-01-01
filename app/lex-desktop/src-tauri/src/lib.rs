@@ -1,7 +1,7 @@
-#[cfg(target_os = "macos")]
-mod macos_setup;
-#[cfg(target_os = "macos")]
-use macos_setup::{component_setup_status, component_setup_start, component_setup_finish};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod component_setup;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use component_setup::{component_setup_status, component_setup_start, component_setup_finish};
 mod trust_boundary;
 
 use std::{
@@ -289,21 +289,21 @@ fn runtime_start_status(bridge: tauri::State<'_, Arc<RuntimeBridge>>) -> serde_j
     serde_json::json!({
         "error": bridge.start_error(),
         "logPath": trust_boundary::runtime_log_path().map(|path| path.display().to_string()),
-        "repairAvailable": cfg!(target_os = "macos")
+        "repairAvailable": cfg!(any(target_os = "macos", target_os = "linux"))
     })
 }
 
-/// macOS: repair uses the same visible preparation window as first installation.
+/// macOS and Linux: repair uses the same visible preparation window as first installation.
 // `command(async)`: off the window's thread; a plain command there stops the whole window while it waits.
 #[tauri::command(async)]
 fn runtime_repair(app: tauri::AppHandle, bridge: tauri::State<'_, Arc<RuntimeBridge>>) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         bridge.shutdown()?;
-        let state = Arc::clone(&app.state::<Arc<macos_setup::SetupState>>());
-        macos_setup::start(app, state)
+        let state = Arc::clone(&app.state::<Arc<component_setup::SetupState>>());
+        component_setup::start(app, state)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = app;
         let _ = bridge;
@@ -1151,17 +1151,29 @@ fn configure_runner<'a>(
         .arg(std::process::id().to_string())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 #[tauri::command]
 fn component_setup_status() -> serde_json::Value { serde_json::json!({"phase": "unneeded"}) }
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 #[tauri::command]
 fn component_setup_start() -> Result<(), String> { Err("SETUP_PLATFORM_UNSUPPORTED".into()) }
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 #[tauri::command]
 fn component_setup_finish() -> Result<(), String> { Err("SETUP_PLATFORM_UNSUPPORTED".into()) }
 
+/// WebKitGTK draws an empty window with NVIDIA's own driver when it renders through DMABUF.
+#[cfg(target_os = "linux")]
+fn webkit_environment() {
+    const DISABLE: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if env::var_os(DISABLE).is_none() && Path::new("/proc/driver/nvidia/version").exists() {
+        // Before the first thread and the first window.
+        env::set_var(DISABLE, "1");
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    webkit_environment();
     let bridge = Arc::new(
         RuntimeBridge::new()
             .expect("failed to initialize desktop trust boundary")
@@ -1223,17 +1235,17 @@ pub fn run() {
         )
         .setup(move |app| {
             let resource_dir = app.path().resource_dir()?;
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             {
-                app.manage(Arc::new(macos_setup::SetupState::default()));
-                if macos_setup::needed(&resource_dir) {
+                app.manage(Arc::new(component_setup::SetupState::default()));
+                if component_setup::needed(&resource_dir) {
                     // The .pkg opens the app before the components exist; they may then be prepared
                     // outside this window (a headless bootstrap, a terminal). A second "open" only
                     // brings this instance forward, so it starts the runtime itself once they are ready.
                     let bridge = Arc::clone(&setup_bridge);
                     let resources = resource_dir.clone();
                     std::thread::spawn(move || {
-                        while !macos_setup::ready(&resources) {
+                        while !component_setup::ready(&resources) {
                             std::thread::sleep(std::time::Duration::from_secs(2));
                         }
                         let started = bridge
@@ -1257,8 +1269,8 @@ pub fn run() {
 
     app.run(move |_app_handle, event| {
         if matches!(event, tauri::RunEvent::Exit) {
-            #[cfg(target_os = "macos")]
-            macos_setup::stop(&_app_handle.state::<Arc<macos_setup::SetupState>>());
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            component_setup::stop(&_app_handle.state::<Arc<component_setup::SetupState>>());
             let _ = exit_bridge.shutdown();
             wipe_workspace_open_copies(&workspace_open_root());
         }
@@ -1285,6 +1297,8 @@ mod tests {
         wokanda_court_url,
     };
     use std::path::{Path, PathBuf};
+    #[cfg(unix)]
+    use {super::settle_launch, std::process::Command};
 
     #[test]
     fn pkg_from_receipt_opens_only_the_hashed_package_named_by_the_receipt() {

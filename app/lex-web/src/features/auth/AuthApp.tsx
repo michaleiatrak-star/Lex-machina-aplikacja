@@ -374,7 +374,7 @@ function AuthPanel({
         {nativeUnlock ? (
           <p className="auth-copy">
             {t("Konto odblokowuje systemowy magazyn poświadczeń; hasło aplikacji nie jest potrzebne.")}
-            <InfoTip>{t("Windows: Menedżer poświadczeń, macOS: pęk kluczy.")}</InfoTip>
+            <InfoTip>{t("Windows: Menedżer poświadczeń, macOS i Linux: pęk kluczy.")}</InfoTip>
           </p>
         ) : (
           <label>

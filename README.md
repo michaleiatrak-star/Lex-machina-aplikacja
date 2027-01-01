@@ -6,7 +6,7 @@
 
 [![Licencja: użytek osobisty, kod zastrzeżony](https://img.shields.io/badge/Licencja-u%C5%BCytek%20osobisty%20%C2%B7%20kod%20zastrze%C5%BCony-red.svg)](LICENSE)
 [![Wersja aplikacji](https://img.shields.io/badge/aplikacja-0.1.69-2A6F50.svg)](#wersjonowanie)
-[![Platformy](https://img.shields.io/badge/platformy-Windows%20%C2%B7%20macOS-2A6F50.svg)](#instalacja)
+[![Platformy](https://img.shields.io/badge/platformy-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-2A6F50.svg)](#instalacja)
 [![Stos](https://img.shields.io/badge/stos-Tauri%2FRust%20%C2%B7%20Node%2024%20%C2%B7%20React%20%C2%B7%20Python-D97757.svg)](#architektura)
 [![Modele](https://img.shields.io/badge/modele-Anthropic%20%C2%B7%20OpenAI%20%C2%B7%20xAI%20%C2%B7%20Google%20%C2%B7%20lokalne-8A2BE2.svg)](#modele-ai)
 [![Język](https://img.shields.io/badge/j%C4%99zyk-polski-white.svg?labelColor=DC143C)](#)
@@ -29,7 +29,7 @@
 
 ## Czym jest Lex Machina
 
-Lex Machina to **samodzielna aplikacja desktopowa** (Windows, macOS), która zamienia dowolny wspierany model językowy w warsztat pracy z prawem polskim — bez oddawania akt sprawy do chmury i bez cytowania przepisów „z pamięci" modelu.
+Lex Machina to **samodzielna aplikacja desktopowa** (Windows, macOS, Linux), która zamienia dowolny wspierany model językowy w warsztat pracy z prawem polskim — bez oddawania akt sprawy do chmury i bez cytowania przepisów „z pamięci" modelu.
 
 Trzy filary odróżniają ją od zwykłego czatu z LLM:
 
@@ -92,7 +92,7 @@ flowchart TB
 | Interfejs | `app/lex-web` | React | Czat, zakładka Sprawa, Kancelaria, Ustawienia |
 | Workery | `app/privacy`, `app/ocr`, `app/storage` | Python | NER i słowniki, OCR, odczyt/zapis Office |
 | Konektory | `…/prawo-polskie-v2/mcp-servers` | Node (MCP) | Federacja źródeł prawa |
-| Instalator | `app/installer`, `.github/workflows/` | NSIS, PowerShell | Instalator online Windows i macOS |
+| Instalator | `app/installer`, `.github/workflows/` | NSIS, PowerShell | Instalator online Windows i macOS, pakiet `.deb` dla Linuksa |
 
 Runtime jest źródłem prawdy; `app/lex-runtime/dist` jest budowany i wersjonowany w repozytorium (instalator kopiuje `dist` i zbudowaną stronę `lex-web` do `app/web`). Komunikacja desktop → runtime przechodzi wyłącznie dozwolone trasy (`DESKTOP_ROUTE_NOT_ALLOWED` przy odstępstwie) — API liczy ok. 240 tras HTTP.
 
@@ -191,9 +191,9 @@ Po uruchomieniu aplikacja jest dostępna w przeglądarce pod **`https://127.0.0.
 
 ## Instalacja
 
-**Wymagania:** Windows 10/11 (x64) lub macOS (Apple silicon). Instalator online pobiera prywatny Node i Python przy pierwszym uruchomieniu (sumy SHA-256 z `app/installer/windows-release-source.json`).
+**Wymagania:** Windows 10/11 (x64) lub macOS (Apple silicon), albo Linux x86-64 (Ubuntu 22.04, Debian 12 lub nowsze). Instalator online pobiera prywatny Node i Python przy pierwszym uruchomieniu (sumy SHA-256 z `app/installer/windows-release-source.json`).
 
-1. Pobierz instalator z [najnowszego wydania](https://github.com/michaleiatrak-star/Lex-machina-aplikacja/releases/latest): `Lex-Machina-<wersja>-Online-x64-Setup.exe` (Windows) albo `Lex-Machina-<wersja>-macOS-arm64-Online.pkg` (macOS); sumy w `SHA256SUMS.txt`.
+1. Pobierz instalator z [najnowszego wydania](https://github.com/michaleiatrak-star/Lex-machina-aplikacja/releases/latest): `Lex-Machina-<wersja>-Online-x64-Setup.exe` (Windows) albo `Lex-Machina-<wersja>-macOS-arm64-Online.pkg` (macOS) albo `Lex-Machina-<wersja>-Linux-x64.deb` (Linux, instalacja: `sudo apt install ./Lex-Machina-<wersja>-Linux-x64.deb`); sumy w `SHA256SUMS.txt`.
 2. Instalatory są niepodpisane — Windows: przy SmartScreen „Więcej informacji" → „Uruchom mimo to"; macOS: Ustawienia systemowe → Prywatność i ochrona → „Otwórz mimo to".
 3. Windows: instalacja w profilu użytkownika, bez uprawnień administratora.
 4. Pierwsze logowanie: `admin` / `admin` — aplikacja wymusza zmianę hasła (min. 10 znaków).
@@ -225,7 +225,7 @@ python3 app/lex-desktop/scripts/check-route-allowlist.py
 python app/privacy/generate_generic_words.py
 ```
 
-Instalator buduje i sprawdza workflow `lex-installer.yml` (pull request, `workflow_dispatch`); wydanie (Windows online i macOS, tag `v<wersja>`) publikuje `publish-windows-installers.yml` po zmianie wersji na `main`. Nie wymaga sekretów (instalatory niepodpisane). Pełna dokumentacja: [użytkowa](docs/APLIKACJA-DOKUMENTACJA.md) · [techniczna](docs/DOKUMENTACJA-TECHNICZNA.md).
+Instalator buduje i sprawdza workflow `lex-installer.yml` (pull request, `workflow_dispatch`); wydanie (Windows, macOS i Linux, tag `v<wersja>`) publikuje `publish-windows-installers.yml` po zmianie wersji na `main`. Nie wymaga sekretów (instalatory niepodpisane). Pełna dokumentacja: [użytkowa](docs/APLIKACJA-DOKUMENTACJA.md) · [techniczna](docs/DOKUMENTACJA-TECHNICZNA.md).
 
 ### Wybrane zmienne środowiskowe
 
@@ -259,7 +259,7 @@ Korpus skilli (osobny projekt GPL-3.0 w repozytorium [`michaleiatrak-star/Lex-Ma
 - Strażnik źródeł porównuje numery artykułów, nie akty (finalizacja ELI nadal sprawdza akt).
 - Okna kontekstu modeli w hoście przyjęte ostrożnie (Claude 200 tys., OpenAI/Grok 128 tys. tokenów).
 - Jakości OCR/korekty na prawdziwych skanach i modelu lokalnym nie mierzono (testy na atrapie silnika).
-- Instalator offline nie jest publikowany (`RELEASE_OFFLINE_INSTALLER`); instalatory Windows i macOS są niepodpisane.
+- Instalator offline nie jest publikowany (`RELEASE_OFFLINE_INSTALLER`); instalatory Windows, macOS i Linux są niepodpisane.
 - Certyfikat HTTPS aplikacji jest wystawiony przez nią samą — przeglądarka ostrzega do czasu dodania go do zaufanych albo użycia certyfikatu kancelarii.
 - Integracja z kontem Google (Gmail, Dysk) jest w kodzie, ale ukryta w interfejsie.
 

@@ -34,7 +34,7 @@ sha2 = "=0.10.9"
 base64 = "=0.22.1"
 ed25519-dalek = "=2.1.1"
 
-# Klucze API i hasło zarządzane: Menedżer poświadczeń Windows albo pęk kluczy macOS.
+# Klucze API i hasło zarządzane: Menedżer poświadczeń Windows pęk kluczy macOS albo pęk kluczy Linuksa.
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "=3.6.3", default-features = false, features = ["windows-native"] }
 
@@ -42,4 +42,5 @@ keyring = { version = "=3.6.3", default-features = false, features = ["windows-n
 keyring = { version = "=3.6.3", default-features = false, features = ["apple-native"] }
 
 [target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
-keyring = { version = "=3.6.3", default-features = false }
+# Linux: Secret Service (GNOME Keyring, KWallet, KeePassXC).
+keyring = { version = "=3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }

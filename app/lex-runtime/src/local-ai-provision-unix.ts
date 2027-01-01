@@ -5,15 +5,15 @@ import path from "node:path";
 import type { FetchLike } from "./verified-download.js";
 
 /**
- * The local model on macOS (Apple Silicon): what install-local-llm.ps1 does on Windows, in the
- * runtime itself. The llama.cpp Metal build (an archive pinned by SHA-256 in the release manifest)
- * and the chosen GGUF model are downloaded and verified, then config.json is written in the same
+ * The local model on macOS (Apple Silicon) and Linux (x86-64): what install-local-llm.ps1 does on
+ * Windows, in the runtime itself. The llama.cpp build for the system (Metal; Vulkan or the processor;
+ * an archive pinned by SHA-256 in the release manifest) and the chosen GGUF model are downloaded and verified, then config.json is written in the same
  * form, so starting, qualification and the chat work as on Windows.
  */
 
-export const MAC_BACKEND = "METAL_ARM64" as const;
+export type UnixBackend = "METAL_ARM64" | "VULKAN_X64" | "CPU_X64_PORTABLE";
 
-export type MacProvisionProgress = {
+export type UnixProvisionProgress = {
   phase: "DOWNLOAD" | "CACHE_HIT" | "VERIFIED";
   label: string;
   bytesDownloaded: number;
@@ -21,15 +21,16 @@ export type MacProvisionProgress = {
   percent: number | null;
 };
 
-export type MacProvisionOptions = {
+export type UnixProvisionOptions = {
   manifestPath: string;
   localRoot: string;
   modelId: string;
   contextTokens: number;
+  backend: UnixBackend;
   backendMode: string;
   fetchImpl?: FetchLike;
-  onProgress?: (progress: MacProvisionProgress) => void;
-  // The archive tool (macOS: the system bsdtar).
+  onProgress?: (progress: UnixProvisionProgress) => void;
+  // The archive tool (macOS: the system bsdtar, Linux: GNU tar).
   tar?: string;
 };
 
@@ -55,7 +56,7 @@ async function verifiedDownload(
   target: string,
   label: string,
   fetchImpl: FetchLike,
-  onProgress?: (progress: MacProvisionProgress) => void
+  onProgress?: (progress: UnixProvisionProgress) => void
 ): Promise<void> {
   if (fs.existsSync(target)) {
     if ((await sha256File(target)) === sha256) {
@@ -136,15 +137,15 @@ function findFile(root: string, name: string): string | null {
   return null;
 }
 
-export async function provisionLocalAiMacos(options: MacProvisionOptions): Promise<{ configPath: string; executable: string }> {
+export async function provisionLocalAiUnix(options: UnixProvisionOptions): Promise<{ configPath: string; executable: string }> {
   const fetchImpl = options.fetchImpl ?? (fetch as unknown as FetchLike);
   const tar = options.tar ?? "/usr/bin/tar";
   const manifest = JSON.parse(fs.readFileSync(options.manifestPath, "utf8")) as Manifest;
   const engine = manifest.runtime?.llamaCpp;
   if (!engine?.version) throw new Error("LOCAL_LLM_ENGINE_MANIFEST_MISSING");
-  const backend = (engine.backends ?? []).find((entry) => entry.id === MAC_BACKEND);
+  const backend = (engine.backends ?? []).find((entry) => entry.id === options.backend);
   if (!backend || typeof backend.url !== "string" || typeof backend.sha256 !== "string" || !SHA256.test(backend.sha256)) {
-    throw new Error(`LOCAL_LLM_BACKEND_NOT_IN_MANIFEST:${MAC_BACKEND}`);
+    throw new Error(`LOCAL_LLM_BACKEND_NOT_IN_MANIFEST:${options.backend}`);
   }
   const policy = manifest.localAi?.contextSelection;
   const minimum = Number(policy?.minimum);
@@ -167,6 +168,7 @@ export async function provisionLocalAiMacos(options: MacProvisionOptions): Promi
   if (tokens < modelMinimum || tokens > modelMaximum) {
     throw new Error(`LOCAL_LLM_MODEL_CONTEXT_UNSUPPORTED:${options.modelId}:${tokens}:${modelMinimum}:${modelMaximum}`);
   }
+  const gpuOffload = backend.gpuOffload !== false;
   const extended = tokens > nativeContext;
   const extension = model.contextExtension as { enabled?: boolean } | undefined;
   if (extended && extension?.enabled !== true) throw new Error(`LOCAL_LLM_CONTEXT_EXTENSION_NOT_ALLOWED:${options.modelId}:${tokens}`);
@@ -176,12 +178,12 @@ export async function provisionLocalAiMacos(options: MacProvisionOptions): Promi
   fs.mkdirSync(cache, { recursive: true });
   fs.mkdirSync(path.join(root, "models"), { recursive: true });
 
-  // Engine: the Metal build, unpacked into its own version folder.
-  const engineDir = path.join(root, "engine", "llama", engine.version, MAC_BACKEND);
+  // Engine: the build for this system, unpacked into its own version folder.
+  const engineDir = path.join(root, "engine", "llama", engine.version, options.backend);
   let executable = path.join(engineDir, "llama-server");
   if (!fs.existsSync(executable)) {
-    const archive = path.join(cache, `llama-${engine.version}-${MAC_BACKEND.toLowerCase()}.tar.gz`);
-    await verifiedDownload(backend.url, backend.sha256, archive, `llama.cpp:${MAC_BACKEND}`, fetchImpl, options.onProgress);
+    const archive = path.join(cache, `llama-${engine.version}-${options.backend.toLowerCase()}.tar.gz`);
+    await verifiedDownload(backend.url, backend.sha256, archive, `llama.cpp:${options.backend}`, fetchImpl, options.onProgress);
     assertSafeArchive(tar, archive);
     const extract = path.join(cache, `llama-extract-${randomUUID()}`);
     fs.mkdirSync(extract, { recursive: true });
@@ -190,7 +192,7 @@ export async function provisionLocalAiMacos(options: MacProvisionOptions): Promi
       if (result.status !== 0) throw new Error(`LOCAL_LLM_ENGINE_EXTRACT_FAILED:${(result.stderr || "").slice(0, 200)}`);
       assertLinksInside(extract);
       const server = findFile(extract, "llama-server");
-      if (!server) throw new Error(`LOCAL_LLM_ENGINE_ARCHIVE_LAYOUT_INVALID:${MAC_BACKEND}`);
+      if (!server) throw new Error(`LOCAL_LLM_ENGINE_ARCHIVE_LAYOUT_INVALID:${options.backend}`);
       fs.chmodSync(server, 0o755);
       fs.rmSync(engineDir, { recursive: true, force: true });
       fs.mkdirSync(path.dirname(engineDir), { recursive: true });
@@ -200,7 +202,7 @@ export async function provisionLocalAiMacos(options: MacProvisionOptions): Promi
     }
     fs.rmSync(archive, { force: true });
     executable = path.join(engineDir, "llama-server");
-    if (!fs.existsSync(executable)) throw new Error(`LOCAL_LLM_SERVER_MISSING:${MAC_BACKEND}`);
+    if (!fs.existsSync(executable)) throw new Error(`LOCAL_LLM_SERVER_MISSING:${options.backend}`);
   }
 
   // Model: downloaded straight to its place (no second multi-gigabyte copy).
@@ -208,7 +210,7 @@ export async function provisionLocalAiMacos(options: MacProvisionOptions): Promi
   await verifiedDownload(model.url as string, sha, target, `model:${options.modelId}`, fetchImpl, options.onProgress);
 
   const ropeScale = extended ? Math.round((tokens / nativeContext) * 1e8) / 1e8 : 1;
-  const launchArgs = ["--model", target, "--host", "127.0.0.1", "--port", "0", "--ctx-size", String(tokens), "--n-gpu-layers", "999"];
+  const launchArgs = ["--model", target, "--host", "127.0.0.1", "--port", "0", "--ctx-size", String(tokens), "--n-gpu-layers", gpuOffload ? "999" : "0"];
   if (extended) launchArgs.push("--rope-scaling", "yarn", "--rope-scale", String(ropeScale), "--yarn-orig-ctx", String(nativeContext));
   const config = {
     schemaVersion: 1,
@@ -227,9 +229,9 @@ export async function provisionLocalAiMacos(options: MacProvisionOptions): Promi
     engine: {
       type: "llama.cpp",
       version: engine.version,
-      backend: MAC_BACKEND,
+      backend: options.backend,
       selectionMode: options.backendMode,
-      gpuOffload: true,
+      gpuOffload,
       executable,
       fallbackBackend: null,
       fallbackExecutable: null,

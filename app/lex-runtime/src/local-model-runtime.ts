@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { provisionLocalAiMacos } from "./local-ai-provision-macos.js";
+import { provisionLocalAiUnix } from "./local-ai-provision-unix.js";
 import { writeNativeAgentMacos } from "./llama-native-macos.js";
 import {
   BIELIK_BASE_ID,
@@ -54,7 +54,7 @@ export type LocalModelId = string;
 export type LocalBackendId =
   | "CPU_X64_PORTABLE"
   | "VULKAN_X64"
-  // macOS on Apple Silicon: the llama.cpp Metal build (local-ai-provision-macos.ts).
+  // macOS on Apple Silicon: the llama.cpp Metal build (local-ai-provision-unix.ts).
   | "METAL_ARM64";
 
 export type LocalBackendPreference =
@@ -505,9 +505,33 @@ function macMetal(): boolean {
   return process.platform === "darwin" && process.arch === "arm64";
 }
 
-/** Installation of a local model: Windows (install-local-llm.ps1) and Apple Silicon (in the runtime). */
+/** Linux on x86-64: the llama.cpp Vulkan build, which also runs on the processor alone. */
+function linuxX64(): boolean {
+  return process.platform === "linux" && process.arch === "x64";
+}
+
+/** Linux: the graphics cards the kernel drives (NVIDIA, AMD, Intel); nothing has to be installed. */
+export function linuxGraphicsCards(root = "/sys/class/drm"): Array<{ name: string }> {
+  const vendors: Record<string, string> = { "0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel" };
+  const found = new Set<string>();
+  try {
+    for (const entry of fs.readdirSync(root)) {
+      if (!/^renderD\d+$/u.test(entry)) continue;
+      const read = (file: string) => {
+        try { return fs.readFileSync(path.join(root, entry, "device", file), "utf8").trim(); } catch { return ""; }
+      };
+      const vendor = vendors[read("vendor")];
+      if (vendor) found.add(`${vendor} GPU (${read("device") || entry})`);
+    }
+  } catch {
+    // No graphics card, or a container without /sys/class/drm.
+  }
+  return [...found].map((name) => ({ name }));
+}
+
+/** Installation of a local model: Windows (install-local-llm.ps1), Apple Silicon and Linux (in the runtime). */
 function localProvisioningSupported(): boolean {
-  return process.platform === "win32" || macMetal();
+  return process.platform === "win32" || macMetal() || linuxX64();
 }
 
 function usableAcceleratorName(
@@ -1246,6 +1270,7 @@ export class LocalModelRuntime {
 
     // Apple Silicon: the GPU shares the memory and llama.cpp reaches it through Metal.
     if (macMetal()) accelerators.push({ name: "Apple GPU (Metal)" });
+    if (linuxX64()) accelerators.push(...linuxGraphicsCards());
 
     const config =
       this.readConfig();
@@ -4418,19 +4443,22 @@ export class LocalModelRuntime {
             manifestOverride
           )
         : this.manifestPath();
-    if (macMetal()) {
+    if (macMetal() || linuxX64()) {
       if (!fs.existsSync(manifest)) throw new Error("LOCAL_MODEL_RELEASE_MANIFEST_MISSING");
-      if (backend !== "METAL_ARM64") throw new Error(`LOCAL_MODEL_BACKEND_NOT_ALLOWED:${backend}`);
-      await provisionLocalAiMacos({
+      if ((backend === "METAL_ARM64") !== macMetal()) throw new Error(`LOCAL_MODEL_BACKEND_NOT_ALLOWED:${backend}`);
+      await provisionLocalAiUnix({
         manifestPath: manifest,
         localRoot: this.rootDir,
         modelId,
         contextTokens,
+        backend,
         backendMode,
         onProgress: (progress) => {
           this.provisioningProgress = { ...progress, updatedAt: new Date().toISOString() };
         }
       });
+      // Linux: no standalone server with tools; its document vaults need a Windows or macOS key store.
+      if (!macMetal()) return;
       // The standalone llama.cpp server with tools (start-llama-native-agent.sh), as on Windows;
       // the application does not need it, so a missing piece is reported, not fatal.
       try {

@@ -459,7 +459,7 @@ export function DocumentAuthoringPanel({
               {isDesktopShell() ? (
                 <p className="auth-copy">
                   {t("Reautoryzacja przez systemowy magazyn poświadczeń.")}
-                  <InfoTip>{t("Windows: Menedżer poświadczeń, macOS: pęk kluczy. Hasło nie trafia do aplikacji.")}</InfoTip>
+                  <InfoTip>{t("Windows: Menedżer poświadczeń, macOS i Linux: pęk kluczy. Hasło nie trafia do aplikacji.")}</InfoTip>
                 </p>
               ) : (
                 <label>
