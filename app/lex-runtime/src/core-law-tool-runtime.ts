@@ -479,7 +479,7 @@ export class CoreLawToolRuntime {
       ...(scan ? { notice: "Nieurzędowy odczyt PDF z Dziennika Ustaw; w starych numerach zdarzają się błędy liter. Przy cytowaniu porównaj z PDF (sourceUrl)." } : {}),
       instruction: [
         version.state === "REPEALED" ? `Akt nie obowiązywał już ${date} (uchylony od ${version.end}); podane jest jego ostatnie brzmienie. Stosuj je tylko wtedy, gdy przepis przejściowy tak stanowi.` : `Prawo z dnia ${date}, nie dzisiejsze. Przy powołaniu podaj Dz.U. tego tekstu i zaznacz, że chodzi o brzmienie z dnia zdarzenia.`,
-        "changesToArticle: zmiany, które weszły w życie po tym tekście, a przed tym dniem; nanieś je na text (brzmienie zmiany czytaj read_core_law_article z eli ustawy zmieniającej i tą datą). Pusta lista: żadna odczytana nowelizacja nie zmieniła tego artykułu.",
+        "changesToArticle: zmiany, które weszły w życie po tym tekście, a przed tym dniem; nanieś je na text (brzmienie zmiany czytaj read_core_law_article z eli ustawy zmieniającej i tą datą). Pusta lista: w odczytanych nowelizacjach z tego okresu nie ma zmiany tego artykułu.",
         ...(unread.length ? ["amendmentsNotRead: tych nowelizacji nie sprawdzono, zrób to, zanim uznasz brzmienie za pewne."] : [])
       ].join(" ")
     });

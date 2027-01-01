@@ -152,6 +152,29 @@ describe("prawo na dzień", () => {
   });
 });
 
+describe("miejsca nowelizacji dotyczące artykułu", () => {
+  const act = { elis: ["DU/1997/555"], name: "Kodeks postępowania karnego" };
+  const amending = {
+    articleOrder: ["1", "125a", "2", "3", "78a", "515¹", "4"],
+    articles: {
+      "1": "Art. 1. W ustawie z dnia 6 kwietnia 1990 r. o Policji po art. 125 dodaje się art. 125a w brzmieniu: „",
+      "125a": "Art. 125a. Przełożony stosuje art. 263 Kodeksu postępowania karnego.”.",
+      "2": "Art. 2. W ustawie o Straży Granicznej w art. 263 uchyla się ust. 2.",
+      "3": "Art. 3. W ustawie z dnia 6 czerwca 1997 r. - Kodeks postępowania karnego (Dz. U. poz. 555) wprowadza się następujące zmiany: 1) po art. 78 dodaje się art. 78a w brzmieniu: „",
+      "78a": "Art. 78a. § 1. Żołnierz, o którym mowa w art. 100, korzysta z „obrony” z urzędu.”; 2) w art. 263 w § 1 wyrazy „art. 12” skreśla się; 3) uchyla się art. 300–305; 4) art. 515[1] otrzymuje brzmienie: „",
+      "515¹": "Art. 515[1]. Nowa treść.”; 5) w art. 607l § 3 skreśla się.",
+      "4": "Art. 4. Ustawa wchodzi w życie po upływie 14 dni."
+    }
+  };
+  it("punkty po zacytowanym brzmieniu należą do tej samej zmienianej ustawy", () => {
+    for (const article of ["78a", "263", "302", "515¹", "607l"]) expect(placesChanging(amending, act, article).map((place) => place.article), article).toEqual(["3"]);
+    expect(placesChanging(amending, act, "263")[0]!.excerpt).toContain("w art. 263 w § 1 wyrazy „art. 12” skreśla się");
+  });
+  it("odesłanie w cytowanym brzmieniu, sąsiedni artykuł i inna ustawa nie są zmianą artykułu", () => {
+    for (const article of ["78", "100", "12", "515", "4"]) expect(placesChanging(amending, act, article), article).toEqual([]);
+  });
+});
+
 describe("gotowa baza z wydania", () => {
   const shipped = async () => {
     const dir = temp();

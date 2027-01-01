@@ -144,20 +144,80 @@ const order = (eli: string): number => {
   return match ? Number(match[1]) * 1_000_000 + Number(match[2]) : 0;
 };
 
+/** "Art. 515¹a" as amending acts write it: 515¹a, 515[1]a, 515[1a]. */
+function numberPattern(article: string): string {
+  const [, base = article, raised = "", letters = ""] = /^(.*?)([¹²³⁴⁵⁶⁷⁸⁹⁰]+)(.*)$/u.exec(article) ?? [];
+  const safe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  if (!raised) return safe(article);
+  const plain = [...raised].map((digit) => "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(digit)).join("");
+  return `${safe(base)}(?:${raised}${safe(letters)}|\\[${plain}\\]${safe(letters)}|\\[${plain}${safe(letters)}\\])`;
+}
+
+const OPENS_WORDING = /(?:brzmieni\p{L}*\s*:|„)\s*$/u;
+const NAMES_ACT = /^\s*(?:W|We)\s+(?:ustawie|dekrecie|rozporządzeniu|kodeksie|przepisach|prawie)(?!\p{L})/iu;
+// "Art. 8. W ustawie z dnia …" in the middle of a piece: an article of the amending act the split by numbers missed.
+const NEXT_ACT = /(?:(?:^|\n)[ \t]*Art\.\s*(\d+)\.\s*|\n\s*)(?=W\s+(?:ustawie|dekrecie|rozporządzeniu)\s+z\s+dnia)/gu;
+const QUOTED = "\u0001";
+
+/** The text with quoted wordings blanked, so that what is left are the instructions. A quotation that never closes blanks nothing. */
+function instructions(text: string): string {
+  let depth = 0;
+  let orders = "";
+  for (const char of text) {
+    if (char === "„") depth += 1;
+    orders += depth > 0 ? QUOTED.repeat(char.length) : char;
+    if ((char === "”" || char === "“") && depth > 0) depth -= 1;
+  }
+  return depth > 0 ? text : orders;
+}
+
+/**
+ * The amending act by the acts it changes. A new wording quoted in one of its articles ("art. 78a w brzmieniu: „Art. 78a.
+ * …”; 2) w art. 263 …") was split off as an article by itself together with the points after it: here it is back.
+ */
+function amendingArticles(record: Pick<HistoricalRecord, "articleOrder" | "articles">): Array<{ article: string; text: string; orders: string }> {
+  const blocks: Array<{ article: string; text: string }> = [];
+  let last = 0;
+  for (const id of record.articleOrder) {
+    const text = record.articles[id] ?? "";
+    // Without the amending act's own number: its "Art. 1." is no article of the amended one.
+    const own = text.replace(/^\s*(?:Art\.?\s*[\d\p{L}]+\.?|§\s*\d+\p{L}*\.?)/u, "");
+    const number = Number(/^§?\s*(\d+)$/u.exec(id)?.[1] ?? Number.NaN);
+    const before = blocks.at(-1);
+    const opened = before ? OPENS_WORDING.test(before.text) : false;
+    if (before && !(Number.isFinite(number) && NAMES_ACT.test(own)) && (opened || number !== last + 1)) {
+      before.text += `${opened && !/„\s*$/u.test(before.text) ? "„" : ""}\n${text}`;
+    } else {
+      blocks.push({ article: id, text: own });
+      last = Number.isFinite(number) ? number : last;
+    }
+  }
+  return blocks.flatMap((block) => {
+    const starts = [...block.text.matchAll(NEXT_ACT)].map((found) => ({ at: found.index, from: found.index + found[0].length, article: found[1] ?? block.article }));
+    const pieces = [{ at: 0, from: 0, article: block.article }, ...starts];
+    return pieces.map((piece, index) => {
+      const text = block.text.slice(piece.from, pieces[index + 1]?.at);
+      return { article: piece.article, text, orders: instructions(text) };
+    }).filter((piece) => piece.text.trim());
+  });
+}
+
 /** The places of an amending act where it changes the given article of the given act. */
 export function placesChanging(record: Pick<HistoricalRecord, "articleOrder" | "articles">, act: { elis: string[]; name: string }, article: string): Array<{ article: string; excerpt: string }> {
-  const number = article.replace(/^§/u, "").replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const mention = new RegExp(`${article.startsWith("§") ? "§\\s*" : "[Aa]rt\\.?\\s*(?:[\\d\\p{L}]+(?:\\s*[,i]|\\s+oraz)\\s*(?:art\\.\\s*)?){0,12}"}${number}(?![\\d\\p{L}¹²³⁴⁵⁶⁷⁸⁹⁰])`, "u");
+  const paragraph = article.startsWith("§");
+  const mention = new RegExp(`(?<!po\\s{1,3})${paragraph ? "§\\s*" : "[Aa]rt\\.?\\s*(?:[\\d\\p{L}¹²³⁴⁵⁶⁷⁸⁹⁰\\[\\]]+(?:\\s*[,i]|\\s+oraz)\\s*(?:art\\.\\s*)?){0,12}"}${numberPattern(article.replace(/^§\s*/u, ""))}(?![\\d\\p{L}¹²³⁴⁵⁶⁷⁸⁹⁰\\[])`, "u");
+  const range = /(?:[Aa]rt\.?|§)\s*(?:\d+\p{L}*\s*(?:,|i|oraz)\s*)*(\d+)\p{L}*\s*[-–—]\s*(\d+)/gu;
+  const plain = Number(/^§?\s*(\d+)/u.exec(article)?.[1] ?? Number.NaN);
   // The act by its name or by a place in the journal ("Dz. U. Nr 88, poz. 553", "Dz. U. z 2016 r. poz. 1137").
   const positions = act.elis.map((eli) => `poz\\.\\s*${order(eli) % 1_000_000}(?!\\d)`).join("|");
   const byNumber = positions ? new RegExp(positions, "u") : null;
   const name = normalizeForSearch(act.name).replace(/\s+/gu, " ").trim();
-  return record.articleOrder.flatMap((id) => {
-    // Without the amending act's own number: its "Art. 1." is no article of the amended one.
-    const text = (record.articles[id] ?? "").replace(/^\s*(?:Art\.?\s*[\d\p{L}]+\.?|§\s*\d+\p{L}*\.?)/u, "");
+  return amendingArticles(record).flatMap(({ article: id, text, orders }) => {
     const heading = text.slice(0, 1_500);
-    if (!(byNumber?.test(text) || (name.length > 5 && normalizeForSearch(heading).replace(/\s+/gu, " ").includes(name)))) return [];
-    const at = text.search(mention);
+    const named = (byNumber?.test(NAMES_ACT.test(text) ? heading : text) ?? false) || (name.length > 5 && normalizeForSearch(heading).replace(/\s+/gu, " ").includes(name));
+    if (!named) return [];
+    let at = orders.search(mention);
+    if (at < 0 && Number.isFinite(plain)) at = [...orders.matchAll(range)].find((found) => Number(found[1]) <= plain && plain <= Number(found[2]))?.index ?? -1;
     return at < 0 ? [] : [{ article: id, excerpt: text.slice(Math.max(0, at - 60), at + 900).trim() }];
   });
 }
