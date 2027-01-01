@@ -1860,6 +1860,23 @@ async function documentText(ctx: SyncContext, url: string, maxPages?: number): P
   return response ? responseText(ctx, response, maxPages) : null;
 }
 
+const PAGE_FRAME = /<(nav|header|footer|aside|script|style)\b[\s\S]*?<\/\1>/giu;
+/**
+ * The part of a page that is its document: its article or its main part. A page whose document stands outside any
+ * article has only cards of other documents in them: the first one ("Czytaj więcej") passed for the ruling in all
+ * 663 rulings of the Warsaw chamber (2027-01-01). So the longest article, unless the main part says more without them.
+ */
+export function pageContent(html: string): string {
+  const size = (part: string) => squeeze(plainText(part)).length;
+  const main = (/<main\b[\s\S]*<\/main>/iu.exec(html)?.[0] ?? /<div\b[^>]*id="content"[\s\S]*?(?=<footer\b|$)/iu.exec(html)?.[0])?.replace(PAGE_FRAME, "");
+  const articles = [...html.matchAll(/<article\b[\s\S]*?<\/article>/giu)].map((match) => match[0].replace(PAGE_FRAME, ""));
+  const article = articles.sort((a, b) => size(b) - size(a))[0];
+  if (!article) return main ?? html.replace(PAGE_FRAME, "");
+  const rest = main?.replace(/<article\b[\s\S]*?<\/article>/giu, "");
+  return rest && size(rest) > size(article) ? rest : article;
+}
+export const pageContentText = (html: string): string => squeeze(plainText(pageContent(html)));
+
 async function responseText(ctx: SyncContext, response: Response, maxPages?: number): Promise<string | null> {
   const type = response.headers.get("content-type") ?? "";
   // A PDF is known by its first bytes: some chambers send it as application/octet-stream
@@ -1870,8 +1887,7 @@ async function responseText(ctx: SyncContext, response: Response, maxPages?: num
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return squeeze(docxText(bytes)) || null;
   if (!/html|text/iu.test(type)) return null;
   const html = new TextDecoder("utf-8").decode(bytes);
-  const main = /<article\b[\s\S]*?<\/article>/u.exec(html)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(html)?.[0] ?? html;
-  return squeeze(plainText(main.replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/giu, "")));
+  return pageContentText(html);
 }
 
 // A scan held without text (OCR was not installed at the time) is read again once a week when OCR is there.
@@ -1881,7 +1897,10 @@ const SCAN_RETRY_DAYS = 7;
 function heldRuling(ctx: SyncContext, url: string): boolean {
   if (!ctx.db.holds("OSD", url)) return false;
   const id = `OSD:${url}`;
-  if (!ctx.ocr || ctx.db.texts([id]).get(id)) return true;
+  const text = ctx.db.texts([id]).get(id) ?? "";
+  // A page held as the card of another ruling is read again (pageContent), with or without OCR.
+  const teaser = text.length > 0 && text.length < 400 && /Czytaj więcej\s*$/iu.test(text);
+  if (!teaser && (!ctx.ocr || text)) return true;
   const tried = ctx.db.state<Record<string, string>>("OSD:SCANS") ?? {};
   if (tried[url] && ctx.now().getTime() - Date.parse(tried[url]) < SCAN_RETRY_DAYS * 86_400_000) return true;
   ctx.db.saveState("OSD:SCANS", { ...tried, [url]: ctx.now().toISOString() });
@@ -2191,7 +2210,7 @@ export const disciplinaryAdapter: SyncAdapter = {
 // The current term first, then the earlier ones; after the full pass every run re-reads the current
 // term's lists and fetches what changed (changeDate) since the previous run.
 const SEJM = "https://api.sejm.gov.pl/sejm";
-const SEJM_PDF_MAX = 12 * 1024 * 1024;
+const SEJM_PDF_MAX = 24 * 1024 * 1024;
 
 type SejmPrint = { number: string; title?: string; documentDate?: string; changeDate?: string; attachments?: string[] };
 type SejmProcess = { number: string; title?: string; processStartDate?: string; changeDate?: string; documentType?: string; ELI?: string; passed?: boolean; stages?: Array<{ stageName?: string; date?: string; children?: Array<{ stageName?: string; date?: string }> }> };
@@ -2199,6 +2218,7 @@ type SejmState = { phase: "FULL" | "INCREMENTAL"; term: number; kind: "prints" |
 
 async function sejmPrintText(ctx: SyncContext, term: number, print: SejmPrint, maxPages?: number): Promise<string> {
   const parts: string[] = [];
+  let lost = false;
   for (const name of (print.attachments ?? []).filter((file) => /\.pdf$/iu.test(file))) {
     // Read whole even past the run's budget: a print stored with some of its files is never read again.
     const url = `${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`;
@@ -2214,7 +2234,18 @@ async function sejmPrintText(ctx: SyncContext, term: number, print: SejmPrint, m
       }
       return new Uint8Array(await reply.arrayBuffer());
     });
-    if (bytes && bytes.length <= SEJM_PDF_MAX) parts.push(await pdfText(ctx, bytes, maxPages ? { maxPages } : {}).catch(unlessDeferred));
+    const unread = ctx.unreadPages;
+    const text = bytes && bytes.length <= SEJM_PDF_MAX ? await pdfText(ctx, bytes, maxPages ? { maxPages } : {}).catch(unlessDeferred) : "";
+    parts.push(text);
+    if (!text || ctx.unreadPages > unread) lost = true;
+  }
+  // The same print in Word files, next to a PDF that is a scan, damaged or too large (print 420 of term 10).
+  if (lost) for (const name of (print.attachments ?? []).filter((file) => /\.docx$/iu.test(file))) {
+    const url = `${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`;
+    parts.push((await textOrRetry(ctx, "SEJM", url, async () => {
+      const reply = await ctx.get(url);
+      return reply ? responseText(ctx, reply) : null;
+    })) ?? "");
   }
   return parts.filter(Boolean).join("\n\n");
 }
@@ -2618,6 +2649,18 @@ export function rpoField(block: string, label: string): string | null {
   return value || null;
 }
 
+const RPO_LETTER = "Treść pisma";
+const RPO_ATTACHED = /dołączone do tego dokumentu:/iu;
+/** The description names an attached letter and the letter is not in the text. */
+export const rpoLetterMissing = (text: string): boolean => RPO_ATTACHED.test(text) && !text.includes(RPO_LETTER);
+/** Addresses of the letters a case page gives after "dołączone do tego dokumentu:". */
+export function rpoLetterLinks(page: string, base: string): string[] {
+  const from = page.search(RPO_ATTACHED);
+  if (from < 0) return [];
+  const links = [...page.slice(from).matchAll(/href="([^"#]+\.(?:pdf|docx))"/giu)].map((match) => new URL(match[1]!.replace(/&amp;/gu, "&"), base));
+  return [...new Set(links.filter((link) => link.host === RPO_HOST || link.host.endsWith(".brpo.gov.pl")).map(String))];
+}
+
 export const rpoAdapter: SyncAdapter = {
   source: "RPO",
   label: "RPO — wystąpienia generalne Rzecznika Praw Obywatelskich",
@@ -2645,18 +2688,43 @@ export const rpoAdapter: SyncAdapter = {
       const rows = rpoListRows(list);
       // A list without one submission is not the list (another page, an error page): not "complete".
       if (rows.length === 0) throw new Error(`RPO_LIST_EMPTY: strona listy wystąpień bez pozycji (${list.length} znaków)`);
+      // Cases whose page gives no file, or none that can be read: not asked for at every run.
+      let files = ctx.db.state<Record<string, 1>>("RPO:FILES") ?? {};
       for (const row of rows) {
         if (!ctx.open) return;
         const href = /href="([^"#]*sprawa=\d+[^"#]*)"/u.exec(row)?.[1] ?? /href="([^"#]+)"/u.exec(row)?.[1];
         if (!href) continue;
         const url = new URL(href.replace(/&amp;/gu, "&"), RPO_LIST).toString();
-        if (new URL(url).host !== RPO_HOST || url === RPO_LIST || ctx.db.has("RPO", url)) continue;
+        if (new URL(url).host !== RPO_HOST || url === RPO_LIST) continue;
+        // A case held as its description alone (read before 0.2.140, or from a package) is read again for its letter.
+        const held = ctx.db.holds("RPO", url);
+        if (held && (files[url] || !rpoLetterMissing(ctx.db.texts([`RPO:${url}`]).get(`RPO:${url}`) ?? ""))) continue;
         const summary = squeeze(plainText(row.slice(0, row.search(/<\/tr>/iu) > 0 ? row.search(/<\/tr>/iu) : undefined)));
         const page = await ctx.html(url, { headers: session });
         if (page && isImpervaPage(page)) return wait();
         // The case page has its text in <div id="content"> (no article or main element).
-        const main = page ? /<article\b[\s\S]*?<\/article>/u.exec(page)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(page)?.[0] ?? /<div\b[^>]*id="content"[\s\S]*?(?=<footer\b|$)/u.exec(page)?.[0] ?? page : "";
-        const text = main ? squeeze(plainText(main.replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/giu, ""))) : null;
+        const described = page ? pageContentText(page) : null;
+        // The letter itself is a file of the page: the description alone is not what the Ombudsman wrote.
+        const letters: string[] = [];
+        for (const link of rpoLetterLinks(page ?? "", url)) {
+          const letter = await textOrRetry(ctx, "RPO", link, async () => {
+            const reply = await ctx.get(link, { headers: session });
+            return reply ? responseText(ctx, reply, LONG_SCAN_MAX_PAGES) : null;
+          });
+          if (letter && !isImpervaPage(letter)) letters.push(`${RPO_LETTER} ${decodeURIComponent(link.split("/").pop() ?? "")}:\n${letter}`);
+        }
+        const text = described ? [described, ...letters].join("\n\n") : null;
+        if (held) {
+          const card = ctx.db.cardOf("RPO", url);
+          if (card && text && letters.length) {
+            const { id: _id, fetchedAt: _fetchedAt, textSha256: _sha, origin: _origin, ...rest } = card;
+            if (ctx.db.upsert(rest, text, [])) ctx.stored += 1;
+          } else {
+            files = { ...files, [url]: 1 };
+            ctx.db.saveState("RPO:FILES", files);
+          }
+          continue;
+        }
         ctx.store(
           {
             source: "RPO", sourceId: url, court: "Rzecznik Praw Obywatelskich", courtType: "AUTHORITY", division: null,
@@ -2927,8 +2995,7 @@ export const rfAdapter: SyncAdapter = {
           else {
             const body = new TextDecoder("utf-8").decode(bytes);
             if (isImpervaPage(body)) return wait();
-            const main = /<article\b[\s\S]*?<\/article>/u.exec(body)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(body)?.[0] ?? body;
-            text = squeeze(plainText(main.replace(/<(?:nav|header|footer|aside|script|style)\b[\s\S]*?<\/(?:nav|header|footer|aside|script|style)>/giu, "")));
+            text = pageContentText(body);
           }
           ctx.store(
             {
