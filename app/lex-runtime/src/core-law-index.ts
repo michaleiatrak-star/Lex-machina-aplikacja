@@ -1054,7 +1054,7 @@ type RefreshOptions = {
   // With a fresh list of ELI's changes: time (ms) until which the periodic full checks of unchanged acts are made, the
   // longest unchecked first; the rest wait for the next run (the release copy: 2700 acts fell due on one day, 2027-01-01).
   periodicUntil?: number;
-  // A repealed act not held is not downloaded (the release copy); the application adds it when asked for.
+  // A repealed act not held is not downloaded (the release copy); the installed application reads it as any other act.
   skipRepealed?: boolean;
 };
 
@@ -1217,11 +1217,12 @@ class CoreLawPermanentError extends Error {
 
 /** An act no longer in force, left out of the release copy. */
 class CoreLawRepealedError extends CoreLawPermanentError {
-  constructor(status: string) {
-    super(`Akt nie obowiązuje (${status}): nie wchodzi do kopii dołączanej do programu, można go dodać osobno.`, true);
+  constructor(readonly status: string, readonly title: string | null) {
+    super(`Akt nie obowiązuje (${status}): bez kopii w instalatorze, program pobiera go sam.`);
   }
 }
 const REPEALED_STATUS = /uchyl|nieobowi|wyga[sś]/iu;
+export const isRepealedStatus = (status: string | null): boolean => REPEALED_STATUS.test(status ?? "");
 
 /** ELI has a page or two about the treaty (its number's contents, the announcement), not its articles. */
 function treatyWithoutText(act: Pick<CoreActRecord, "title" | "type" | "articleOrder" | "textSource"> & { pages?: number }): boolean {
@@ -2548,6 +2549,7 @@ export class CoreLawIndex {
         this.saveState();
       }
       if (downloaded && !checkDue && !upgrade) continue;
+      if (!downloaded && options.skipRepealed && isRepealedStatus(state.status)) continue;
       this.scansWait = Boolean(ref.plain) && !options.only?.includes(ref.eli);
       this.plainAct = Boolean(ref.plain);
       if (!downloaded && !options.force && !(state.scanWaits && this.ocr?.holdsFile?.(state.scanWaits)) && !FORMER_NO_TEXT.test(state.unavailable ?? "") && !(state.ocrFailed && state.ocrFailed.since !== OCR_READING_RULE) && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
@@ -2610,7 +2612,10 @@ export class CoreLawIndex {
       } catch (error) {
         // Keep the text already held; only record why this attempt failed.
         state.lastError = error instanceof Error ? error.message : String(error);
-        if (error instanceof CoreLawPermanentError) {
+        if (error instanceof CoreLawRepealedError) {
+          // Nothing keeps the installed application from reading it at its first start, like any act it lacks.
+          Object.assign(state, { title: error.title, status: error.status, lastError: null, retryAt: null, unavailable: null });
+        } else if (error instanceof CoreLawPermanentError) {
           // Brak tekstu w ELI to nie awaria źródła: nie blokuje pozostałych aktów.
           state.retryAt = new Date(this.now() + PERMANENT_RETRY_MS).toISOString();
           state.unavailable = error.noText ? error.message : null;
@@ -2864,7 +2869,7 @@ export class CoreLawIndex {
     const base = `${ELI_API}/acts/${eli}`;
     const meta = (await (await this.get(base, "application/json")).json()) as Record<string, unknown>;
     const text = (value: unknown) => (typeof value === "string" ? value : null);
-    if (this.inForceOnly && REPEALED_STATUS.test(text(meta.status) ?? "")) throw new CoreLawRepealedError(text(meta.status)!);
+    if (this.inForceOnly && REPEALED_STATUS.test(text(meta.status) ?? "")) throw new CoreLawRepealedError(text(meta.status)!, text(meta.title));
 
     let body = "";
     let textSource: CoreActRecord["textSource"] = "none";

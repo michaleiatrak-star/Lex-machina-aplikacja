@@ -327,7 +327,7 @@ describe("core law index", () => {
     }
   });
 
-  it("the release copy takes no act repealed; the application downloads it when asked", async () => {
+  it("the release copy takes no act repealed; the installed application reads it at its first start as any other act", async () => {
     const store = tempDir("lex-core-repealed-");
     const eli = fakeEli();
     const fetcher = async (url: string) => (url.endsWith("/DU/2025/734") ? Response.json({ title: "Kodeks wykroczeń", status: "uchylony", textPDF: true }) : eli.fetcher(url));
@@ -336,11 +336,12 @@ describe("core law index", () => {
     await index.refresh({ skipRepealed: true });
     const act = () => index.summaries().find((item) => item.eli === "DU/2025/734")!;
     expect(act().fetchedAt).toBeNull();
-    expect(act().unavailable).toContain("nie obowiązuje");
+    expect([act().status, act().lastError, act().unavailable]).toEqual(["uchylony", null, null]);
     expect(index.summaries().find((item) => item.eli === "DU/2025/383")!.fetchedAt).not.toBeNull();
-    await index.refresh({ force: true, only: ["DU/2025/734"] });
+    await index.refresh();
     expect(act().fetchedAt).not.toBeNull();
-    expect(act().unavailable).toBeNull();
+    expect(act().articleCount).toBeGreaterThan(0);
+    expect(index.record("DU/2025/734")!.status).toBe("uchylony");
   });
 
   it("downloads each text once and afterwards only checks ELI relations", async () => {

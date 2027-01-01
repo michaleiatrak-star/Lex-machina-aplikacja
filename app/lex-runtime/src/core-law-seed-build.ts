@@ -12,7 +12,7 @@
 // application reads those itself with its local OCR.
 import fs from "node:fs";
 import path from "node:path";
-import { CoreLawIndex, extractCoreActs, needsAnchorUpgrade } from "./core-law-index.js";
+import { CoreLawIndex, extractCoreActs, isRepealedStatus, needsAnchorUpgrade } from "./core-law-index.js";
 import { refreshEliCatalog } from "./eli-catalog.js";
 import { prefetchingFetch } from "./eli/prefetch.js";
 import { LocalPaddleOcrEngine } from "./ocr/paddle-ocr-engine.js";
@@ -69,7 +69,7 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
   // application reads it with its local OCR. Only acts ELI may still give are retried.
   const scanOnly = (act: { lastError: string | null }) => /^PDF w ELI jest skanem/u.test(act.lastError ?? "") || (act.lastError ?? "").includes(NOT_PREPARED);
   const wanted = (act: { eli: string }) => !options.only?.length || options.only.includes(act.eli);
-  const missing = () => index.summaries().filter((act) => wanted(act) && !act.fetchedAt && !act.unavailable && !scanOnly(act));
+  const missing = () => index.summaries().filter((act) => wanted(act) && !act.fetchedAt && !act.unavailable && !scanOnly(act) && !isRepealedStatus(act.status));
   // A run stops after a few failures in a row (ELI busy): it is resumed after a pause.
   for (let pass = 0; pass < (fullCatalog ? 30 : 6) && Date.now() - started < maxMinutes * 60_000; pass += 1) {
     const left = missing().map((act) => act.eli);
@@ -92,7 +92,7 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
     withoutArticles: summaries.filter((act) => held(act) && act.fetchedAt && act.articleCount === 0).map((act) => act.eli),
     missing: summaries
       .filter((act) => !held(act))
-      .map((act) => ({ eli: act.eli, reason: act.unavailable ?? act.lastError ?? "brak tekstu w ELI" })),
+      .map((act) => ({ eli: act.eli, reason: act.unavailable ?? act.lastError ?? (isRepealedStatus(act.status) ? `nie obowiązuje (${act.status}): program pobiera go sam` : null) ?? "brak tekstu w ELI" })),
     newerConsolidated: summaries.filter((act) => act.currentEli !== act.eli).map((act) => ({ eli: act.eli, currentEli: act.currentEli })),
     minutes: Math.round((Date.now() - started) / 60_000)
   };
