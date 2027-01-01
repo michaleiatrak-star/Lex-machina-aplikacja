@@ -11,8 +11,10 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { DatabaseSync } from "node:sqlite";
-import { brotliCompressSync, brotliDecompressSync, constants, deflateRawSync, inflateRawSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, constants, createGunzip, deflateRawSync, inflateRawSync } from "node:zlib";
 import { articleWording } from "./core-law-footnotes.js";
 import { CODE_NAMES, CoreLawIndex, normalizeForSearch, type CoreActRecord, type CoreLawFetch } from "./core-law-index.js";
 import { expandQueryStems, searchStems } from "./core-law-search.js";
@@ -24,6 +26,10 @@ const LIST_EVERY_MS = 7 * 24 * 3_600_000;
 const META_FRESH_MS = 24 * 3_600_000;
 const RETRY_MS = 7 * 24 * 3_600_000;
 const FIRST_YEAR = 1918;
+/** The base read at the release (law-history-build.ts): taken whole when this computer holds next to nothing yet. */
+export const HISTORY_PACK = "law-history.sqlite.gz";
+const PACK_URL = `https://github.com/michaleiatrak-star/Lex-machina-aplikacja/releases/latest/download/${HISTORY_PACK}`;
+const PACK_BELOW = 1_000;
 // Most passages are a paragraph long, too short to be packed well alone: they are packed against a dictionary of the
 // phrases that recur in the law (half the size), taken once from the first passages and kept in the file.
 const DICTIONARY_AFTER = 4_000;
@@ -165,7 +171,7 @@ export function actName(title: string): string {
 }
 
 export class LawHistory {
-  private readonly db: DatabaseSync;
+  private db: DatabaseSync;
   private readonly reader: CoreLawIndex;
   private readonly running = new Map<string, Promise<boolean>>();
   private readonly answers = new Map<string, Record<string, unknown>>();
@@ -183,8 +189,15 @@ export class LawHistory {
     private readonly gapMs = 750
   ) {
     fs.mkdirSync(directory, { recursive: true });
-    this.db = new DatabaseSync(this.file);
-    this.db.exec(`
+    this.db = this.opened(this.file);
+    this.takeDictionary();
+    // The same reading rules as for the law in force (columns, footnotes, annexes), without its list and its folder.
+    this.reader = new CoreLawIndex(directory, ((url: string, init?: RequestInit) => this.ask(url, init)) as CoreLawFetch, undefined, now, 0, null);
+  }
+
+  private opened(file: string): DatabaseSync {
+    const db = new DatabaseSync(file);
+    db.exec(`
       PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS act(id INTEGER PRIMARY KEY, eli TEXT UNIQUE, title TEXT, type TEXT, status TEXT, promulgation TEXT, amending INTEGER,
@@ -195,10 +208,11 @@ export class LawHistory {
       CREATE INDEX IF NOT EXISTS unit_passage ON unit(passage);
       CREATE VIRTUAL TABLE IF NOT EXISTS passage_fts USING fts5(stems, content='', contentless_delete=1);
     `);
-    const dictionary = this.setting("dictionary");
-    if (dictionary) this.dictionary = Buffer.from(dictionary, "base64");
-    // The same reading rules as for the law in force (columns, footnotes, annexes), without its list and its folder.
-    this.reader = new CoreLawIndex(directory, ((url: string, init?: RequestInit) => this.ask(url, init)) as CoreLawFetch, undefined, now, 0, null);
+    return db;
+  }
+  private takeDictionary(): void {
+    const held = this.setting("dictionary");
+    this.dictionary = held ? Buffer.from(held, "base64") : null;
   }
 
   get file(): string {
@@ -572,6 +586,75 @@ export class LawHistory {
       mode === "ALL" ? 5 : 4, this.now() - RETRY_MS).map((row) => row.eli);
   }
 
+  /** Reads the waiting acts until the given moment, a few at a time (the release build). */
+  async readAll(until: number, lanes: number): Promise<{ read: number; failed: number }> {
+    await this.refreshListing();
+    const busy = new Set<string>();
+    const result = { read: 0, failed: 0 };
+    const lane = async (): Promise<void> => {
+      while (Date.now() < until) {
+        const next = this.waiting(lanes * 3).find((eli) => !busy.has(eli));
+        if (!next) return;
+        busy.add(next);
+        try {
+          await this.ensure(next);
+          result.read += 1;
+        } catch {
+          result.failed += 1;
+          await new Promise((resolve) => setTimeout(resolve, Math.min(20_000, this.gapMs * 20)));
+        }
+        busy.delete(next);
+        if (this.gapMs) await new Promise((resolve) => setTimeout(resolve, this.gapMs / 2));
+      }
+    };
+    await Promise.all(Array.from({ length: lanes }, lane));
+    return result;
+  }
+
+  /**
+   * The base shipped with the latest release, in place of hours of reading from ELI. What this computer holds already
+   * (texts moved here by the copy of the law in force) goes into it. False: no such file, or nothing gained.
+   */
+  async takePack(): Promise<boolean> {
+    const held = this.one<{ n: number }>("SELECT count(*) AS n FROM act WHERE state='TEXT'")!.n;
+    if (this.mode() === "OFF" || held >= PACK_BELOW || this.now() - (Date.parse(this.setting("packAt") ?? "") || 0) < RETRY_MS) return false;
+    this.set("packAt", new Date(this.now()).toISOString());
+    const taken = path.join(this.directory, "law-history.pack.sqlite");
+    let pack: DatabaseSync | null = null;
+    try {
+      const reply = (await this.fetcher(PACK_URL, { signal: AbortSignal.timeout(3_600_000) } as never)) as Response;
+      if (!reply.ok || !reply.body) return false;
+      await pipeline(Readable.fromWeb(reply.body as never), createGunzip(), fs.createWriteStream(taken));
+      pack = new DatabaseSync(taken, { readOnly: true });
+      const sound = (pack.prepare("PRAGMA quick_check").get() as { quick_check?: string }).quick_check === "ok";
+      const offered = (pack.prepare("SELECT count(*) AS n FROM act JOIN unit ON unit.act=act.id AND unit.pos=1 WHERE act.state='TEXT'").get() as { n: number }).n;
+      pack.close();
+      pack = null;
+      if (!sound || offered <= held) return false;
+      await this.listing?.catch(() => undefined);
+      const own = this.all<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT'").map((row) => this.record(row.eli)!);
+      const mode = this.mode();
+      const packAt = this.setting("packAt")!;
+      this.db.close();
+      try {
+        fs.renameSync(taken, this.file);
+      } finally {
+        this.db = this.opened(this.file);
+        this.takeDictionary();
+        this.names = null;
+      }
+      this.set("mode", mode);
+      this.set("packAt", packAt);
+      for (const record of own) if (!this.holds(record.eli)) this.keep({ ...record, text: "" } as CoreActRecord);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      pack?.close();
+      for (const end of ["", "-wal", "-shm"]) fs.rmSync(taken + end, { force: true });
+    }
+  }
+
   start(): void {
     if (!this.stopped) return;
     this.stopped = false;
@@ -585,6 +668,7 @@ export class LawHistory {
         // A text handed over by the copy of the law in force: from when to when it applied.
         const moved = this.one<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT' AND meta IS NULL LIMIT 1")?.eli;
         if (moved) await this.withFamily(moved);
+        await this.takePack();
         if (this.mode() !== "OFF") await this.refreshListing();
         const next = this.waiting(1)[0];
         if (moved) wait = this.gapMs;

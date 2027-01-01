@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreLawIndex, seedCoreLawCopy, type CoreActRecord } from "../src/core-law-index.js";
 import { CoreLawToolRuntime } from "../src/core-law-tool-runtime.js";
@@ -148,6 +149,43 @@ describe("prawo na dzień", () => {
     expect(history.waiting(10)).toEqual([]);
     history.setMode("OFF");
     expect(history.waiting(10)).toEqual([]);
+  });
+});
+
+describe("gotowa baza z wydania", () => {
+  const shipped = async () => {
+    const dir = temp();
+    const source = store(dir);
+    expect(await source.readAll(Date.now() + 20_000, 3)).toEqual({ read: 5, failed: 0 });
+    source.close();
+    open.splice(open.indexOf(source), 1);
+    return gzipSync(fs.readFileSync(path.join(dir, "law-history.sqlite")));
+  };
+  const withPack = (pack: Buffer | null, dir = temp()) => {
+    const history = new LawHistory(dir, ((url: string) => (String(url).includes("github.com") ? Promise.resolve(pack ? new Response(new Uint8Array(pack)) : new Response("", { status: 404 })) : (eli as (url: string) => Promise<Response>)(url))) as never, () => Date.parse("2026-12-31T12:00:00Z"), 0);
+    open.push(history);
+    return history;
+  };
+  it("zastępuje pustą bazę, zachowując teksty już przeniesione na tym komputerze i wybrany zakres", async () => {
+    const history = withPack(await shipped());
+    history.keep(record("DU/1999/7", { "1": "Art. 1. Tekst przeniesiony z tego komputera." }));
+    expect(await history.takePack()).toBe(true);
+    expect(history.holds("DU/2010/20")).toBe(true);
+    expect(history.record("DU/1999/7")!.articles["1"]).toBe("Art. 1. Tekst przeniesiony z tego komputera.");
+    expect(history.search("opłata za latarnię", "2013-01-01")[0]).toMatchObject({ eli: "DU/2010/20" });
+    expect(await history.takePack()).toBe(false);
+    expect(fs.readdirSync(history.directory).filter((name) => name.includes("pack"))).toEqual([]);
+  });
+  it("brak pliku, uszkodzony plik albo wyłączone pobieranie: baza zostaje, jaka była", async () => {
+    for (const pack of [null, Buffer.from("to nie jest baza"), gzipSync("to nie jest baza")]) {
+      const history = withPack(pack);
+      history.keep(record("DU/1999/7", { "1": "Art. 1. Tekst." }));
+      expect(await history.takePack()).toBe(false);
+      expect(history.holds("DU/1999/7")).toBe(true);
+    }
+    const off = withPack(await shipped());
+    off.setMode("OFF");
+    expect(await off.takePack()).toBe(false);
   });
 });
 
