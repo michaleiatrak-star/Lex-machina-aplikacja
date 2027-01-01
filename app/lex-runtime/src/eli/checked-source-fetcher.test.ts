@@ -132,6 +132,24 @@ describe("CBOSA zrywa połączenia serwera, SP z kodem z obrazka (user 2026-12-0
     clearLawSourceSession(sp.host);
   });
 
+  it("okno otwiera się na stronie, która pokazała kod, nie na wyszukiwarce bez kodu (2027-01-01)", async () => {
+    const host = "okno.orzeczenia.ms.gov.pl";
+    const sp: CheckedSource = { host, url: `https://${host}/search`, isCheck: (html) => html.includes("captcha"), visibleOnly: true };
+    const opened: string[] = [];
+    let browser: CheckBrowser | null = null;
+    // The search answers without the code, the ruling's text asks for it.
+    const deps = { open: async (url: string) => { opened.push(url); return (browser = fakeBrowser(true, () => (url.endsWith("/search") ? PAGE : "captcha"), [])); }, visibleMs: 60_000 };
+    const fetcher = checkedSourceFetcher(sp, async (url) => new Response(String(url).includes("/content/") ? "captcha" : PAGE), deps);
+    expect((await fetcher(`https://${host}/search`)).status).toBe(200);
+    expect((await fetcher(`https://${host}/content/1`)).status).toBe(403);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(opened).toEqual([`https://${host}/content/1`]);
+    expect(browser!.alive()).toBe(true);
+    expect((await openCheckWindowWithReason(sp, deps)).open).toBe(true);
+    await confirmCheckWindow(host);
+    clearLawSourceSession(host);
+  });
+
   it("okno otwierane naraz przez przebieg i ekran ustawień: jedna przeglądarka, oba dostają okno (2026-12-09)", async () => {
     const log: string[] = [];
     let launches = 0;

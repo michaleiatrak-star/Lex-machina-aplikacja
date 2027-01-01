@@ -45,6 +45,10 @@ type VisibleWindow = { work: Promise<void>; confirm: () => void };
 const visibleWindows = new Map<string, VisibleWindow>();
 // Opening in progress: the run and the settings screen ask for the window at the same moment (user
 // 2026-12-09: the window opened and the second request reported "no Edge or Chrome found").
+// The page each source last refused. A check may guard only some pages (the courts' portal asks for its
+// picture code at a ruling's text, not at the search): a window on another page finds no check there and
+// closes at once, before the user sees it (user 2027-01-01).
+const refusedPages = new Map<string, string>();
 const openingWindows = new Map<string, Promise<CheckWindowOpening>>();
 // Hosts that dropped the server's own connections in this run of the application: once the user
 // passes the check, the window stays open and its tab reads the pages (a session cookie alone does
@@ -111,7 +115,7 @@ export async function openCheckWindow(source: CheckedSource, deps: Deps = {}): P
 }
 
 async function startCheckWindow(source: CheckedSource, deps: Deps): Promise<CheckWindowOpening> {
-  const browser = await (deps.open ?? openCheckBrowser)(source.url, source.host, false, deps);
+  const browser = await (deps.open ?? openCheckBrowser)(refusedPages.get(source.host) ?? source.url, source.host, false, deps);
   if (!browser) {
     const executable = deps.executable === undefined ? findCheckBrowser() : deps.executable;
     return { open: false, reason: executable ? "START_FAILED" : "NO_BROWSER" };
@@ -128,6 +132,7 @@ async function startCheckWindow(source: CheckedSource, deps: Deps): Promise<Chec
           session = await browser.session().catch(() => session);
         }
         if (session?.cookie) setLawSourceSession(source.host, session.cookie, session.userAgent);
+        refusedPages.delete(source.host);
         keep = refusingHosts.has(source.host) && browser.alive();
       }
     } finally {
@@ -244,6 +249,8 @@ export function checkedSourceFetcher(source: CheckedSource, fallback: SyncFetch,
     }
     const first = await direct(url, init);
     if (!blocked(first)) return fromDirect(first);
+    // Only a page that showed the check: a dropped connection says nothing about the page.
+    if (source.visibleOnly && !first.refused) refusedPages.set(source.host, url);
     // The user is passing the check in the visible window: the run waits for it.
     if (visibleWindows.has(source.host)) return asResponse(CHECK_WAITING_STATUS, "");
     const headless = source.visibleOnly ? null : await open(source.url, source.host, true, deps);

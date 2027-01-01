@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { DISCIPLINARY_SEEDS, disciplinaryAdapter, eurekaStatus, eurekaText, kioAdapter, runAdapter, runErrorText, spAdapter, spResults, spSearchUrl, transientNetworkError, uodoReview, type SyncFetch } from "./case-law-sync.js";
+import { DISCIPLINARY_SEEDS, disciplinaryAdapter, eurekaStatus, eurekaText, kioAdapter, runAdapter, runErrorText, spPortalAdapter, spResults, spSearchUrl, transientNetworkError, uodoReview, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
 // No system browser in the tests: the checked fetcher (SP, CBOSA) never starts one here.
@@ -20,7 +20,7 @@ describe("case-law sync resilience (user 2026-11-30)", () => {
       if (calls === 1) throw netError("ECONNRESET");
       return new Response('<div class="big_number">0</div>');
     };
-    const run = await runAdapter(spAdapter, database(), fetcher, 3, 0, now);
+    const run = await runAdapter(spPortalAdapter, database(), fetcher, 3, 0, now);
     expect(run.error).toBeUndefined();
     expect(calls).toBeGreaterThan(1);
   });
@@ -49,7 +49,7 @@ describe("case-law sync resilience (user 2026-11-30)", () => {
       asked.push(url);
       return new Response('<div class="big_number">0</div>');
     };
-    await runAdapter(spAdapter, database(), fetcher, 5, 0, now);
+    await runAdapter(spPortalAdapter, database(), fetcher, 5, 0, now);
     // 1950, 1951, ... one request per year.
     expect(asked.slice(0, 3).map((url) => /\/(\d{4})-01-01\/(\d{4})-12-31\//u.exec(url)?.slice(1, 3).join("-"))).toEqual(["1950-1950", "1951-1951", "1952-1952"]);
   });
@@ -75,7 +75,7 @@ describe("Portal Orzeczeń SP: an empty answer is not an empty year (live check 
   it("ends the run and keeps the place", async () => {
     const db = database();
     db.saveState("SP", { phase: "FULL", day: "2024-01-01", page: 1, since: null, v: 2 });
-    const run = await runAdapter(spAdapter, db, async () => new Response(""), 5, 0, now);
+    const run = await runAdapter(spPortalAdapter, db, async () => new Response(""), 5, 0, now);
     expect(run.error).toMatch(/SP_PAGE_EMPTY/u);
     expect(db.state<{ day: string }>("SP")?.day).toBe("2024-01-01");
   });
@@ -141,18 +141,18 @@ describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live 
   it("waits for the user's window on the picture code (as sn.pl) and keeps the day (user 2026-12-05)", async () => {
     const db = database();
     db.saveState("SP", { phase: "FULL", day: "2020-01-01", page: 1, since: null, v: 2 });
-    const run = await runAdapter(spAdapter, db, async () => new Response(captcha), 5, 0, now);
+    const run = await runAdapter(spPortalAdapter, db, async () => new Response(captcha), 5, 0, now);
     expect(run.error).toBeUndefined();
     expect(run.waiting).toMatch(/kodu z obrazka w oknie Portalu Orzeczeń/u);
     expect(db.state<{ day: string }>("SP")?.day).toBe("2020-01-01");
-    expect(spAdapter.progress(db)).toMatch(/kodu z obrazka w oknie Portalu Orzeczeń/u);
+    expect(spPortalAdapter.progress(db)).toMatch(/kodu z obrazka w oknie Portalu Orzeczeń/u);
   });
 
   it("the picture code instead of a ruling's text is not stored and not counted against the ruling", async () => {
     const db = database();
     db.saveState("SP", { phase: "FULL", day: "2020-01-02", page: 1, since: null, v: 2 });
     const list = '<i class="big_number">1</i><div class="single_result"><h4><a href="/details/$N/155000000001005_I_C_000001_2020_Uz_2020-01-02_001">I C 1/20</a></h4><p>Wyrok</p><p>Sąd Rejonowy</p>Data orzeczenia: 2020-01-02</div>';
-    const run = await runAdapter(spAdapter, db, async (url) => new Response(String(url).includes("/content/") ? captcha : list), 5, 0, now);
+    const run = await runAdapter(spPortalAdapter, db, async (url) => new Response(String(url).includes("/content/") ? captcha : list), 5, 0, now);
     expect(run.waiting).toMatch(/Portalu Orzeczeń/u);
     expect(db.count("SP")).toBe(0);
     expect(db.state("SP:FAIL")).toBeNull();
@@ -164,12 +164,12 @@ describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live 
     db.saveState("SP", { phase: "FULL", day: "2020-01-02", page: 1, since: null, v: 2 });
     const list = '<i class="big_number">1</i><div class="single_result"><h4><a href="/details/$N/155000000001005_I_C_000001_2020_Uz_2020-01-02_001">I C 1/20</a></h4><p>Wyrok</p><p>Sąd Rejonowy</p>Data orzeczenia: 2020-01-02</div>';
     for (let run = 0; run < 4; run += 1) {
-      const result = await runAdapter(spAdapter, db, async (url) => (String(url).includes("/content/") ? new Response("busy", { status: 502 }) : new Response(list)), 5, 0, now);
+      const result = await runAdapter(spPortalAdapter, db, async (url) => (String(url).includes("/content/") ? new Response("busy", { status: 502 }) : new Response(list)), 5, 0, now);
       expect(result.error).toMatch(/502/u);
     }
     delete process.env.LEX_SYNC_RETRY_MS;
     expect(db.state<{ day: string }>("SP")?.day).toBe("2020-01-02");
-    expect(spAdapter.progress(db)).not.toMatch(/pominięto/u);
+    expect(spPortalAdapter.progress(db)).not.toMatch(/pominięto/u);
   });
 
   it("goes on with the session the user opened in the portal's window; the wait ends", async () => {
@@ -183,11 +183,11 @@ describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live 
       cookies.push(new Headers(init?.headers).get("cookie") ?? "");
       return new Response('<i class="big_number">0</i>');
     };
-    const run = await runAdapter(spAdapter, db, fetcher, 3, 0, now);
+    const run = await runAdapter(spPortalAdapter, db, fetcher, 3, 0, now);
     expect(run.waiting).toBeUndefined();
     expect(cookies[0]).toBe("JSESSIONID=abc");
     expect(db.state("SP:waiting")).toBeNull();
-    expect(spAdapter.progress(db)).not.toMatch(/Portalu Orzeczeń/u);
+    expect(spPortalAdapter.progress(db)).not.toMatch(/Portalu Orzeczeń/u);
   });
 
   it("the portal's picture code counts as a check page when the window's session is probed", async () => {
@@ -205,7 +205,7 @@ describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live 
   it("a pass completed before the fix is walked again from the start", async () => {
     const db = database();
     db.saveState("SP", { phase: "INCREMENTAL", day: "2026-12-01", page: 1, since: "2026-12-01T00:00:00Z" });
-    await runAdapter(spAdapter, db, async () => new Response(captcha), 5, 0, now);
+    await runAdapter(spPortalAdapter, db, async () => new Response(captcha), 5, 0, now);
     expect(db.state<{ phase: string; day: string }>("SP")).toMatchObject({ phase: "FULL", day: "1950-01-01" });
   });
 });
@@ -337,7 +337,7 @@ describe("Portal Orzeczeń SP: contract of the portal (jamarpl21/prawo-pl-eli)",
       const list = page === 1 ? ids.slice(0, 10) : round === 1 ? ["D1", "D2"] : ["D11", "D12"];
       return new Response(`<i class="big_number">12</i>${list.map((id) => row(id)).join("")}`);
     };
-    const run = await runAdapter(spAdapter, db, fetcher, 60, 0, now);
+    const run = await runAdapter(spPortalAdapter, db, fetcher, 60, 0, now);
     expect(run.error).toBeUndefined();
     expect(ids.every((id) => db.has("SP", id))).toBe(true);
     expect(db.state<{ day: string }>("SP")!.day > "2024-03-05").toBe(true);
@@ -353,10 +353,10 @@ describe("Portal Orzeczeń SP: contract of the portal (jamarpl21/prawo-pl-eli)",
       lists += 1;
       return new Response(`<i class="big_number">12</i>${["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10"].map((id) => row(id)).join("")}`);
     };
-    await runAdapter(spAdapter, db, fetcher, 60, 0, now);
+    await runAdapter(spPortalAdapter, db, fetcher, 60, 0, now);
     // Round 1 brings 10; rounds 2-4 bring nothing new; each round is 2 pages.
     expect(lists).toBe(8);
-    expect(spAdapter.progress(db)).toMatch(/nieodczytane z list dziennych 2/u);
+    expect(spPortalAdapter.progress(db)).toMatch(/nieodczytane z list dziennych 2/u);
   });
 
   it("the portal's 'Błąd danych' on the text tab keeps the ruling without text", async () => {
@@ -367,10 +367,10 @@ describe("Portal Orzeczeń SP: contract of the portal (jamarpl21/prawo-pl-eli)",
       if (url === spSearchUrl("2024-03-05", "2024-03-05", 1)) return new Response(`<i class="big_number">1</i>${row("F1")}`);
       return new Response('<i class="big_number">0</i>');
     };
-    const run = await runAdapter(spAdapter, db, fetcher, 6, 0, now);
+    const run = await runAdapter(spPortalAdapter, db, fetcher, 6, 0, now);
     expect(run.error).toBeUndefined();
     expect(db.has("SP", "F1")).toBe(true);
-    expect(spAdapter.progress(db)).toMatch(/bez treści 1/u);
+    expect(spPortalAdapter.progress(db)).toMatch(/bez treści 1/u);
   });
 });
 

@@ -25,6 +25,7 @@ import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
 import { threadWatch } from "./thread-held.js";
 import { CaseLawDatabase, caseLawDisk, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, sameRulingKind, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
 import { SAME_DOCUMENT_CONTAIN, duplicateProgress, textAgreement, type DuplicateCheck } from "./case-law-agreement.js";
+import { SP_API_FIRST, SP_API_HOST, SP_API_PAGE, spApiCard, spApiList, spApiListUrl, spApiRecordUrl, spApiText, spApiTextUrl, type SpApiItem, type SpApiRange } from "./case-law-sp-api.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtRepositoryCount, supremeCourtSearch, type SupremeCourtSearchHit } from "./case-law-verifier.js";
@@ -104,6 +105,9 @@ const turnMs = () => Number(process.env.LEX_CASE_LAW_TURN_MS) || 10 * 60_000;
  */
 const PATIENCE: Record<string, { answerMs: number; retries: number }> = { "eureka.mf.gov.pl": { answerMs: 15_000, retries: 7 } };
 
+/** An interface made for programs, one request at a time: 80 in a row at this pace answered without a refusal (2027-01-01). */
+const HOST_GAP_MS: Record<string, number> = { [SP_API_HOST]: 300 };
+
 const HELD_RETRIES = 5;
 const HELD_NOTE = "przyczyna po stronie komputera: aplikacja lub komputer (uśpienie, duża operacja na bazie, zajęty dysk) stały w tym czasie i połączenia wygasły; pobieranie wznowi się samo";
 
@@ -141,6 +145,8 @@ export class SyncContext {
   held = false;
   /** Pages of the document being read that stay without text (OCR missing, failed, a long scan left for later). */
   unreadPages = 0;
+  /** Pages read by OCR in this run. */
+  scansRead = 0;
   /** The computer had no room for OCR in this run: its further scans are left for later at once, the download goes on. */
   noRoomForOcr = false;
   /** When the last request through get() started (the pause the source is owed). */
@@ -164,9 +170,9 @@ export class SyncContext {
   private readonly jars = new Map<string, Map<string, string>>();
 
   /** One request to the source, with the pause the source is owed; null for 404. */
-  private async pace(): Promise<void> {
+  private async pace(host?: string): Promise<void> {
     // The place is taken before the wait: requests made side by side (inOrder) start one gap apart too.
-    const owed = this.lastStart > 0 ? this.lastStart + this.gapMs - Date.now() : 0;
+    const owed = this.lastStart > 0 ? this.lastStart + Math.min(this.gapMs, HOST_GAP_MS[host ?? ""] ?? this.gapMs) - Date.now() : 0;
     this.lastStart = Date.now() + Math.max(0, owed);
     if (owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
     // The office's task goes first; the time it takes is no stall.
@@ -210,7 +216,7 @@ export class SyncContext {
   async get(url: string, init: RequestInit = {}): Promise<Response | null> {
     // The pause the source is owed counts from the start of the previous request: a portal that takes
     // 2 s to answer is not made to wait another full second after it (one request at a time still).
-    await this.pace();
+    await this.pace(new URL(url).host);
     this.requests += 1;
     let target = url;
     let request = init;
@@ -647,7 +653,8 @@ async function spItem(ctx: SyncContext, item: SpItem): Promise<boolean> {
 const SP_DAY_STALE_ROUNDS = 3;
 type SpDay = { seen: string[]; total: number; stale: number; round: number };
 
-export const spAdapter: SyncAdapter = {
+/** The portal's own pages: read only when its interface (case-law-sp-api.ts) does not answer. */
+export const spPortalAdapter: SyncAdapter = {
   source: "SP",
   label: "Portal Orzeczeń Sądów Powszechnych",
   progress: (db) => {
@@ -756,6 +763,89 @@ export const spAdapter: SyncAdapter = {
     } finally {
       // The portal answered (every way out of the loop but the picture code): no longer waited for.
       if (!ctx.waiting && ctx.db.state("SP:waiting")) ctx.db.saveState("SP:waiting", null);
+    }
+  }
+};
+
+// ── the portal's official interface: the first source of the common courts ──
+/** The open copy shows the portal as of this day (its revision is of 7 April 2025). */
+const SP_COPY_DAY = "2025-04-01";
+const SP_API_WINDOW_DAYS = 7;
+/** So many runs in a row without an answer of the interface before the portal's pages are read instead. */
+const SP_API_FAILURES = 3;
+type SpWalk = { day: string; offset: number };
+/** Two walks: by the day of publication (new rulings), by the day of the last change (corrected ones). */
+type SpApiState = { published: SpWalk; updated: SpWalk; doneAt: string | null };
+
+async function spApiRuling(ctx: SyncContext, item: SpApiItem): Promise<boolean> {
+  let record: string | null = null;
+  let content: string | null = null;
+  try {
+    record = await ctx.html(spApiRecordUrl(item.id));
+    content = await ctx.html(spApiTextUrl(item.id));
+  } catch (error) {
+    // 400: the interface has the card and no file behind it; the ruling stays with its card and link.
+    if (!/HTTP_400/u.test(error instanceof Error ? error.message : String(error))) throw error;
+  }
+  const text = content ? spApiText(content) : null;
+  if (!text) {
+    const missing = ctx.db.state<SpMissing>("SP:NOTEXT") ?? { count: 0, last: [] };
+    ctx.db.saveState("SP:NOTEXT", { count: missing.count + 1, last: [...missing.last, item.id].slice(-20) });
+  }
+  return ctx.store(spApiCard(item, record, text), text);
+}
+
+const spApiPage = async (ctx: SyncContext, range: SpApiRange, offset: number, limit?: number) => spApiList((await ctx.html(spApiListUrl(range, offset, limit))) ?? "");
+
+async function spApiRun(ctx: SyncContext): Promise<void> {
+  const start = copyState(ctx.db, "SP")?.done ? SP_COPY_DAY : SP_API_FIRST;
+  let state = ctx.db.state<SpApiState>("SP:API") ?? { published: { day: start, offset: 0 }, updated: { day: start, offset: 0 }, doneAt: null };
+  const today = ctx.today();
+  for (const walk of ["published", "updated"] as const) {
+    const by = walk === "published" ? "publicationDate" : "lastUpdate";
+    for (;;) {
+      if (!ctx.open) return;
+      const { day, offset } = state[walk];
+      const to = addDays(day, SP_API_WINDOW_DAYS);
+      const { total, items } = await spApiPage(ctx, { by, from: day, to }, offset);
+      for (const item of items) {
+        const known = ctx.db.cardOf("SP", item.id);
+        if (known && (walk === "published" || (item.updated ?? "") <= (known.modified ?? ""))) continue;
+        if (!ctx.open) return;
+        await guardedItem(ctx, "SP", item.id, () => spApiRuling(ctx, item), false, false);
+      }
+      const last = offset + SP_API_PAGE >= total;
+      // The last window is asked for again next time, from yesterday on: rulings still come in today.
+      state = { ...state, [walk]: !last ? { day, offset: offset + SP_API_PAGE } : to > today ? { day: [day, addDays(today, -1)].sort().at(-1)!, offset: 0 } : { day: to, offset: 0 } };
+      ctx.db.saveState("SP:API", state);
+      if (last && to > today) break;
+    }
+  }
+  const since = ctx.now().toISOString();
+  ctx.db.saveState("SP:API", { ...state, doneAt: since });
+  ctx.db.saveState("SP", { phase: "INCREMENTAL", day: today, page: 1, since, v: 2 });
+}
+
+export const spAdapter: SyncAdapter = {
+  source: "SP",
+  label: "Portal Orzeczeń Sądów Powszechnych",
+  progress: (db) => {
+    const state = db.state<SpApiState>("SP:API");
+    if (!state || state.doneAt) return spPortalAdapter.progress(db);
+    const day = `publikacje z ${state.published.day}`;
+    return (copyState(db, "SP")?.done ? `pobrane z kopii; dociąganie nowszych: ${day}` : `pełne pobieranie: ${day}`) + skippedProgress(db, "SP");
+  },
+  async run(ctx) {
+    const failures = ctx.db.state<{ count: number }>("SP:APIFAIL")?.count ?? 0;
+    try {
+      await spApiRun(ctx);
+      if (failures) ctx.db.saveState("SP:APIFAIL", null);
+      if (ctx.db.state("SP:waiting")) ctx.db.saveState("SP:waiting", null);
+    } catch (error) {
+      ctx.db.saveState("SP:APIFAIL", { count: failures + 1 });
+      // A short break of the interface is waited out: the portal's pages end at its picture code after some 20 texts.
+      if (failures + 1 < SP_API_FAILURES) throw error;
+      await spPortalAdapter.run(ctx);
     }
   }
 };
@@ -1584,7 +1674,7 @@ const UNREAD_SCANS_MAX = 5_000;
 const UNREAD_SCAN_TRIES = 4;
 const UNREAD_SCANS_A_RUN = 3;
 // Read again from the document's own address. The others ask for the user's session (NIL, RF, UOKIK) or have their own weekly reading (OSD).
-const READ_AGAIN: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["KNF", "RPO", "RIO", "URE", "UKE", "KRRIT", "DZU", "SEJM"]);
+const READ_AGAIN: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["KNF", "RPO", "RIO", "URE", "UKE", "KRRIT", "DZU", "SEJM", "OSD", "RF"]);
 // A scan longer than OCR_MAX_PAGES takes hours: it does not hold the download, it is read after it.
 const LONG_SCAN_MAX_PAGES = 1_000;
 
@@ -1593,6 +1683,24 @@ function noteUnreadScan(db: CaseLawDatabase, card: Card): void {
   const list = db.state<UnreadScans>(`${card.source}:UNREAD`) ?? {};
   if (list[card.sourceId] || Object.keys(list).length >= UNREAD_SCANS_MAX) return;
   db.saveState(`${card.source}:UNREAD`, { ...list, [card.sourceId]: { tries: 0, at: null } });
+}
+
+/**
+ * Numbers of the pages whose content is only in their picture: no text layer, or nothing in it but the running header
+ * the other pages have too. URE's bulletin prints its header over the scanned annexes: 8 572 of 9 305 decisions passed
+ * for read with 73 thousand such pages (2027-01-01).
+ */
+export function pagesWithoutText(pages: string[]): number[] {
+  const size = (text: string) => text.replace(/[\s\p{Pd}_.]+/gu, "").length;
+  const linesOf = pages.map((page) => page.split("\n").map((line) => line.replace(/\d+/gu, "#").replace(/\s+/gu, " ").trim()).filter(Boolean));
+  const on = new Map<string, number>();
+  for (const lines of linesOf) for (const line of new Set(lines)) on.set(line, (on.get(line) ?? 0) + 1);
+  return pages.flatMap((page, index) => {
+    if (size(page) < 30) return [index + 1];
+    // A longer page that repeats another is a second copy, not a header.
+    if (size(page) > 400) return [];
+    return size(linesOf[index]!.filter((line) => on.get(line) === 1).join("")) < 30 ? [index + 1] : [];
+  });
 }
 
 /**
@@ -1608,7 +1716,7 @@ async function pdfText(ctx: SyncContext, data: Uint8Array, { maxPages = OCR_MAX_
   }
   const extracted = await pdfExtractor.extract(data);
   const pages = extracted.pageTexts ?? [extracted.text];
-  const scanned = pages.flatMap((page, index) => (page.replace(/\s+/gu, "").length < 30 ? [index + 1] : []));
+  const scanned = pagesWithoutText(pages);
   if (!scanned.length) return squeeze(pages.join("\n"));
   const key = `SCAN:${createHash("sha256").update(data).digest("hex").slice(0, 32)}`;
   const read: Record<number, string> = ctx.db.state<Record<number, string>>(key) ?? {};
@@ -1624,6 +1732,7 @@ async function pdfText(ctx: SyncContext, data: Uint8Array, { maxPages = OCR_MAX_
           const result = (await ctx.ocr.recognizePages(data, [page])).find((item) => item.page === page);
           if (result) {
             read[page] = result.text;
+            ctx.scansRead += 1;
             ctx.db.saveState(key, read);
           }
           failures = 0;
@@ -1656,14 +1765,15 @@ function unlessDeferred(error: unknown): string {
 
 type UnreadSweep = { after: string; finishedAt: string | null };
 
-/** Documents stored without their scan's text by earlier versions join the list, once. */
+/** Documents held without text (an earlier version, an imported package, a download that failed) join the list, once a week. */
 async function findUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise<void> {
   // DZU has read its own again (dzuTexts); most of its acts by title alone have no text to read.
   if (source === "DZU") return;
   let sweep = ctx.db.state<UnreadSweep>(`${source}:UNREAD:SWEEP`) ?? { after: `${source}:`, finishedAt: null };
+  if (sweep.finishedAt && ctx.now().getTime() - Date.parse(sweep.finishedAt) >= SCAN_RETRY_DAYS * 86_400_000) sweep = { after: `${source}:`, finishedAt: null };
   while (!sweep.finishedAt && !ctx.halted) {
     const { cards, last } = ctx.db.titleOnly(source, sweep.after, 2_000);
-    for (const card of cards) if (/\.pdf$/iu.test(card.url ?? "") || (source === "SEJM" && card.sourceId.startsWith("druk:"))) noteUnreadScan(ctx.db, card);
+    for (const card of cards) if (/\.(?:pdf|docx)$|[/?](?:attachment|item\.php)\b/iu.test(card.url ?? "") || (source === "SEJM" && card.sourceId.startsWith("druk:"))) noteUnreadScan(ctx.db, card);
     sweep = last ? { ...sweep, after: last } : { ...sweep, finishedAt: ctx.now().toISOString() };
     ctx.db.saveState(`${source}:UNREAD:SWEEP`, sweep);
     ctx.lastActivity = Date.now();
@@ -1671,27 +1781,37 @@ async function findUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise
   }
 }
 
+/** The file of a document held without text; a page in its place (moved, a check of the visitor) is not its text. */
+async function unreadFileText(ctx: SyncContext, url: string): Promise<string | null> {
+  const response = await ctx.get(url);
+  if (!response || (/\.pdf$/iu.test(url) && /html/iu.test(response.headers.get("content-type") ?? ""))) return null;
+  return responseText(ctx, response, LONG_SCAN_MAX_PAGES);
+}
+
 /** Reads again a few scans held without (all of) their text, each at most once a week and four times. */
 async function readUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise<void> {
-  if (!READ_AGAIN.has(source) || !ctx.ocr || ctx.noRoomForOcr || ctx.waiting) return;
+  if (!READ_AGAIN.has(source) || ctx.noRoomForOcr || ctx.waiting) return;
   await findUnreadScans(ctx, source);
   const due = Object.entries(ctx.db.state<UnreadScans>(`${source}:UNREAD`) ?? {})
-    .filter(([, entry]) => !entry.at || ctx.now().getTime() - Date.parse(entry.at) >= SCAN_RETRY_DAYS * 86_400_000)
-    .slice(0, UNREAD_SCANS_A_RUN);
+    .filter(([, entry]) => entry.tries < UNREAD_SCAN_TRIES && (!entry.at || ctx.now().getTime() - Date.parse(entry.at) >= SCAN_RETRY_DAYS * 86_400_000));
+  // Hours of OCR are rationed; a file whose download had failed has its text at once, with or without OCR.
+  let scans = 0;
   for (const [sourceId, entry] of due) {
-    if (ctx.halted || ctx.noRoomForOcr || !ctx.wanted()) break;
+    if (!ctx.open || ctx.halted || ctx.noRoomForOcr || !ctx.wanted() || scans >= UNREAD_SCANS_A_RUN) break;
     const id = `${source}:${sourceId}`;
     const card = ctx.db.cardOf(source, sourceId);
     ctx.unreadPages = 0;
+    const scansBefore = ctx.scansRead;
     let failed = false;
     const text = card?.url
-      ? await (source === "SEJM" ? sejmPrintAgain(ctx, card.sourceId, card.url) : documentText(ctx, card.url, LONG_SCAN_MAX_PAGES)).catch((error: unknown) => {
+      ? await (source === "SEJM" ? sejmPrintAgain(ctx, card.sourceId, card.url) : unreadFileText(ctx, card.url)).catch((error: unknown) => {
         if (transientNetworkError(error)) throw error;
         failed = true;
         return null;
       })
       : null;
-    const complete = !failed && ctx.unreadPages === 0;
+    const complete = !failed && ctx.unreadPages === 0 && (text?.length ?? 0) > 40;
+    if (!complete || ctx.scansRead !== scansBefore) scans += 1;
     ctx.unreadPages = 0;
     if (card && text && text.length > Math.max(40, (ctx.db.texts([id]).get(id) ?? "").length)) {
       const { id: _id, fetchedAt: _fetchedAt, textSha256: _sha, ...rest } = card;
@@ -1700,7 +1820,8 @@ async function readUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise
     const list = { ...(ctx.db.state<UnreadScans>(`${source}:UNREAD`) ?? {}) };
     // No room or stopped halfway: the pages read are kept, the try does not count.
     if (!complete && (ctx.noRoomForOcr || ctx.halted || !ctx.wanted())) break;
-    if (complete || entry.tries + 1 >= UNREAD_SCAN_TRIES) delete list[sourceId];
+    // Kept with its tries used up, or the next look for documents without text would put it back.
+    if (complete) delete list[sourceId];
     else list[sourceId] = { tries: entry.tries + 1, at: ctx.now().toISOString() };
     ctx.db.saveState(`${source}:UNREAD`, list);
   }
@@ -1708,7 +1829,7 @@ async function readUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise
 
 /** For the settings window: scans still to be read by OCR. */
 export function unreadScansProgress(db: CaseLawDatabase, source: CaseLawSource): string {
-  const waiting = Object.keys(db.state<UnreadScans>(`${source}:UNREAD`) ?? {}).length;
+  const waiting = Object.values(db.state<UnreadScans>(`${source}:UNREAD`) ?? {}).filter((entry) => entry.tries < UNREAD_SCAN_TRIES).length;
   return waiting ? `; skany do odczytania OCR: ${waiting}` : "";
 }
 
@@ -1737,6 +1858,8 @@ async function responseText(ctx: SyncContext, response: Response, maxPages?: num
   // (OIRP Rzeszów, item.php?id=N with the file name only in content-disposition).
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return pdfText(ctx, bytes, maxPages ? { maxPages } : {});
+  // Word files among a source's decisions (UKE's annexes).
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return squeeze(docxText(bytes)) || null;
   if (!/html|text/iu.test(type)) return null;
   const html = new TextDecoder("utf-8").decode(bytes);
   const main = /<article\b[\s\S]*?<\/article>/u.exec(html)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(html)?.[0] ?? html;
@@ -3648,16 +3771,6 @@ const datedProbe = (probe: DatedProbe): GapProbe => ({
 /** A base of numbered lists (a journal's year, a term's prints): each list is counted and compared as a whole. */
 const listWindow = (key: string): GapWindow => ({ key, from: key, to: key, level: "DAY" });
 
-/** The portal does not keep the order of its pages: a period is walked again while it brings new rulings. */
-async function spList(ctx: SyncContext, from: string, to: string, official: number): Promise<GapItem[]> {
-  const seen = new Map<string, SpItem>();
-  for (let round = 0, before = -1; round < SP_DAY_STALE_ROUNDS && seen.size < official && seen.size > before; round += 1) {
-    before = seen.size;
-    for (let page = 1; (page - 1) * 10 < official && ctx.open; page += 1) for (const item of spResults((await ctx.html(spSearchUrl(from, to, page), spInit())) ?? "").items) seen.set(item.id, item);
-  }
-  return [...seen.values()].map((item) => ({ id: item.id, fetch: () => guardedItem(ctx, "SP:GAP", item.id, () => spItem(ctx, item), false, false) }));
-}
-
 const SN_LIST = 100;
 const KIO_CHUNK = 1_000;
 const emptyNumbers = (db: CaseLawDatabase, source: string): string[] => db.state<string[]>(`${source}:EMPTY`) ?? [];
@@ -3701,9 +3814,13 @@ export const GAP_PROBES: Partial<Record<CaseLawSource, GapProbe>> = {
     }
   }),
   SP: datedProbe({
-    source: "SP", first: SP_FIRST, dense: 2000, listAt: 30,
-    count: async (ctx, from, to) => spResults((await ctx.html(spSearchUrl(from, to, 1), spInit())) ?? "").total,
-    list: spList
+    source: "SP", first: SP_FIRST, dense: 2000, listAt: 2 * SP_API_PAGE,
+    count: async (ctx, from, to) => (await spApiPage(ctx, { by: "date", from, to }, 0, 1)).total,
+    async list(ctx, from, to, official) {
+      const seen = new Map<string, SpApiItem>();
+      for (let offset = 0; offset < official && ctx.open; offset += SP_API_PAGE) for (const item of (await spApiPage(ctx, { by: "date", from, to }, offset)).items) seen.set(item.id, item);
+      return [...seen.values()].map((item) => ({ id: item.id, fetch: () => guardedItem(ctx, "SP:GAP", item.id, () => spApiRuling(ctx, item), false, false) }));
+    }
   }),
   CBOSA: datedProbe({
     source: "CBOSA", first: CBOSA_FIRST, dense: 2003, listAt: 30,
