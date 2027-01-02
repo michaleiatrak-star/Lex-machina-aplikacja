@@ -19,16 +19,24 @@ import { articleWording } from "./core-law-footnotes.js";
 import { CODE_NAMES, CoreLawIndex, normalizeForSearch, type CoreActRecord, type CoreLawFetch } from "./core-law-index.js";
 import { expandQueryStems, searchStems } from "./core-law-search.js";
 import { NO_OWN_RULES } from "./eli-catalog.js";
+import { fetchEliChanges, sinceWithOverlap, type EliChangedAct } from "./eli-changes.js";
 import { userWork } from "./user-work.js";
 
 const API = "https://api.sejm.gov.pl/eli/acts";
 const LIST_EVERY_MS = 7 * 24 * 3_600_000;
+// Under a day, so that a run started daily a little earlier than the day before still asks.
+const CHANGES_EVERY_MS = 20 * 3_600_000;
+// What fetchEliChanges reads at most: 20 pages of 500.
+const CHANGES_MOST = 10_000;
 const META_FRESH_MS = 24 * 3_600_000;
 const RETRY_MS = 7 * 24 * 3_600_000;
 const FIRST_YEAR = 1918;
-/** The base read at the release (law-history-build.ts): taken whole when this computer holds next to nothing yet. */
+/**
+ * The ready base (law-history-build.ts), kept with the other data packages and not with the installers (user,
+ * 2027-01-01): taken whole when this computer holds next to nothing yet.
+ */
 export const HISTORY_PACK = "law-history.sqlite.gz";
-const PACK_URL = `https://github.com/michaleiatrak-star/Lex-machina-aplikacja/releases/latest/download/${HISTORY_PACK}`;
+const PACK_URL = `https://github.com/michaleiatrak-star/Paczki-danych/releases/download/prawo-uchylone/${HISTORY_PACK}`;
 const PACK_BELOW = 1_000;
 // Most passages are a paragraph long, too short to be packed well alone: they are packed against a dictionary of the
 // phrases that recur in the law (half the size), taken once from the first passages and kept in the file.
@@ -230,6 +238,25 @@ export function actName(title: string): string {
     .replace(/^[\s\-–—]+|[\s.]+$/gu, "");
 }
 
+/** An act in a package: its text and ELI's dates and links. */
+type PackedAct = HistoricalRecord & { meta: string | null; metaAt: number | null; validFrom: string | null; validTo: string | null };
+
+/** How many acts with text a file of this base holds; 0 when it is not one or is damaged. */
+function sound(file: string): number {
+  let base: DatabaseSync | null = null;
+  try {
+    base = new DatabaseSync(file, { readOnly: true });
+    if ((base.prepare("PRAGMA quick_check").get() as { quick_check?: string }).quick_check !== "ok") return 0;
+    return (base.prepare("SELECT count(*) AS n FROM act JOIN unit ON unit.act=act.id AND unit.pos=1 WHERE act.state='TEXT'").get() as { n: number }).n;
+  } catch {
+    return 0;
+  } finally {
+    base?.close();
+    // Left behind by opening a file for reading only.
+    for (const end of ["-wal", "-shm"]) fs.rmSync(file + end, { force: true });
+  }
+}
+
 export class LawHistory {
   private db: DatabaseSync;
   private readonly reader: CoreLawIndex;
@@ -241,6 +268,9 @@ export class LawHistory {
   // A switch off and on starts a new round; the one still waiting for ELI ends by itself.
   private round = 0;
   private timer: NodeJS.Timeout | null = null;
+  /** Since the start: records ELI named as changed, and acts held whose dates or links those changed. */
+  asked = 0;
+  changed = 0;
 
   constructor(
     readonly directory: string,
@@ -337,18 +367,77 @@ export class LawHistory {
 
   // ---- the list of every act of the Journal of Laws ----
 
-  /** Titles, kinds and dates of all acts since 1918, one request a year; once a week. */
+  /** Titles, kinds and dates of all acts since 1918, one request a year; once a week. Daily only what ELI changed. */
   refreshListing(force = false): Promise<void> {
     const at = Date.parse(this.setting("listedAt") ?? "") || 0;
-    if (!force && this.now() - at < LIST_EVERY_MS) return Promise.resolve();
-    return (this.listing ??= this.readListing().finally(() => (this.listing = null)));
+    const seen = Math.max(at, Date.parse(this.setting("changesAt") ?? "") || 0);
+    const full = force || this.now() - at >= LIST_EVERY_MS;
+    if (!full && this.now() - seen < CHANGES_EVERY_MS) return Promise.resolve();
+    return (this.listing ??= (async () => {
+      // The list does not carry the links between acts: the day an act ended or was replaced comes with the changes.
+      // Without any earlier list there is nothing to change yet.
+      const whole = !at || (await this.readChanges(new Date(seen).toISOString()));
+      if (full || !whole) await this.readListing();
+    })().finally(() => (this.listing = null)));
+  }
+
+  private changesFailedAt = 0;
+  /** For a question or the reading in the background: a list held already is used at once, and ELI being out does not stop the work. */
+  private async listingAtHand(wait: boolean): Promise<void> {
+    if (!this.setting("listedAt")) return this.refreshListing();
+    if (this.now() - this.changesFailedAt < 3_600_000) return;
+    const refreshed = this.refreshListing().catch(() => { this.changesFailedAt = this.now(); });
+    if (wait) await refreshed;
+  }
+
+  /**
+   * ELI's records changed since the given moment: an act repealed or replaced since then gets its new status (and so its
+   * place among the texts to read), and the texts held already the day until which they applied. False: more changes
+   * than ELI gives this way, the whole listing is due.
+   */
+  private async readChanges(since: string): Promise<boolean> {
+    const started = new Date(this.now()).toISOString();
+    const all = await fetchEliChanges(sinceWithOverlap(since.slice(0, 19)), this.fetcher, 60_000);
+    const changed = all.filter((item) => /^DU\/\d{4}\/\d+$/u.test(item.ELI)) as Array<EliChangedAct & Record<string, unknown>>;
+    this.asked += changed.length;
+    const own = new Set(changed.map((item) => item.ELI));
+    const touched = new Set<string>();
+    this.transaction(() => {
+      for (const item of changed) {
+        this.putListed(item.ELI, item);
+        const row = this.act(item.ELI)!;
+        if (row.meta && row.meta !== JSON.stringify(actMeta(item))) {
+          this.answers.set(item.ELI, item);
+          this.putMeta(item.ELI);
+          this.changed += 1;
+        }
+        for (const ref of ["Tekst jednolity dla aktu", "Akty uchylone", "Akty uznane za uchylone", "Akty zmienione"].flatMap((name) => item.references?.[name] ?? []))
+          if (ref.id && !own.has(ref.id) && this.act(ref.id)?.meta) touched.add(ref.id);
+      }
+    });
+    // An act named by a changed one whose own record was not on the list.
+    for (const eli of touched) {
+      const before = this.act(eli)!.meta;
+      const reply = await this.ask(`${API}/${eli}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+      if (!reply.ok) throw new Error(`ELI_HTTP_${reply.status}`);
+      this.putMeta(eli);
+      if (this.act(eli)!.meta !== before) this.changed += 1;
+    }
+    this.names = null;
+    this.set("changesAt", started);
+    return all.length < CHANGES_MOST;
+  }
+
+  private putListed(eli: string, item: Record<string, unknown>): void {
+    const act = { title: String(item.title ?? ""), type: String(item.type ?? ""), status: String(item.status ?? ""), year: Math.floor(order(eli) / 1_000_000) };
+    this.db.prepare(`INSERT INTO act(eli, title, type, status, promulgation, amending, level) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(eli) DO UPDATE SET title=excluded.title, type=excluded.type, status=excluded.status, promulgation=coalesce(excluded.promulgation, act.promulgation), amending=excluded.amending, level=excluded.level`)
+      .run(eli, act.title, act.type, act.status, day(item.promulgation) ?? day(item.announcementDate), NO_OWN_RULES.test(act.title) ? 1 : 0, historyLevel(act));
   }
 
   private async readListing(): Promise<void> {
     const last = new Date(this.now()).getUTCFullYear();
     const years = Array.from({ length: last - FIRST_YEAR + 1 }, (_, index) => last - index);
-    const put = this.db.prepare(`INSERT INTO act(eli, title, type, status, promulgation, amending, level) VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT(eli) DO UPDATE SET title=excluded.title, type=excluded.type, status=excluded.status, promulgation=coalesce(excluded.promulgation, act.promulgation), amending=excluded.amending, level=excluded.level`);
     for (let at = 0; at < years.length; at += LIST_AT_ONCE) {
       const group = years.slice(at, at + LIST_AT_ONCE);
       const lists = await Promise.all(group.map(async (year) => {
@@ -358,10 +447,7 @@ export class LawHistory {
         if (!reply.ok) throw new Error(`ELI_HTTP_${reply.status}`);
         return ((await reply.json()) as { items?: Array<Record<string, unknown>> }).items ?? [];
       }));
-      this.transaction(() => lists.forEach((items, index) => items.forEach((item) => {
-        const act = { title: String(item.title ?? ""), type: String(item.type ?? ""), status: String(item.status ?? ""), year: group[index]! };
-        put.run(String(item.ELI), act.title, act.type, act.status, day(item.promulgation) ?? day(item.announcementDate), NO_OWN_RULES.test(act.title) ? 1 : 0, historyLevel(act));
-      })));
+      this.transaction(() => lists.forEach((items) => items.forEach((item) => this.putListed(String(item.ELI), item))));
     }
     // Acts read before the list: the days of their consolidated texts are known only now.
     for (const row of this.all<{ eli: string; meta: string }>("SELECT eli, meta FROM act WHERE meta IS NOT NULL")) this.family(row.eli, JSON.parse(row.meta) as Meta);
@@ -535,7 +621,7 @@ export class LawHistory {
 
   /** Which text of an act applied on a day (any of the act's numbers), and what changed it since that text. */
   async version(eli: string, date: string): Promise<HistoricalVersion | null> {
-    await this.refreshListing().catch(() => undefined);
+    await this.listingAtHand(false).catch(() => undefined);
     const own = await this.meta(eli);
     if (!own) return null;
     const base = own.base ?? eli;
@@ -566,7 +652,7 @@ export class LawHistory {
   private names: Array<{ eli: string; name: string; text: string; promulgation: string | null }> | null = null;
   /** An act by its name in force on a day: "Kodeks karny" of 1990 is the code of 1969. */
   async named(name: string, date: string): Promise<HistoricalVersion | null> {
-    await this.refreshListing().catch(() => undefined);
+    await this.listingAtHand(false).catch(() => undefined);
     const wanted = normalizeForSearch(CODE_NAMES[normalizeForSearch(name).replace(/[.\s]+/gu, "")] ?? name).replace(/^ustaw[aey]\s+/u, "").replace(/\s+/gu, " ").trim();
     if (wanted.length < 4) return null;
     this.names ??= this.all<{ eli: string; title: string; promulgation: string | null }>("SELECT eli, title, promulgation FROM act WHERE amending=0 AND type IN ('Ustawa','Dekret','Rozporządzenie z mocą ustawy','Rozporządzenie') AND (type!='Rozporządzenie' OR title LIKE 'Rozporządzenie Prezydenta%')")
@@ -647,10 +733,10 @@ export class LawHistory {
   }
 
   /** Reads the waiting acts until the given moment, a few at a time (the release build). */
-  async readAll(until: number, lanes: number): Promise<{ read: number; failed: number }> {
+  async readAll(until: number, lanes: number): Promise<{ read: number; failed: number; changed: number }> {
     await this.refreshListing();
     const busy = new Set<string>();
-    const result = { read: 0, failed: 0 };
+    const result = { read: 0, failed: 0, changed: this.changed };
     const lane = async (): Promise<void> => {
       while (Date.now() < until) {
         const next = this.waiting(lanes * 3).find((eli) => !busy.has(eli));
@@ -680,39 +766,115 @@ export class LawHistory {
     if (this.mode() === "OFF" || held >= PACK_BELOW || this.now() - (Date.parse(this.setting("packAt") ?? "") || 0) < RETRY_MS) return false;
     this.set("packAt", new Date(this.now()).toISOString());
     const taken = path.join(this.directory, "law-history.pack.sqlite");
-    let pack: DatabaseSync | null = null;
     try {
       const reply = (await this.fetcher(PACK_URL, { signal: AbortSignal.timeout(3_600_000) } as never)) as Response;
       if (!reply.ok || !reply.body) return false;
       await pipeline(Readable.fromWeb(reply.body as never), createGunzip(), fs.createWriteStream(taken));
-      pack = new DatabaseSync(taken, { readOnly: true });
-      const sound = (pack.prepare("PRAGMA quick_check").get() as { quick_check?: string }).quick_check === "ok";
-      const offered = (pack.prepare("SELECT count(*) AS n FROM act JOIN unit ON unit.act=act.id AND unit.pos=1 WHERE act.state='TEXT'").get() as { n: number }).n;
-      pack.close();
-      pack = null;
-      if (!sound || offered <= held) return false;
-      await this.listing?.catch(() => undefined);
-      const own = this.all<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT'").map((row) => this.record(row.eli)!);
-      const mode = this.mode();
-      const packAt = this.setting("packAt")!;
-      this.db.close();
-      try {
-        fs.renameSync(taken, this.file);
-      } finally {
-        this.db = this.opened(this.file);
-        this.takeDictionary();
-        this.names = null;
-      }
-      this.set("mode", mode);
-      this.set("packAt", packAt);
-      for (const record of own) if (!this.holds(record.eli)) this.keep({ ...record, text: "" } as CoreActRecord);
-      return true;
+      return await this.takeFile(taken, held);
     } catch {
       return false;
     } finally {
-      pack?.close();
       for (const end of ["", "-wal", "-shm"]) fs.rmSync(taken + end, { force: true });
     }
+  }
+
+  /** Puts a whole base in place of this one when it holds more; the texts held only here go into it. */
+  private async takeFile(taken: string, held: number): Promise<boolean> {
+    if (sound(taken) <= held) return false;
+    await this.listing?.catch(() => undefined);
+    const mode = this.mode();
+    const packAt = this.setting("packAt");
+    const before = `${this.file}.before`;
+    this.db.close();
+    try {
+      fs.renameSync(this.file, before);
+      fs.renameSync(taken, this.file);
+    } finally {
+      if (!fs.existsSync(this.file)) fs.renameSync(before, this.file);
+      this.db = this.opened(this.file);
+      this.takeDictionary();
+      this.names = null;
+    }
+    this.set("mode", mode);
+    if (packAt) this.set("packAt", packAt);
+    if (fs.existsSync(before)) {
+      await this.addFrom(before);
+      for (const end of ["", "-wal", "-shm"]) fs.rmSync(before + end, { force: true });
+    }
+    return true;
+  }
+
+  /** The texts of another base that this one lacks. */
+  private async addFrom(file: string): Promise<{ imported: number; skipped: number }> {
+    const result = { imported: 0, skipped: 0 };
+    const folder = fs.mkdtempSync(path.join(this.directory, "import-"));
+    fs.renameSync(file, path.join(folder, "law-history.sqlite"));
+    const other = new LawHistory(folder, this.fetcher, this.now, 0);
+    try {
+      const lacking = new Set(other.all<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT'").map((row) => row.eli).filter((eli) => !this.holds(eli)));
+      result.skipped = other.held() - lacking.size;
+      for (const line of lacking.size ? other.exportLines(lacking) : []) {
+        const outcome = this.importEntry((JSON.parse(line) as { law: unknown }).law);
+        if (outcome !== "invalid") result[outcome] += 1;
+        // The window and the questions go on while thousands of acts are added.
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    } finally {
+      other.close();
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+    return result;
+  }
+
+  // ---- the package of a base: export and import ----
+
+  held(): number {
+    return this.one<{ n: number }>("SELECT count(*) AS n FROM act WHERE state='TEXT'")!.n;
+  }
+
+  /** Every text held, one act a line, with what ELI says of its dates and links. */
+  *exportLines(only?: ReadonlySet<string>): Generator<string> {
+    for (const { eli } of this.all<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT' ORDER BY id")) {
+      if (only && !only.has(eli)) continue;
+      const row = this.act(eli);
+      const record = this.record(eli);
+      if (!row || !record) continue;
+      const law: PackedAct = { ...record, meta: row.meta, metaAt: row.metaAt, validFrom: row.validFrom, validTo: row.validTo };
+      yield JSON.stringify({ law });
+    }
+  }
+
+  importEntry(value: unknown): "imported" | "skipped" | "invalid" {
+    const law = value as Partial<PackedAct> | null;
+    if (!law || typeof law !== "object" || typeof law.eli !== "string" || !/^DU\/\d{4}\/\d{1,5}$/u.test(law.eli) || typeof law.title !== "string" ||
+      !Array.isArray(law.articleOrder) || !law.articleOrder.length || !law.articles || typeof law.articles !== "object" ||
+      !law.articleOrder.every((id) => typeof id === "string" && typeof law.articles![id] === "string")) return "invalid";
+    if (this.holds(law.eli)) return "skipped";
+    const date = (day: unknown) => (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(day) ? day : null);
+    let meta: string | null = null;
+    try {
+      const read = JSON.parse(law.meta ?? "null") as Meta | null;
+      meta = read && Array.isArray(read.tjs) ? JSON.stringify(read) : null;
+    } catch {
+      // Without it the background run asks ELI for the act's dates and links.
+    }
+    this.keep({ ...law, text: "" } as CoreActRecord);
+    this.db.prepare("UPDATE act SET validFrom=coalesce(validFrom,?1), validTo=coalesce(validTo,?2), metaAt=CASE WHEN meta IS NULL AND ?3 IS NOT NULL THEN ?4 ELSE metaAt END, meta=coalesce(meta,?3) WHERE eli=?5")
+      .run(date(law.validFrom), date(law.validTo), meta, Number.isFinite(law.metaAt) ? Math.min(Number(law.metaAt), this.now()) : 0, law.eli);
+    this.names = null;
+    return "imported";
+  }
+
+  /** A whole base chosen in the window (the file published for download), already unpacked from gzip. */
+  async importFile(taken: string): Promise<{ imported: number; skipped: number }> {
+    const offered = sound(taken);
+    if (!offered) throw new Error("LAW_HISTORY_FILE_INVALID");
+    const held = this.held();
+    if (await this.takeFile(taken, held)) {
+      const now = this.held();
+      return { imported: now - held, skipped: held - (now - offered) };
+    }
+    return this.addFrom(taken);
   }
 
   start(): void {
@@ -729,7 +891,7 @@ export class LawHistory {
         const moved = this.one<{ eli: string }>("SELECT eli FROM act WHERE state='TEXT' AND meta IS NULL LIMIT 1")?.eli;
         if (moved) await this.withFamily(moved);
         await this.takePack();
-        if (this.mode() !== "OFF") await this.refreshListing();
+        if (this.mode() !== "OFF") await this.listingAtHand(true);
         const next = this.waiting(1)[0];
         if (moved) wait = this.gapMs;
         else if (next) await this.ensure(next);

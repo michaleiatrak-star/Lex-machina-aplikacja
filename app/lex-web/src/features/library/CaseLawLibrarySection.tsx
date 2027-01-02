@@ -3,6 +3,7 @@ import { Panel } from "../../ui/layout/Panel";
 import { Checkbox, TextInput, Button } from "../../ui/primitives/controls";
 import "./library-search.css";
 import { CaseLawBodies } from "./CaseLawBodies";
+import { PublishedBases } from "./PublishedBases";
 import { CaseLawPackage } from "./CaseLawPackage";
 import { CaseLawSemanticRow } from "./CaseLawSemanticRow";
 import { N_, t } from "../../i18n";
@@ -180,6 +181,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
       setError(failure instanceof ApiError ? failure.code : String(failure));
     }
   }, []);
+  const reload = useCallback(() => void load(query), [load, query]);
 
   useEffect(() => {
     void load("");
@@ -460,6 +462,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                 )}
               </>
             ) : null}
+            {server && admin ? <PublishedBases onServer={setServer} onLoaded={reload} /> : null}
             {server ? <CaseLawPackage server={server} library={entries.length} onServer={setServer} onImported={() => void load(query)} /> : null}
             {server ? <CaseLawSemanticRow admin={admin} /> : null}
             {server ? (

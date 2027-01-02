@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { runAdapter, spAdapter, type SyncFetch } from "./case-law-sync.js";
+import { runAdapter, spPortalAdapter, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
 vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
@@ -23,7 +23,7 @@ describe("Portal Orzeczeń after its open copy (user 2026-12-29: the walk stood 
       asked.push(url);
       return new Response(url.includes("/content/") ? `<div class="single_result">${"Wyrok w imieniu Rzeczypospolitej Polskiej. ".repeat(30)}</div>Deklaracja dostępności` : list);
     };
-    const run = await runAdapter(spAdapter, db, fetcher, 40, 0, now);
+    const run = await runAdapter(spPortalAdapter, db, fetcher, 40, 0, now);
     expect(run.error).toBeUndefined();
     expect(asked.filter((url) => url.includes("/content/")).map((url) => url.split("/").pop())).toEqual(["new-1"]);
     expect(asked.some((url) => url.includes("2003-05-06"))).toBe(false);

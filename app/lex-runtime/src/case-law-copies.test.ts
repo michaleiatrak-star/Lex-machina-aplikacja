@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
 import { CBOSA_COPY, KIO_COPY, COPY_DISK_WAITING, remoteFile, COPY_FREE_BYTES, EUREKA_COPY, SP_COPY, copyProgress, spCourt, runCopy, warsawDay, type CopyCheck, type CopyFetch, type CopyFile } from "./case-law-copies.js";
-import { SyncContext, withCopy, spAdapter, type SyncFetch } from "./case-law-sync.js";
+import { SyncContext, withCopy, spPortalAdapter, type SyncFetch } from "./case-law-sync.js";
 
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-copy-")));
 const now = () => new Date("2026-12-09T12:00:00Z");
@@ -161,7 +161,7 @@ describe("open copies of official bases (user 2026-12-09)", () => {
   it("only a run on the real network reads the copy (tests and imports never do)", async () => {
     const db = database();
     const ctx = new SyncContext(db, (async () => new Response('<div class="big_number">0</div>')) as SyncFetch, 1, 0, now);
-    await withCopy(spAdapter).run(ctx).catch(() => undefined);
+    await withCopy(spPortalAdapter).run(ctx).catch(() => undefined);
     expect(db.state("SP:COPY")).toBeNull();
   });
 

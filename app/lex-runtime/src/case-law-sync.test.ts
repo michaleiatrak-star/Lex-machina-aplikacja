@@ -7,7 +7,7 @@ import { setSnRepositoryRetryDelays } from "./case-law-verifier.js";
 import { searchLocalDatabase } from "./case-law-search.js";
 // The repository is asked again after a failure; no pause in tests.
 setSnRepositoryRetryDelays([0, 0]);
-import { DISCIPLINARY_NOT_PUBLISHED, DISCIPLINARY_SEEDS, SyncContext, disciplinarySeedAdapter, knfSearchUrl, runAdapter, snAdapter, sourceBodies, spAdapter, spSearchUrl, wsdAdapter, type SyncFetch } from "./case-law-sync.js";
+import { DISCIPLINARY_NOT_PUBLISHED, DISCIPLINARY_SEEDS, SyncContext, disciplinarySeedAdapter, knfSearchUrl, runAdapter, snAdapter, sourceBodies, spPortalAdapter, spSearchUrl, wsdAdapter, type SyncFetch } from "./case-law-sync.js";
 
 // No system browser in the tests.
 vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
@@ -35,13 +35,13 @@ describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
     db.saveState("SP", { phase: "FULL", day: "2026-01-01", page: 1, since: null, v: 2 });
     const calls: string[] = [];
     // One more request than before: the year is probed first (an empty year costs one request).
-    const first = await runAdapter(spAdapter, db, spPortal(calls), 5, 0, now);
+    const first = await runAdapter(spPortalAdapter, db, spPortal(calls), 5, 0, now);
     expect(first.stored).toBe(1);
-    const second = await runAdapter(spAdapter, db, spPortal(calls), 20, 0, now);
+    const second = await runAdapter(spPortalAdapter, db, spPortal(calls), 20, 0, now);
     expect(second.stored).toBe(1);
     expect(db.count("SP")).toBe(2);
     expect(db.state<{ phase: string }>("SP")?.phase).toBe("INCREMENTAL");
-    const third = await runAdapter(spAdapter, db, spPortal(calls), 20, 0, now);
+    const third = await runAdapter(spPortalAdapter, db, spPortal(calls), 20, 0, now);
     expect(third.stored).toBe(0);
   });
 
@@ -642,6 +642,12 @@ describe("UOKiK: rejestr klauzul bez weryfikacji, decyzje za F5", () => {
     expect(clauses[1]).toMatchObject({ number: "5950", signature: "XVII AmC 5417/11", judgmentDate: "2012-06-22", entryDate: "2015-01-20", branch: "TURYSTYKA", text: 'Opłata manipulacyjna "10%" nie podlega zwrotowi' });
     expect(clauses[1]!.remarks).toMatch(/VI ACa 1571\/12 zmienia zaskarżony wyrok/u);
     expect(uokikCsvClauses(new TextEncoder().encode("<html>Proszę czekać…</html>"))).toBeNull();
+    // The same export in UTF-8, with and without the byte order mark, and with HTML entities in the clause.
+    for (const mark of ["", "\ufeff"]) {
+      const utf = uokikCsvClauses(new TextEncoder().encode(mark + csv.replace('""10%""', "&quot;10%&quot;")))!;
+      expect(utf.map((clause) => clause.text)).toEqual(clauses.map((clause) => clause.text));
+      expect(utf[0]!.branch).toBe("NIERUCHOMOŚCI");
+    }
     const db = database();
     const calls: string[] = [];
     const fetcher: SyncFetch = async (url) => {

@@ -1,6 +1,7 @@
 import { caretSuperscripts, flattenedNumber, htmlSuperscripts, nfkcKeepingSuperscripts, rulingSuperscripts } from "./superscripts.js";
 import { userWork } from "./user-work.js";
 import { DiskWatch } from "./disk-answers.js";
+import { replacesHeld, textDamage } from "./case-law-text-repair.js";
 import { signatureKey } from "./signature-key.js";
 // Local database of court rulings and interpretations (user, 2026-11-13: "serwer bazy wyroków z
 // CBOSA, SN, pozostałych wyroków z bazy i interpretacji … w przypadku przerwania kontynuowany od
@@ -76,7 +77,7 @@ export const CASE_LAW_SOURCES: readonly CaseLawSource[] = ["SAOS", "CBOSA", "SN"
 export function caseLawPackageManifest(documents: Record<string, number>, library = 0): string {
   return JSON.stringify({ format: CASE_LAW_PACKAGE_FORMAT, exportedAt: new Date().toISOString(), documents, library });
 }
-export type CaseLawImportResult = { format: string | null; imported: number; skipped: number; invalid: number; sources: Record<string, number> };
+export type CaseLawImportResult = { format: string | null; imported: number; /** Of the imported: held before, damaged or poorer. */ repaired?: number; skipped: number; invalid: number; sources: Record<string, number> };
 
 /** The database's key of a signature: the one key of signature-key.ts. */
 export const normalizeSignature = signatureKey;
@@ -283,14 +284,14 @@ export class CaseLawFile {
   }
 
   /** Inserts or replaces a document; returns false when the same version (modification and text) is already held. */
-  upsert(card: Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">, text: string | null, links: CaseLawLink[], fetchedAt = new Date().toISOString()): boolean {
+  upsert(card: Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">, text: string | null, links: CaseLawLink[], fetchedAt = new Date().toISOString(), force = false): boolean {
     const id = `${card.source}:${card.sourceId}`;
     const sha = text ? createHash("sha256").update(text).digest("hex") : null;
     const held = this.db.prepare("SELECT modified, text_sha256, json_extract(card, '$.origin') AS origin FROM documents WHERE id = ?").get(id) as { modified: string | null; text_sha256: string | null; origin: string | null } | undefined;
     // A copy read again from the source is replaced even when nothing differs: it becomes the source's own.
     if (held && held.modified === card.modified && held.text_sha256 === sha && (held.origin ?? null) === (card.origin ?? null)) return false;
     // A copy never replaces what was read from the source itself.
-    if (held && card.origin && held.origin === null) return false;
+    if (!force && held && card.origin && held.origin === null) return false;
     const full: CaseLawCard = { ...card, id, fetchedAt, textSha256: sha };
     this.db.exec("BEGIN");
     try {
@@ -1321,14 +1322,14 @@ export class CaseLawDatabase {
     for (const file of this.parts.values()) file.close();
   }
 
-  upsert(card: Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">, text: string | null, links: CaseLawLink[], fetchedAt = new Date().toISOString()): boolean {
+  upsert(card: Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">, text: string | null, links: CaseLawLink[], fetchedAt = new Date().toISOString(), force = false): boolean {
     const id = `${card.source}:${card.sourceId}`;
     // A document stored before the split moves to its file first: the version check compares with it.
     if (this.legacy && this.catalog.holdsId(id)) {
       this.move(caseLawGroupOf(card.source), [id]);
       if (this.remaining !== null) this.remaining -= 1;
     }
-    return this.part(caseLawGroupOf(card.source)).upsert(card, text, links, fetchedAt);
+    return this.part(caseLawGroupOf(card.source)).upsert(card, text, links, fetchedAt, force);
   }
 
   private move(group: CaseLawGroup, ids: readonly string[]): void {
@@ -1823,9 +1824,13 @@ export class CaseLawDatabase {
   /**
    * Loads a package line by line. A document already held in the same version is skipped; a
    * ruling held from another official source is not stored twice; the sync state is taken only
-   * when this database has none for the source (its own run is never moved back).
+   * when this database has none for the source (its own run is never moved back). A document held in
+   * another version gives way only to a better one (replacesHeld): damaged and missing texts are put
+   * right, a fuller one stays.
+   * `only`: documents of this source alone; `takeState`: the package's state replaces the held one
+   * (a first base in several files, each with a newer state).
    */
-  importLine(line: string, result: CaseLawImportResult): void {
+  importLine(line: string, result: CaseLawImportResult, options: { only?: CaseLawSource; takeState?: boolean } = {}): void {
     const trimmed = line.trim();
     if (!trimmed) return;
     let item: Record<string, unknown>;
@@ -1841,7 +1846,10 @@ export class CaseLawDatabase {
       return;
     }
     if (typeof item.state === "string") {
-      if (!this.state(item.state)) this.saveState(item.state, item.cursor);
+      // What this computer took from the published bases, and its queue, are not another's.
+      if (/(?:^|:)PUBLISHED(?:$|:)/u.test(item.state)) return;
+      if (options.only && item.state.split(":")[0] !== options.only) return;
+      if (options.takeState || !this.state(item.state)) this.saveState(item.state, item.cursor);
       return;
     }
     const card = item.card as CaseLawCard | undefined;
@@ -1849,15 +1857,33 @@ export class CaseLawDatabase {
       result.invalid += 1;
       return;
     }
+    if (options.only && card.source !== options.only) {
+      result.skipped += 1;
+      return;
+    }
     const { id: _id, fetchedAt, textSha256: _sha, ...rest } = card;
-    if (this.duplicateOf(card.source, card.signatures, card.date, card.kind ?? null, typeof item.text === "string" ? item.text : null)) {
+    const text = typeof item.text === "string" ? item.text : null;
+    const held = this.cardOf(card.source, card.sourceId);
+    const heldText = held ? (this.texts([held.id]).get(held.id) ?? null) : null;
+    const same = (heldText ?? "") === (text ?? "");
+    // A copy takes the place of what the source itself gave only when that is damaged (the copy's text, marked as one).
+    const copyOfOwn = held && rest.origin && !held.origin;
+    const stays = !held ? false
+      : same ? Boolean(held.modified && card.modified && card.modified < held.modified)
+      : !replacesHeld({ text: heldText, summary: held.summary, modified: held.modified }, { text, summary: card.summary, modified: card.modified }) || (copyOfOwn && textDamage(heldText, held.summary) === 0);
+    if (stays) {
+      result.skipped += 1;
+      return;
+    }
+    if (!held && this.duplicateOf(card.source, card.signatures, card.date, card.kind ?? null, text)) {
       result.skipped += 1;
       return;
     }
     const links = Array.isArray(item.links) ? (item.links as CaseLawLink[]).filter((link) => link && typeof link.target === "string") : [];
-    const stored = this.upsert(rest, typeof item.text === "string" ? item.text : null, links, typeof fetchedAt === "string" ? fetchedAt : undefined);
+    const stored = this.upsert(rest, text, links, typeof fetchedAt === "string" ? fetchedAt : undefined, !same);
     if (stored) {
       result.imported += 1;
+      if (held && !same) result.repaired = (result.repaired ?? 0) + 1;
       result.sources[card.source] = (result.sources[card.source] ?? 0) + 1;
     } else result.skipped += 1;
   }

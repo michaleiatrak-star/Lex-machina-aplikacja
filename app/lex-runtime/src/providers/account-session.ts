@@ -11,7 +11,7 @@ import { existsSync, readFileSync, statSync, type Dirent } from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import readline from "node:readline";
+import { onJsonLine } from "../json-lines.js";
 import { fileURLToPath } from "node:url";
 import { startHttpToolServer, startToolBridge } from "./lex-tool-bridge.js";
 import type {
@@ -3335,10 +3335,7 @@ async function runGrokAcp(
       // web_fetch is off in Grok by default (GROK_WEB_FETCH).
       { ...accountEnvironment("xai"), ...GROK_ENV, ...(web ? { GROK_WEB_FETCH: "1" } : {}) }
     );
-    const rl =
-      readline.createInterface({
-        input: proc.stdout
-      });
+    let stopReading = (): void => undefined;
     // A client that exits early (not logged in, crash) closes stdin; the
     // write then fails with EPIPE, which must not crash the runtime. The
     // "exit" handler below settles the request.
@@ -3363,7 +3360,7 @@ async function runGrokAcp(
       >();
 
     const cleanup = () => {
-      rl.close();
+      stopReading();
       proc.kill();
       abortSignal
         ?.removeEventListener(
@@ -3515,8 +3512,8 @@ async function runGrokAcp(
       }
     );
 
-    rl.on(
-      "line",
+    stopReading = onJsonLine(
+      proc.stdout,
       (line) => {
         let message:
           Record<

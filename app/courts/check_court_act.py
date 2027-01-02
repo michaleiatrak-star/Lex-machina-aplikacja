@@ -12,6 +12,7 @@ lists a newer consolidated text or an amending act the base does not know, with 
 import json
 import re
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -22,8 +23,17 @@ API = "https://api.sejm.gov.pl/eli/acts/"
 
 def eli(identifier: str) -> dict:
     request = urllib.request.Request(API + identifier, headers={"User-Agent": "LexMachina-court-base-check/1.0", "Accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response)
+    # ELI leaves single requests unanswered at times; that is no finding about the court base.
+    for pause in (10, 30, 60, None):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.load(response)
+        except OSError as error:
+            if pause is None or getattr(error, "code", 500) < 500:
+                raise
+            print(f"ELI: {error}; next try in {pause} s", flush=True)
+            time.sleep(pause)
+    raise AssertionError
 
 
 def main() -> int:

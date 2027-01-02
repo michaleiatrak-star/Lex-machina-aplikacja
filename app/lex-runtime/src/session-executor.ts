@@ -142,6 +142,7 @@ import {
   revalidateThreadEvidence,
   claimAct,
   THREAD_WORDING_CHARS,
+  carriedRulings,
   threadArticleKey,
   courtsInResult,
   threadLookup,
@@ -272,12 +273,14 @@ import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrect
 import { firmLegendPrompt, firmTokens, genderLegend, identityLegendPrompt, personTokens, sameFirmGroups, samePersonGroups } from "./privacy/identity-legend.js";
 import type { SharedKeyEntry } from "./document-service.js";
 import { onlyKnownPlaceholders, registerBlock, updateRegister, type CaseRegister } from "./case-register.js";
-import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, isStepMessage, matrixRecall, recallQuestion, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
+import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, isStepMessage, matrixRecall, recallQuestion, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type DescribedFact, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
 import { questionGoals, questionTimeline, questionTimelinePrompt } from "./question-goals.js";
 import { buildRegister, registerGaps, registerIds, registerPrompt, registerTable, type RegisterEntry } from "./document-register.js";
 import { confirmedSteps, onlyFiguresOfTheNotes, stFinal, verified, type PleadingEvidence } from "./step-register.js";
 import { deadlineCorrection, deadlineProvisions, deadlineWordings } from "./deadline-wording.js";
 import { admissionCorrection, admissions, citedProvisions, ethicsWordings, provisionWordings } from "./admission-check.js";
+import { linksPrompt, unlinkedFacts, unusedClaimFacts, unusedCorrection, type FactLinks } from "./fact-links.js";
+import { factsToSettle, settleCorrection, settleLabel, settlePrompt, unsettledFacts, type FactToSettle } from "./facts-to-settle.js";
 import { chargeCorrection, chargeGoal, officialFactGoals, officialKind, ownLetter, partyCharges, unaddressedCharges } from "./pleading-goals.js";
 import { credibilityGoals, matrixGoals, statementPairs, statementPairsPrompt, testimonyMatrix, testimonyMatrixPrompt, transliteratedName, witnessStatements, type WitnessStatement } from "./witness-statements.js";
 import { challengeMapPrompt, challengedDecision, decisionTheses, isChallenge } from "./challenge-map.js";
@@ -3634,6 +3637,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     let documentRegister: RegisterEntry[] = [];
     // The charges of the party's earlier letter (pleading-goals.ts): each upheld or dropped with a reason.
     let pleadingCharges: string[] = [];
+    // Reservations, admissions, refusals and omissions of the documents (facts-to-settle.ts).
+    let pleadingSettle: FactToSettle[] = [];
+    let pleadingLinks: { facts: DescribedFact[]; links: FactLinks | undefined } = { facts: [], links: undefined };
     // The claims of the case the pleading is for (its record's heading): one goal.
     let caseSubjectGoal: string | null = null;
     const strengthRulings: string[] = [];
@@ -3978,7 +3984,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             step("PREPARE", `macierz faktów zeznań świadka etapami (${new Set(list.map((item) => item.documentId)).size} protokoły)`);
             const started = Date.now();
             const described = await this.cachedMatrix(
-              `witness:${request.model}:${createHash("sha256").update(JSON.stringify(list.map((item) => [item.heading, item.text]))).digest("hex")}`,
+              `witness:${request.model}:fr2:${createHash("sha256").update(JSON.stringify(list.map((item) => [item.heading, item.text]))).digest("hex")}`,
               () => stagedFactMatrix(list, contextFocus, "witness", streamedCall, { concurrency: 3 }),
               request.caseMatrixStore,
               fromCaseRecord
@@ -3987,7 +3993,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             const factRowList = factRows(described.facts);
             if (described.facts.length >= 4 && factRowList.some((row) => row.cells.length >= 2)) {
               for (const fact of described.facts) witnessFactsByDocument.set(fact.documentId, (witnessFactsByDocument.get(fact.documentId) ?? 0) + 1);
-              pathSections.push(factMatrixPrompt(witness, factRowList, described.dropped));
+              pathSections.push([factMatrixPrompt(witness, factRowList, described.dropped), linksPrompt([], undefined, described.open)].filter(Boolean).join("\n\n"));
               for (const item of factMatrixGoalEvidence(witness, factRowList)) {
                 matrixGoalList.push(item.goal);
                 goalEvidence.set(item.goal, item.evidence);
@@ -4054,7 +4060,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           const started = Date.now();
           if (toRead.length) step("PREPARE", `macierz faktów: odczyt wszystkich dokumentów (${toRead.length}), duże w częściach, równolegle`);
           const described = toRead.length
-            ? await this.cachedMatrix(`documents:${request.model}:${createHash("sha256").update(JSON.stringify(toRead.map((item) => [item.record, item.chunks.map((chunk) => chunk.text)]))).digest("hex")}`, () => fullDocumentMatrix(toRead, contextFocus || matrixQuestion, streamedCall, {
+            ? await this.cachedMatrix(`documents:${request.model}:fr2:${createHash("sha256").update(JSON.stringify(toRead.map((item) => [item.record, item.chunks.map((chunk) => chunk.text)]))).digest("hex")}`, () => fullDocumentMatrix(toRead, contextFocus || matrixQuestion, streamedCall, {
                 concurrency: 6,
                 seedTopics: witnessMatrices.flatMap((matrix) => matrix.topics),
                 onPart: (progress) =>
@@ -4065,8 +4071,8 @@ export class SafeSessionExecutor implements SessionExecutor {
                       : `odczyt ${progress.part}: gotowe (${progress.facts} faktów) · przeczytane ${progress.done} z ${progress.total} części, zostało ${progress.total - progress.done}`
                   )
               }), request.caseMatrixStore, fromCaseRecord)
-            : { facts: [], dropped: 0, topics: [], failures: [], coverage: [] as MatrixCoverage[] };
-          dumpMatrix("document-matrix", { documents: toRead.length, seconds: Math.round((Date.now() - started) / 1000), topics: described.topics, failures: described.failures, facts: described.facts.length, dropped: described.dropped, coverage: described.coverage });
+            : { facts: [], dropped: 0, topics: [], failures: [], coverage: [] as MatrixCoverage[], open: [] };
+          dumpMatrix("document-matrix", { documents: toRead.length, seconds: Math.round((Date.now() - started) / 1000), topics: described.topics, failures: described.failures, facts: described.facts.length, dropped: described.dropped, coverage: described.coverage, open: described.open, links: described.links });
           documentRegister = buildRegister(registerDocuments, [...witnessCoverage, ...described.coverage], challenged);
           const gaps = registerGaps(documentRegister);
           pathSections.push(registerPrompt(documentRegister));
@@ -4098,6 +4104,18 @@ export class SafeSessionExecutor implements SessionExecutor {
           }
           if (described.facts.length) {
             pathSections.push(factMatrixPrompt("", rowList, described.dropped, "documents"));
+            const linked = linksPrompt(described.facts, described.links, described.open);
+            if (linked) pathSections.push(linked);
+            pleadingLinks = { facts: described.facts, links: described.links };
+            audit.record("gate", "FACT_LINKS", described.links?.claims.length ? "OK" : "DEGRADED", {
+              claims: described.links?.claims.length ?? 0, conflicts: described.links?.conflicts.length ?? 0,
+              unlinked: described.links ? unlinkedFacts(described.facts, described.links).length : described.facts.length, undescribed: described.open?.length ?? 0
+            });
+            pleadingSettle = factsToSettle(described.facts, described.links?.conflicts);
+            if (pleadingSettle.length) {
+              pathSections.push(settlePrompt(pleadingSettle));
+              audit.record("gate", "FACTS_TO_SETTLE", "OK", { facts: pleadingSettle.length, kinds: pleadingSettle.map((item) => `${item.id}:${item.kind}`) });
+            }
             const labels = new Map(documentRegister.map((entry) => [entry.documentId, `${entry.id} ${entry.kind}`]));
             for (const matrix of witnessMatrices) {
               const versus = witnessVersusDocuments(matrix.witness, matrix.rows, rowList, labels);
@@ -6670,6 +6688,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       const gaps = strengthGaps(modelOutput, strengthPassages, [...new Set(strengthRulings)], required);
       const schema = pleadingAsked ? argumentSchemaGaps(modelOutput, schemaOptions) : [];
       const charges = pleadingAsked ? unaddressedCharges(modelOutput, pleadingCharges) : [];
+      const unsettled = pleadingAsked ? unsettledFacts(modelOutput, pleadingSettle) : [];
+      const unused = pleadingAsked ? unusedClaimFacts(modelOutput, pleadingLinks.facts, pleadingLinks.links) : [];
       // The pleading's checks first, side by side (an admission checked on the wording of the provisions,
       // a deadline on its wording at the event date), then ONE round for all of them (2026-11-20: three
       // rewrites in a row took most of 1006 s). Only for a draft letter: an analysis or a workflow step
@@ -6685,21 +6705,23 @@ export class SafeSessionExecutor implements SessionExecutor {
       const draftLetter = draftStep && (request.processWorkflowContext ? letterInAnswer : pleadingAsked || answerLetterMarkup(modelOutput) !== null || /(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą)(?![\p{L}])/iu.test(modelOutput));
       const [admission, deadline] = draftLetter && pleadingAsked ? await Promise.all([admissionFindings(modelOutput), deadlineFindings(modelOutput)]) : [null, null];
       const extraBlocks = [admission?.instruction, deadline?.instruction].filter((item): item is string => Boolean(item));
-      const findingsCount = gaps.length + schema.length + charges.length + (admission ? admission.conceded.length : 0) + (deadline ? deadline.changed.length : 0);
-      if (draftLetter && (gaps.length || schema.length || charges.length || extraBlocks.length) && !roundsExhausted("siła pisma")) {
+      const findingsCount = gaps.length + schema.length + charges.length + unsettled.length + unused.length + (admission ? admission.conceded.length : 0) + (deadline ? deadline.changed.length : 0);
+      if (draftLetter && (gaps.length || schema.length || charges.length || unsettled.length || unused.length || extraBlocks.length) && !roundsExhausted("siła pisma")) {
         // Point edits, never the whole letter again: written anew for a missing "Dowód" line it took 114 s of a 350 s
         // answer (small claim, 2026-12-25). The schema alone needs no files; the other findings are corrected with the
         // case's context the main call had.
-        const schemaOnly = schema.length > 0 && !gaps.length && !charges.length && !extraBlocks.length;
+        const schemaOnly = schema.length > 0 && !gaps.length && !charges.length && !unsettled.length && !unused.length && !extraBlocks.length;
         audit.record("gate", "PLEADING_STRENGTH_ROUND", "OK", {
           form: "point-edits",
           passages: gaps.length,
           schema: schema.map((gap) => gap.element),
           charges: charges.length,
+          unsettled: unsettled.map((item) => item.id),
+          unused: unused.reduce((sum, item) => sum + item.facts.length, 0),
           admission: Boolean(admission),
           deadline: Boolean(deadline)
         });
-        const reasons = [...schema.map((gap) => gap.element), ...(gaps.length ? ["fragmenty akt"] : []), ...(charges.length ? ["zarzuty strony"] : []), ...(admission ? ["przyznanie"] : []), ...(deadline ? ["termin"] : [])];
+        const reasons = [...schema.map((gap) => gap.element), ...(gaps.length ? ["fragmenty akt"] : []), ...(charges.length ? ["zarzuty strony"] : []), ...(unsettled.length ? ["fakty do rozliczenia"] : []), ...(unused.length ? ["fakty wspierające żądania"] : []), ...(admission ? ["przyznanie"] : []), ...(deadline ? ["termin"] : [])];
         step("MODEL", `siła pisma: ${findingsCount} ${findingsCount === 1 ? "brak" : findingsCount < 5 ? "braki" : "braków"} (${reasons.join(", ")}), jedna runda poprawcza`);
         let text = "";
         try {
@@ -6716,6 +6738,8 @@ export class SafeSessionExecutor implements SessionExecutor {
                 ...(gaps.length ? [strengthCorrection(gaps)] : []),
                 ...(schema.length ? [schemaPointEdits(schema)] : []),
                 ...(charges.length ? [chargeCorrection(charges)] : []),
+                ...(unsettled.length ? [settleCorrection(unsettled)] : []),
+                ...(unused.length ? [unusedCorrection(unused)] : []),
                 ...extraBlocks
               ]
                 .join("\n\n")
@@ -6742,6 +6766,9 @@ export class SafeSessionExecutor implements SessionExecutor {
         const lost = required.some((passage) => passageUsed(modelOutput, passage) && !passageUsed(text, passage));
         const schemaAfter = pleadingAsked ? argumentSchemaGaps(text, schemaOptions) : [];
         const chargesAfter = pleadingAsked ? unaddressedCharges(text, pleadingCharges) : [];
+        const unsettledAfter = pleadingAsked ? unsettledFacts(text, pleadingSettle) : [];
+        const count = (items: typeof unused) => items.reduce((sum, item) => sum + item.facts.length, 0);
+        const unusedAfter = pleadingAsked ? unusedClaimFacts(text, pleadingLinks.facts, pleadingLinks.links) : [];
         const rejected = rewriteRejection(modelOutput, text);
         const accepted =
           !rejected &&
@@ -6749,7 +6776,8 @@ export class SafeSessionExecutor implements SessionExecutor {
           after.length <= gaps.length &&
           schemaAfter.length <= schema.length &&
           chargesAfter.length <= charges.length &&
-          (JSON.stringify(after) !== JSON.stringify(gaps) || schemaAfter.length < schema.length || chargesAfter.length < charges.length || extraBlocks.length > 0);
+          unsettledAfter.length <= unsettled.length &&
+          (JSON.stringify(after) !== JSON.stringify(gaps) || schemaAfter.length < schema.length || chargesAfter.length < charges.length || unsettledAfter.length < unsettled.length || count(unusedAfter) < count(unused) || extraBlocks.length > 0);
         if (admission) {
           audit.record("gate", "ADMISSION_CHECK", accepted ? "OK" : "DEGRADED", {
             admissions: admission.conceded.length,
@@ -6758,7 +6786,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             remaining: accepted ? admissions(text).length : admission.conceded.length
           });
         }
-        audit.record("gate", "ANSWER_STRENGTH", accepted ? "OK" : "DEGRADED", { ...(rejected ? { rejected } : {}), gaps: [...gaps.map((gap) => gap.kind), ...schema.map((gap) => gap.element), ...charges.map(() => "CHARGE_UNADDRESSED")], corrected: accepted });
+        audit.record("gate", "ANSWER_STRENGTH", accepted ? "OK" : "DEGRADED", { ...(rejected ? { rejected } : {}), gaps: [...gaps.map((gap) => gap.kind), ...schema.map((gap) => gap.element), ...charges.map(() => "CHARGE_UNADDRESSED"), ...unsettled.map(() => "FACT_UNSETTLED"), ...unused.map(() => "CLAIM_FACTS_UNUSED")], corrected: accepted });
         if (accepted && formCheckSection && pleadingChecks) {
           // The letter changed: its form and quotes are checked again, on the corrected text (the section named the
           // text before the round, and a letter written anew lost it).
@@ -6775,6 +6803,8 @@ export class SafeSessionExecutor implements SessionExecutor {
                 ...gaps.map((gap) => gap.label),
                 ...schema.map((gap) => `schemat argumentu: ${gap.element}`),
                 ...charges.map((charge) => `zarzut strony bez odpowiedzi: ${charge.slice(0, 80)}`),
+                ...unsettled.map(settleLabel),
+                ...unused.map((item) => `fakty wspierające żądanie „${item.claim.slice(0, 80)}”: ${item.facts.length}`),
                 ...(admission?.conceded.map((item) => `przyznanie sprawdzone na brzmieniu przepisów: ${item.slice(0, 80)}`) ?? []),
                 ...(deadline?.changed.map((item) => `termin według brzmienia ${item.claim} na ${item.asOf}`) ?? [])
               ],
@@ -6790,7 +6820,8 @@ export class SafeSessionExecutor implements SessionExecutor {
           schemaLeft: argumentSchemaGaps(modelOutput, schemaOptions).map((gap) => gap.element),
           gapsLeft: [
             ...strengthGaps(modelOutput, strengthPassages, [...new Set(strengthRulings)], required).map((gap) => gap.label),
-            ...unaddressedCharges(modelOutput, pleadingCharges).map((charge) => `zarzut strony bez odpowiedzi „${charge.slice(0, 60)}”`)
+            ...unaddressedCharges(modelOutput, pleadingCharges).map((charge) => `zarzut strony bez odpowiedzi „${charge.slice(0, 60)}”`),
+            ...unsettledFacts(modelOutput, pleadingSettle).map(settleLabel)
           ],
           requiredMissing: required.filter((passage) => !passageUsed(modelOutput, passage)).length
         };
@@ -6886,6 +6917,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         automaticVerificationExecuted +=
           results.length;
       }
+      for (const record of carriedRulings(memory, ledger, releasedDraft.text)) ledger.add(record);
     };
     await verifyDraft();
 

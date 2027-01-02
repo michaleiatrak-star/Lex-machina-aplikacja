@@ -1,6 +1,7 @@
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
 import type { TemporalFreshnessResult } from "./temporal-source-freshness.js";
-import type { VerificationRecord } from "./verification-ledger.js";
+import { FinalizationGate } from "./finalization-gate.js";
+import { caseFileKey, type VerificationLedger, type VerificationRecord } from "./verification-ledger.js";
 import { mandatoryPathPrompt, type MandatoryPathReport } from "./mandatory-path.js";
 import type { QueryMode } from "./query-mode.js";
 import { figuresPrompt, mergeFigures, validFigures, type ThreadFigure } from "./thread-figures.js";
@@ -17,6 +18,8 @@ export type ThreadEvidence = {
   provisions: VerificationRecord[];
   skills: string[];
   sources: Array<{ claim: string; status: string; url: string; fetchedAt: string }>;
+  // Rulings found in an official database in this thread, with their records.
+  rulings?: VerificationRecord[];
   // Mode of the matter decided at the entry (kept when a later question is ambiguous).
   mode?: QueryMode;
   // The register of the last answer's mandatory path.
@@ -74,6 +77,7 @@ const MAX_REAL_VALUE_HASHES = 4_000;
 const MAX_PROVISIONS = 160;
 const MAX_SKILLS = 40;
 const MAX_SOURCES = 60;
+const MAX_RULINGS = 60;
 const MAX_ACT_CHECKS = 12;
 
 // A provision may be reused only when it was checked against the current
@@ -91,6 +95,10 @@ export function reusableProvision(record: VerificationRecord): boolean {
     Boolean(record.sourceUrl)
   );
 }
+
+/** A ruling an official database gave: it does not change, so its verification holds for the whole thread. */
+const reusableRuling = (record: VerificationRecord): boolean =>
+  record.kind === "case" && record.status === "VERIFIED" && Boolean(record.sourceUrl) && !record.substituteFor && !record.officialAnchor && JSON.stringify(record).length <= 20_000;
 
 const claimKey = (claim: string): string => claim.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -118,6 +126,11 @@ export function mergeThreadEvidence(
     sources.delete(claimKey(source.claim));
     sources.set(claimKey(source.claim), source);
   }
+  const rulings = new Map<string, VerificationRecord>();
+  for (const record of [...(previous?.rulings ?? []), ...records.filter(reusableRuling)]) {
+    rulings.delete(claimKey(record.claim));
+    rulings.set(claimKey(record.claim), { ...record });
+  }
   const lookups = new Map<string, ThreadLookup>();
   for (const lookup of [...(previous?.lookups ?? []), ...(turn.lookups ?? [])]) {
     lookups.delete(lookup.what);
@@ -132,6 +145,7 @@ export function mergeThreadEvidence(
     provisions: [...provisions.values()].slice(-MAX_PROVISIONS),
     skills: [...new Set([...(previous?.skills ?? []), ...skills])].slice(-MAX_SKILLS),
     sources: [...sources.values()].slice(-MAX_SOURCES),
+    ...(rulings.size ? { rulings: [...rulings.values()].slice(-MAX_RULINGS) } : {}),
     ...((turn.mode ?? previous?.mode) ? { mode: (turn.mode ?? previous?.mode)! } : {}),
     ...(turn.path ? { lastPath: { at: now, report: turn.path } } : previous?.lastPath ? { lastPath: previous.lastPath } : {}),
     realValueHashes: [...new Set([...(previous?.realValueHashes ?? []), ...(turn.realValueHashes ?? [])])].slice(-MAX_REAL_VALUE_HASHES),
@@ -167,6 +181,9 @@ export function validThreadEvidence(value: unknown): ThreadEvidence | null {
     sources: raw.sources.filter(
       (source) => Boolean(source) && typeof source.claim === "string" && typeof source.url === "string"
     ),
+    ...(Array.isArray(raw.rulings)
+      ? { rulings: raw.rulings.filter((record): record is VerificationRecord => Boolean(record) && typeof record.claim === "string" && typeof record.fetchedAt === "string" && reusableRuling(record)).slice(-MAX_RULINGS) }
+      : {}),
     ...(raw.mode === "LAIK" || raw.mode === "PRAWNIK" ? { mode: raw.mode } : {}),
     ...(raw.lastPath && typeof raw.lastPath.at === "string" && Array.isArray(raw.lastPath.report?.steps) ? { lastPath: raw.lastPath } : {}),
     ...(Array.isArray(raw.realValueHashes)
@@ -181,6 +198,21 @@ export function validThreadEvidence(value: unknown): ThreadEvidence | null {
     ...(validFigures(raw.figures).length ? { figures: validFigures(raw.figures) } : {}),
     ...(Array.isArray(raw.openFields) && raw.openFields.length ? { openFields: raw.openFields.filter((field): field is string => typeof field === "string" && field.length <= 200).slice(0, 60) } : {})
   };
+}
+
+/**
+ * Rulings the text cites that this turn's own lookup did not confirm and an earlier step of the thread did: the
+ * session that writes the file asked the database again, got no answer and named two rulings read a few minutes
+ * before "unverified" (live claims 2026-12-31, 2027-01-01). Added after the lookup, which still reads the texts.
+ */
+export function carriedRulings(evidence: ThreadEvidence | undefined, ledger: VerificationLedger, text: string): VerificationRecord[] {
+  if (!evidence?.rulings?.length) return [];
+  const open = new Set(
+    new FinalizationGate().evaluate(text, ledger).findings
+      .filter((finding) => finding.reference.kind === "case" && finding.record?.status !== "VERIFIED")
+      .map((finding) => caseFileKey(finding.reference.claim))
+  );
+  return evidence.rulings.filter((record) => open.has(caseFileKey(record.caseSignature ?? record.claim))).map((record) => ({ ...record }));
 }
 
 export type ThreadEvidenceReuse = {

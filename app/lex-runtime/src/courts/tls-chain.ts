@@ -11,8 +11,8 @@ import { X509Certificate } from "node:crypto";
  * the intermediate and connects again with it, still verified against the system's roots.
  */
 
-const INCOMPLETE_CHAIN = new Set(["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"]);
-const intermediates = new Map<string, string>();
+const INCOMPLETE_CHAIN = new Set(["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_GET_ISSUER_CERT"]);
+const intermediates = new Map<string, string[]>();
 const TIMEOUT_MS = 20_000;
 
 export function errorCode(error: unknown): string {
@@ -104,22 +104,29 @@ function download(url: string): Promise<Buffer | null> {
   });
 }
 
-/** The missing intermediate of the host as PEM (cached), or null. */
-export async function missingIntermediate(host: string): Promise<string | null> {
+/** The chain above the host's certificate as PEM (cached): a site can leave out more than one (RIO Olsztyn, 2027-01-01). */
+export async function missingIntermediates(host: string): Promise<string[]> {
   const cached = intermediates.get(host);
   if (cached) return cached;
-  const address = await issuerAddress(host);
-  if (!address) return null;
-  const body = await download(address);
-  if (!body) return null;
-  try {
-    const pem = new X509Certificate(body).toString();
-    intermediates.set(host, pem);
-    return pem;
-  } catch {
-    return null;
+  const found: string[] = [];
+  let address = await issuerAddress(host);
+  while (address && found.length < 4) {
+    const body = await download(address);
+    if (!body) break;
+    try {
+      const certificate = new X509Certificate(body);
+      // The root is the system's to trust, never one the site points to.
+      if (certificate.subject === certificate.issuer) break;
+      found.push(certificate.toString());
+      address = /CA Issuers - URI:(https?:\/\/\S+)/iu.exec(certificate.infoAccess ?? "")?.[1] ?? null;
+    } catch {
+      break;
+    }
   }
+  if (found.length) intermediates.set(host, found);
+  return found;
 }
+export const missingIntermediate = async (host: string): Promise<string | null> => (await missingIntermediates(host))[0] ?? null;
 
 /**
  * A request with the intermediate added to the trusted roots; https redirects followed (as GET,

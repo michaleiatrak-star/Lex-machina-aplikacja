@@ -9,6 +9,8 @@ import { configureUsageLog } from "../usage-log.js";
 import { PublicWebSearch } from "../web-search.js";
 import { configurePortalSearch } from "../official-portal-search.js";
 import { firmDocumentPurposes, firmKnowledgeDocumentIds, firmKnowledgeItems } from "../firm-knowledge-scope.js";
+import { publishedBases } from "../case-law-published.js";
+import { nationalLawStore } from "../national-rag/index.js";
 import { startCaseLawSync, type SyncFetch } from "../case-law-sync.js";
 import { startSemanticSearch } from "../case-law-semantic.js";
 import { CaseLawDatabase, rulingKind, defaultCaseLawDbDir, hasCaseLawDatabase, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "../case-law-db.js";
@@ -873,6 +875,14 @@ export async function startLocalServer(options?: {
         // Scans pasted into .doc files (the ZUS archives): read by the same picture OCR as case files.
         imageOcr: new LocalPaddleImageOcrEngine({ acceleration: () => ocrAcceleration.environment(), persistent: true })
       });
+      publishedBases({
+        database: () => {
+          const held = sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir());
+          setSharedCaseLawDatabase(held);
+          return held;
+        },
+        national: () => nationalLawStore()
+      })?.resume();
       // Search by meaning (case-law-semantic.ts) when its model is on this computer.
       startSemanticSearch(() => {
         // Polish rulings: with another country chosen the desktop leaves them alone (server mode keeps every country).

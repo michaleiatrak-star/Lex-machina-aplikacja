@@ -1,7 +1,7 @@
 {
   "schemaVersion": 4,
   "target": "linux-x64",
-  "applicationVersion": "0.2.139",
+  "applicationVersion": "0.2.140",
   "installerMode": "APP_MANAGED_COMPONENT_PREPARATION",
   "applicationUpdate": {
     "verification": "SHA256_LISTED_IN_RELEASE_SHA256SUMS",

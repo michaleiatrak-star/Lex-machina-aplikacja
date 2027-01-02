@@ -145,6 +145,10 @@ async function citationWarnings(text: string): Promise<string[]> {
   ];
 }
 
+/** The file carries no ⚠️ marks (they are taken out of it), so its heading does not send the reader to them. */
+export const withoutMarkedPlaces = (warning: string): string =>
+  warning.replace(/\s+— miejsca oznaczone ⚠️ sprawdź przed użyciem odpowiedzi/gu, "").replace(/\s+oraz miejsca oznaczone ⚠️/gu, "");
+
 /**
  * The user's choice "save it as a draft" (W3-WERYFIKACJA, wybór b): the
  * references G8 finds unverified, named at the top of the file. Null when
@@ -160,7 +164,7 @@ function unverifiedDraft(
   // The session that wrote the file named its unverified references; the file text may have
   // lost their markers, the heading never loses them.
   const fromSession = (context.acceptedUnverifiedSource?.claims ?? []).filter((claim) => ledger.latest(claim)?.status !== "VERIFIED");
-  const warnings = context.acceptedUnverifiedSource?.warnings ?? [];
+  const warnings = (context.acceptedUnverifiedSource?.warnings ?? []).map(withoutMarkedPlaces);
   // Rates and sums no source of the case carries: named too, the file has them without their marks.
   const amounts =
     report.result === "DEGRADED"

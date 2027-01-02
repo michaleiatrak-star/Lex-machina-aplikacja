@@ -48,10 +48,11 @@ describe("the fact matrix of a pleading built from several documents", () => {
     };
     const result = await stagedFactMatrix(units, "ujawnienie danych", "documents", call);
     expect(seen[0]).toBe("topics");
-    expect(seen.slice(1).sort()).toEqual(["D01", "D02"]);
+    // Each record is read, then asked once more for the sentences no fact quotes.
+    expect(seen.slice(1).sort()).toEqual(["D01", "D01", "D02", "D02"]);
     expect(result.topics.map((topic) => topic.topic)).toEqual(["pismo z 3 marca"]);
     expect(result.facts.map((fact) => fact.record)).toEqual(expect.arrayContaining(["D01 — postanowienie", "D02 — wyrok"]));
-    expect(result.failures).toEqual(["D02 — wyrok: limit czasu 150 s"]);
+    expect(result.failures).toEqual(["D02 — wyrok: limit czasu 150 s", "D02 — wyrok (uzupełnienie): limit czasu 150 s"]);
     expect(factRows(result.facts)[0]!.differs).toBe(true);
   });
 

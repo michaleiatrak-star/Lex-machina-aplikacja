@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { knfAdapter, runAdapter, unreadScansProgress } from "./case-law-sync.js";
+import { knfAdapter, pagesWithoutText, runAdapter, unreadScansProgress } from "./case-law-sync.js";
 import { LocalPdfTextExtractor } from "./pdf-text-extractor.js";
 
 const SCAN = "https://www.knf.gov.pl/knf/pl/komponenty/img/stanowisko_1.pdf";
@@ -53,6 +53,27 @@ describe("skany w bazie orzeczeń i stanowisk", () => {
     expect(textOf(db)).toMatch(/Strona 1.*Strona 2.*Strona 3/u);
     expect(unreadScansProgress(db, "KNF")).toBe("");
     expect(db.count("KNF")).toBe(1);
+  });
+
+  it("strona z samym nagłówkiem biuletynu, powtórzonym na innych stronach, jest skanem (URE, 2027-01-01)", () => {
+    const head = (n: number) => `BIULETYN BRANŻOWY URE - Ciepło Nr ${n} (2977) 10 czerwca 2024 r.\n------------------------------`;
+    const pages = [`${head(218)}\nDECYZJA\nzatwierdzam ustaloną przez Przedsiębiorstwo taryfę dla ciepła`, `${head(218)}\nPouczenie: od decyzji przysługuje odwołanie do sądu ochrony konkurencji`, head(218), `${head(218)}\n4`, ""];
+    expect(pagesWithoutText(pages)).toEqual([3, 4, 5]);
+    // A short last page of its own and a second copy of the whole document are text.
+    expect(pagesWithoutText(["Treść pierwszej strony stanowiska zmyślonego urzędu.", "Z up. Prezesa Urzędu, Dyrektor Departamentu Jan Testowy"])).toEqual([]);
+    const long = "Uzasadnienie zmyślonej decyzji w sprawie taryfy. ".repeat(20);
+    expect(pagesWithoutText([long, long])).toEqual([]);
+  });
+
+  it("dokument zapisany bez treści, bo pobranie zawiodło, jest czytany później także bez OCR", async () => {
+    const db = database();
+    LocalPdfTextExtractor.prototype.extract = async (data) => ({ text: words(1), pages: 1, bytes: data.length, pageTexts: [words(1)] });
+    const card = { source: "KNF" as const, court: "Komisja Nadzoru Finansowego", courtType: "AUTHORITY", division: null, signatures: ["Stanowisko"], date: null, kind: "stanowisko", judges: [], keywords: [], legalBases: [], summary: null, modified: null };
+    for (let n = 1; n <= 5; n += 1) db.upsert({ ...card, sourceId: `${SCAN}?${n}.pdf`, url: `${SCAN}?${n}.pdf` }, null, []);
+    const files = Array.from({ length: 5 }, (_, n) => `${SCAN}?${n + 1}.pdf`);
+    await runAdapter(knfAdapter, db, portal([], files), 50, 0, day(0));
+    expect(files.map((url) => textOf(db, url))).toEqual(files.map(() => words(1)));
+    expect(unreadScansProgress(db, "KNF")).toBe("");
   });
 
   it("brak pamięci na OCR nie zatrzymuje pobierania: kolejne pliki trafiają do bazy, a skany są czytane później", async () => {

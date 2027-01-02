@@ -2097,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "lex-machina-desktop"
-version = "0.2.139"
+version = "0.2.140"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",

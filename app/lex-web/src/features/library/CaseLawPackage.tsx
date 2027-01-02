@@ -12,6 +12,9 @@ const ERRORS: Record<string, string> = {
   AUTHORIZATION_DENIED: N_("Wczytać paczkę może tylko administrator.")
 };
 
+/** The source name of the repealed law in a package (the runtime's mcp-connector-routes). */
+const REPEALED_LAW = "PRAWO_UCHYLONE";
+
 /**
  * A package of the local database of rulings: built where a source answers only a browser (sn.pl
  * behind its check) and loaded on another installation. Each ruling keeps the source it came from;
@@ -28,7 +31,10 @@ export function CaseLawPackage({
   onServer: (server: CaseLawServerStatus) => void;
   onImported: () => void;
 }) {
-  const held = server.sources.filter((item) => item.documents > 0);
+  const held = [
+    ...server.sources.filter((item) => item.documents > 0).map((item) => ({ source: item.source, name: item.label, documents: item.documents })),
+    ...(server.repealedLaw ? [{ source: REPEALED_LAW, name: t("Prawo uchylone (akty)"), documents: server.repealedLaw }] : [])
+  ];
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -76,7 +82,8 @@ export function CaseLawPackage({
       onServer(result.server);
       onImported();
       setMessage(
-        t("Wczytano {imported}, pominięto {skipped} (już w bazie), błędnych wierszy {invalid}.", {
+        t("Wczytano {imported} (w tym naprawionych {repaired}), pominięto {skipped} (już w bazie), błędnych wierszy {invalid}.", {
+          repaired: result.repaired ?? 0,
           imported: result.imported,
           skipped: result.skipped,
           invalid: result.invalid
@@ -96,7 +103,7 @@ export function CaseLawPackage({
         {t("Paczka bazy (eksport i import)")}
         <InfoTip>
           {t(
-            "Bazę z orzeczeniami, których aplikacja nie może pobrać sama (np. SN za zabezpieczeniem strony), zbuduj na komputerze, gdzie przechodzisz weryfikację, wyeksportuj i wczytaj tutaj. Każde orzeczenie zachowuje źródło. Model szuka najpierw w tej bazie, a w źródłach w sieci tylko tego, czego w niej nie ma."
+            "Bazę z orzeczeniami, których aplikacja nie może pobrać sama (np. SN za zabezpieczeniem strony), zbuduj na komputerze, gdzie przechodzisz weryfikację, wyeksportuj i wczytaj tutaj. Każde orzeczenie zachowuje źródło. Prawo uchylone jest osobną pozycją: eksportujesz je tak samo, a wczytać możesz też gotowy plik law-history.sqlite.gz pobrany z repozytorium paczek danych. Model szuka najpierw w tej bazie, a w źródłach w sieci tylko tego, czego w niej nie ma."
           )}
         </InfoTip>
       </h3>
@@ -113,8 +120,8 @@ export function CaseLawPackage({
                 onChange={(event) => setChosen(event.target.checked ? new Set(held.map((item) => item.source)) : new Set())}
               />
               {chosen.size
-                ? t("Wybrano źródeł: {count} (orzeczeń: {documents})", { count: chosen.size, documents: selectedCount })
-                : t("Wszystkie źródła ({count}, orzeczeń: {documents})", { count: held.length, documents: total })}
+                ? t("Wybrano źródeł: {count} (dokumentów: {documents})", { count: chosen.size, documents: selectedCount })
+                : t("Wszystkie źródła ({count}, dokumentów: {documents})", { count: held.length, documents: total })}
             </label>
           </div>
           <ul className="case-law-package-sources">
@@ -134,7 +141,7 @@ export function CaseLawPackage({
                     }
                   />
                   <span>
-                    {item.label} <small>({item.documents})</small>
+                    {item.name} <small>({item.documents})</small>
                   </span>
                 </label>
               </li>

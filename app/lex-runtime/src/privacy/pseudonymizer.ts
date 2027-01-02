@@ -158,6 +158,13 @@ const FEMININE_ROLE = new Set(["powódka", "pozwana", "pani", "wnioskodawczyni",
   "skazana", "podejrzana", "świadkini", "skarżąca", "odwołująca"]);
 const MASCULINE_ROLE = new Set(["powód", "pozwany", "pan", "oskarżony", "pokrzywdzony", "obwiniony", "skazany", "podejrzany", "skarżący", "odwołujący"]);
 
+// "opiekowała się mną żona Bronisława", "jego córka Czesława": after a pronoun the kinship word already has its person, so
+// the name is the relative's own. Without one it may be another person's genitive ("żona Bronisława" = Bronisław's wife).
+// The wife came out as "Świadek Bronisław" in the list of evidence (live claim 2027-01-01).
+const FEMININE_KIN = new Set(["żona", "matka", "mama", "córka", "siostra", "babcia", "wnuczka", "teściowa", "synowa", "bratowa", "narzeczona", "partnerka", "ciotka", "macocha"]);
+const MASCULINE_KIN = new Set(["mąż", "ojciec", "tata", "syn", "brat", "dziadek", "wnuk", "teść", "zięć", "szwagier", "narzeczony", "partner", "wujek", "ojczym"]);
+const KIN_OWNER = new Set(["mój", "moja", "nasz", "nasza", "twój", "twoja", "wasz", "wasza", "swój", "swoja", "jego", "jej", "ich", "mną", "mnie", "mi", "nim", "nią", "nami", "nam", "nas", "nimi", "mu", "im"]);
+
 /** "f" or "m1" when every role word before the name and past-tense verb after it agree, else undefined. */
 // Words that say where a person comes from or lives (privacy/person_country.py reads the country).
 const ORIGIN_CUE = /(?:obywatel|narodowości|pochodz|zamieszka|zameldowan|mieszka|urodzon|\bur\.|\bzam\.|przyby|wyjecha|cudzoziem)/iu;
@@ -206,6 +213,9 @@ export function roleGender(text: string, surface: string): "f" | "m1" | undefine
         const role = before.word.toLocaleLowerCase("pl");
         if (FEMININE_ROLE.has(role)) found.add("f");
         else if (MASCULINE_ROLE.has(role)) found.add("m1");
+        else if ((FEMININE_KIN.has(role) || MASCULINE_KIN.has(role)) && KIN_OWNER.has(wordBefore(text, before.start, roleFrom).word.toLocaleLowerCase("pl"))) {
+          found.add(FEMININE_KIN.has(role) ? "f" : "m1");
+        }
         roleFrom = end;
       }
     }

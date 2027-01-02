@@ -44,7 +44,7 @@ export type CaseRecordView = {
   matrices: Array<{
     kind: "ZEZNANIA" | "DOKUMENTY";
     at: string;
-    rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord: boolean; cells: Array<{ record: string; values: string[] }> }>;
+    rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord: boolean; settle: string[]; cells: Array<{ record: string; values: string[] }> }>;
   }>;
   // The court analysis's matrices (analysis-matrices.ts): fact-norm (Pass II) and strategic.
   analysisMatrices: Array<{ kind: AnalysisMatrix["kind"]; at: string; columns: string[]; rows: string[][]; notes: Array<{ label: string; text: string }> }>;
@@ -237,6 +237,7 @@ export function caseRecordView(
             attribute: row.attribute,
             differs: row.differs,
             inRecord: row.inRecord === true,
+            settle: [...new Set(row.cells.flatMap((cell) => cell.facts.flatMap((fact) => (fact.settle ? [fact.settle] : []))))],
             // A record named by its document (no heading to name it by): the document's label.
             cells: row.cells.map((cell) => ({ record: register?.documents[cell.record]?.label ?? cell.record, values: [...new Set(cell.facts.map((fact) => fact.value))] }))
           }))

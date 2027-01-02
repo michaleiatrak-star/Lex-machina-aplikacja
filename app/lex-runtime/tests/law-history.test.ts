@@ -43,14 +43,18 @@ const ACTS: Record<string, { title: string; type: string; status: string; promul
   "DU/2019/60": { title: "Ustawa z dnia 3 września 2019 r. o latarniach", type: "Ustawa", status: "obowiązujący", promulgation: "2019-10-01", html: "<p>Art. 1. Latarnię zapala automat.</p>", raw: { entryIntoForce: "2020-01-01" } }
 };
 let asked: string[] = [];
+// What ELI changed since the last question: null stands for ELI not answering.
+let feed: string[] | null = [];
+const full = (id: string) => ({ ELI: id, title: ACTS[id]!.title, type: ACTS[id]!.type, status: ACTS[id]!.status, promulgation: ACTS[id]!.promulgation, textHTML: true, references: {}, ...ACTS[id]!.raw });
 const eli = (async (url: string) => {
   const value = String(url);
   asked.push(value);
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  if (value.includes("/changes/acts?")) return feed ? json({ items: feed.map(full), totalCount: feed.length }) : new Response("", { status: 503 });
   const year = /\/acts\/DU\/(\d{4})$/u.exec(value)?.[1];
   if (year) return json({ items: Object.entries(ACTS).filter(([id]) => id.split("/")[1] === year).map(([id, act]) => ({ ELI: id, title: act.title, type: act.type, status: act.status, promulgation: act.promulgation })) });
   const act = /\/acts\/(DU\/\d{4}\/\d+)$/u.exec(value)?.[1];
-  if (act && ACTS[act]) return json({ ELI: act, title: ACTS[act]!.title, type: ACTS[act]!.type, status: ACTS[act]!.status, promulgation: ACTS[act]!.promulgation, textHTML: true, references: {}, ...ACTS[act]!.raw });
+  if (act && ACTS[act]) return json(full(act));
   const html = /\/acts\/(DU\/\d{4}\/\d+)\/text\.html$/u.exec(value)?.[1];
   if (html && ACTS[html]?.html) return new Response(`<html><body>${ACTS[html]!.html}</body></html>`, { headers: { "content-type": "text/html" } });
   return new Response("", { status: 404 });
@@ -179,7 +183,7 @@ describe("gotowa baza z wydania", () => {
   const shipped = async () => {
     const dir = temp();
     const source = store(dir);
-    expect(await source.readAll(Date.now() + 20_000, 3)).toEqual({ read: 5, failed: 0 });
+    expect(await source.readAll(Date.now() + 20_000, 3)).toEqual({ read: 5, failed: 0, changed: 0 });
     source.close();
     open.splice(open.indexOf(source), 1);
     return gzipSync(fs.readFileSync(path.join(dir, "law-history.sqlite")));
@@ -209,6 +213,55 @@ describe("gotowa baza z wydania", () => {
     const off = withPack(await shipped());
     off.setMode("OFF");
     expect(await off.takePack()).toBe(false);
+  });
+});
+
+describe("paczka prawa uchylonego", () => {
+  const full = async () => {
+    const source = store();
+    await source.readAll(Date.now() + 20_000, 3);
+    return source;
+  };
+  it("wczytana z wierszy: te same teksty, daty i wyszukiwanie; drugie wczytanie nic nie dodaje", async () => {
+    const source = await full();
+    const lines = [...source.exportLines()].map((line) => (JSON.parse(line) as { law: unknown }).law);
+    expect(lines).toHaveLength(source.held());
+    const loaded = store();
+    expect(lines.map((law) => loaded.importEntry(law))).toEqual(lines.map(() => "imported"));
+    for (const { eli: id } of lines as Array<{ eli: string }>) {
+      expect(loaded.record(id)).toEqual(source.record(id));
+      expect(loaded.act(id)).toMatchObject({ validFrom: source.act(id)!.validFrom, validTo: source.act(id)!.validTo, meta: source.act(id)!.meta, metaAt: source.act(id)!.metaAt });
+    }
+    expect(loaded.search("opłata za latarnię", "2013-01-01")[0]).toMatchObject({ eli: "DU/2010/20" });
+    expect(lines.map((law) => loaded.importEntry(law))).toEqual(lines.map(() => "skipped"));
+    expect(loaded.importEntry({ eli: "../x", title: "t", articleOrder: ["1"], articles: { "1": "t" } })).toBe("invalid");
+    expect(loaded.importEntry({ eli: "DU/2001/10", title: "t", articleOrder: ["1"], articles: {} })).toBe("invalid");
+  });
+  it("gotowy plik bazy: większy zastępuje i zachowuje teksty stąd, mniejszy dokłada tylko brakujące", async () => {
+    const source = await full();
+    const offered = source.held();
+    const copy = (from: LawHistory) => {
+      from.close();
+      open.splice(open.indexOf(from), 1);
+      const file = path.join(temp(), "plik.sqlite");
+      fs.copyFileSync(from.file, file);
+      return file;
+    };
+    const big = copy(source);
+    const small = store();
+    small.keep(record("DU/1999/7", { "1": "Art. 1. Tekst stąd." }));
+    expect(await small.importFile(big)).toEqual({ imported: offered, skipped: 0 });
+    expect(small.record("DU/1999/7")!.articles["1"]).toBe("Art. 1. Tekst stąd.");
+    const other = store();
+    other.keep(record("DU/1998/3", { "1": "Art. 1. Inny tekst." }));
+    other.keep(record("DU/1999/7", { "1": "Art. 1. Ten już jest." }));
+    expect(await small.importFile(copy(other))).toEqual({ imported: 1, skipped: 1 });
+    expect(small.record("DU/1999/7")!.articles["1"]).toBe("Art. 1. Tekst stąd.");
+    expect(fs.readdirSync(small.directory).filter((name) => /import|before/u.test(name))).toEqual([]);
+    const broken = path.join(temp(), "zly.sqlite");
+    fs.writeFileSync(broken, "SQLite format 3\0 i nic więcej");
+    await expect(small.importFile(broken)).rejects.toThrow("LAW_HISTORY_FILE_INVALID");
+    expect(small.held()).toBe(offered + 2);
   });
 });
 
@@ -280,5 +333,67 @@ describe("przenoszenie z bazy prawa obowiązującego", () => {
     expect(past.instruction).toContain("nie dzisiejsze");
     expect(await call("read_core_law_article", { act: "DU/2001/10", article: "2", date: "2021-01-01" })).toMatchObject({ status: "REPEALED_ON_DATE", actRepealedFrom: "2020-01-01" });
     expect((await call("search_core_law", { query: "opłata za latarnię", date: "2013-01-01" })).hits[0]).toMatchObject({ eli: "DU/2010/20", article: "2" });
+  });
+});
+
+describe("codzienne uzupełnianie zmianami z ELI", () => {
+  const NEW = "DU/2026/90";
+  const DAY = 24 * 3_600_000;
+  let clock = Date.parse("2026-12-30T02:00:00Z");
+  const daily = () => {
+    clock = Date.parse("2026-12-30T02:00:00Z");
+    feed = [];
+    asked = [];
+    const history = new LawHistory(temp(), eli, () => clock, 0);
+    open.push(history);
+    return history;
+  };
+  const kept = { ...ACTS["DU/2019/60"]! };
+  afterEach(() => {
+    feed = [];
+    delete ACTS[NEW];
+    ACTS["DU/2019/60"] = { ...kept };
+  });
+  const repeal = () => {
+    ACTS[NEW] = { title: "Ustawa z dnia 1 grudnia 2026 r. o oświetleniu", type: "Ustawa", status: "obowiązujący", promulgation: "2026-12-30", html: "<p>Art. 1. Światło jest stałe.</p>", raw: { references: { "Akty uchylone": [{ id: "DU/2019/60" }] } } };
+    ACTS["DU/2019/60"] = { ...kept, status: "uchylony", raw: { ...kept.raw, repealDate: "2026-12-31", references: { "Akty uchylające": [{ id: NEW, date: "2026-12-31" }] } } };
+  };
+
+  it("akt uchylony od wczoraj dochodzi bez ponownego czytania całej listy i tekstów już posiadanych", async () => {
+    const history = daily();
+    await history.readAll(Date.now() + 60_000, 2);
+    expect(history.search("latarnię zapala automat", "2021-01-01").some((hit) => hit.eli === "DU/2019/60")).toBe(false);
+    repeal();
+    feed = ["DU/2019/60", NEW];
+    clock += DAY;
+    asked = [];
+    const second = await history.readAll(Date.now() + 60_000, 2);
+    expect(second.read).toBe(1);
+    expect(asked.filter((url) => /\/acts\/DU\/\d{4}$/u.test(url))).toEqual([]);
+    expect(asked.filter((url) => url.endsWith("/text.html")).map((url) => url.split("/acts/")[1])).toEqual(["DU/2019/60/text.html"]);
+    expect(await history.version("DU/2019/60", "2026-12-31")).toMatchObject({ state: "REPEALED", end: "2026-12-31" });
+    asked = [];
+    expect(await history.readAll(Date.now() + 60_000, 2)).toMatchObject({ read: 0 });
+    expect(asked).toEqual([]);
+  });
+
+  it("posiadany tekst dostaje nową datę końca, także gdy na liście zmian jest tylko akt uchylający", async () => {
+    const history = daily();
+    await history.readAll(Date.now() + 60_000, 2);
+    await history.version("DU/2019/60", "2026-12-31");
+    repeal();
+    feed = [NEW];
+    clock += DAY;
+    expect((await history.readAll(Date.now() + 60_000, 2)).changed).toBeGreaterThan(0);
+    expect(await history.version("DU/2019/60", "2026-12-31")).toMatchObject({ state: "REPEALED" });
+  });
+
+  it("gdy ELI nie odda listy zmian, budowa kończy się błędem, a pytanie użytkownika ma odpowiedź z posiadanej bazy", async () => {
+    const history = daily();
+    await history.readAll(Date.now() + 60_000, 2);
+    feed = null;
+    clock += DAY;
+    await expect(history.readAll(Date.now() + 1_000, 1)).rejects.toThrow(/ELI_CHANGES_HTTP_503/u);
+    expect(await history.version("DU/2001/10", "2013-01-01")).toMatchObject({ state: "IN_FORCE", text: "DU/2010/20" });
   });
 });

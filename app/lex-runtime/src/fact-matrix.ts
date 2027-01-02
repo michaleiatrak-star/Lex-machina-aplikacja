@@ -5,11 +5,15 @@
 // then the application checks every quote against the record, drops what it cannot find, and
 // lays the facts out: topic × attribute × record, a difference marked where the values differ.
 // Word matching (witness-statements.ts testimonyMatrix) stays the fallback.
+import { SETTLE_FIELDS, SETTLE_REQUEST, settleKind, type SettleKind } from "./facts-to-settle.js";
+import { completionRequest, linkRequest, parseLinks, undescribed, type FactLinks, type OpenPassage } from "./fact-links.js";
 import { continuesPipeline } from "./pleading-standard.js";
 import { transliteratedName } from "./witness-statements.js";
 import type { WitnessStatement } from "./witness-statements.js";
 
-export type DescribedFact = { topic: string; attribute: string; value: string; record: string; quote: string; documentId: string; chunkIndex: number };
+export type DescribedFact = { topic: string; attribute: string; value: string; record: string; quote: string; documentId: string; chunkIndex: number;
+  // A fact the pleading may not pass over in silence (facts-to-settle.ts): its kind and whose conduct it is.
+  settle?: SettleKind; who?: string };
 // inRecord: one document gives this attribute two values that do not say the same (a witness changing
 // the hour within one protocol): a difference too, though there is no second document (test 2026-12-20).
 export type FactRow = { topic: string; attribute: string; cells: Array<{ record: string; facts: DescribedFact[] }>; differs: boolean; inRecord?: boolean };
@@ -88,7 +92,9 @@ export function verifiedFacts(reply: string, statements: readonly WitnessStateme
       dropped += 1;
       continue;
     }
-    facts.push({ topic, attribute, value, record, quote, documentId: source.documentId, chunkIndex: source.chunkIndex });
+    const settle = settleKind(item.waga);
+    const who = settle ? String(item.kto ?? "").trim().slice(0, 80) : "";
+    facts.push({ topic, attribute, value, record, quote, documentId: source.documentId, chunkIndex: source.chunkIndex, ...(settle ? { settle } : {}), ...(who ? { who } : {}) });
   }
   return { facts, dropped };
 }
@@ -103,7 +109,7 @@ const placeholders = (value: string) =>
 // the same, "80 tys. zł" and "80 000 zł" as different (test 2026-12-22). Each becomes one token.
 const MONTHS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sierp", "wrze", "pa[zź]dziern", "listopad", "grud"];
 const FIGURE_ATTRIBUTE = /^(?:data|termin|kwot|wysokos|stawk|liczb|ilos|godzin|czas|okres|wartos|cena|wynagrodz)/u;
-function figureTokens(value: string): { text: string; kinds: Map<string, Set<string>> } {
+export function figureTokens(value: string): { text: string; kinds: Map<string, Set<string>> } {
   const kinds = new Map<string, Set<string>>();
   const token = (kind: string, id: string) => {
     const name = `${kind}${id}`;
@@ -304,10 +310,11 @@ export function passageUnits(passages: ReadonlyArray<{ documentId: string; chunk
 
 function documentMatrixPrompt(rows: readonly FactRow[], dropped: number): string {
   const byTopic = new Map<string, FactRow[]>();
-  // Every row up to 200 (shared and differing first, factRows order): a single strong fact of an official
-  // document (the opponent's statement in a protocol) is a fact of the pleading too.
-  const shown = rows.slice(0, 200);
-  for (const row of shown) byTopic.set(row.topic, [...(byTopic.get(row.topic) ?? []), row]);
+  // Every row (shared and differing first, factRows order): a single strong fact of an official document (the
+  // opponent's statement in a protocol) is a fact of the pleading too. Rows above 200 were cut without a word
+  // (user 2027-01-01); now they only leave out the quote, which the passage they point to holds.
+  const brief = new Set(rows.slice(200));
+  for (const row of rows) byTopic.set(row.topic, [...(byTopic.get(row.topic) ?? []), row]);
   const cited = rows.filter((row) => /dokument\s+powołany|dowód\s+wskazany/iu.test(row.attribute));
   return [
     `# MACIERZ FAKTÓW Z DOKUMENTÓW SPRAWY — TEMAT × CECHA × DOKUMENT (fakty opisane przez model, każdy cytat sprawdzony przez aplikację w dokumencie${dropped ? `; odrzucono ${dropped} bez pokrycia w dokumencie` : ""})`,
@@ -319,7 +326,7 @@ function documentMatrixPrompt(rows: readonly FactRow[], dropped: number): string
         ...list.map(
           (row) =>
             `- ${row.attribute}${row.differs ? differsMark(row) : row.cells.length >= 2 ? " · zgodne" : " · tylko w jednym dokumencie"}: ` +
-            row.cells.map((cell) => `[${cell.record}] ${cell.facts.map((fact) => `${fact.value} („${fact.quote}” [[LEXDOC:${fact.documentId}:${fact.chunkIndex}]])`).join("; ")}`).join(" ‖ ")
+            row.cells.map((cell) => `[${cell.record}] ${cell.facts.map((fact) => `${fact.value} (${brief.has(row) ? "" : `„${fact.quote}” `}[[LEXDOC:${fact.documentId}:${fact.chunkIndex}]])`).join("; ")}`).join(" ‖ ")
         )
       ].join("\n")
     ),
@@ -420,7 +427,8 @@ export function recordFactRequest(record: string, units: readonly WitnessStateme
     `Jesteś asystentem prawnika. Etap 2 budowy macierzy faktów: opisz, co ${scope === "witness" ? "świadek zeznał w tym protokole" : "stwierdza ten dokument"} o każdym temacie z listy.`,
     "Używaj DOKŁADNIE nazw tematów i cech z listy, żeby fakty z różnych dokumentów dało się porównać; nowy temat tylko wtedy, gdy ważnego faktu nie da się przypisać do żadnego z listy. Temat, o którym dokument nie mówi, pomiń.",
     "Ustalenie, ocenę i twierdzenie zapisz jako osobne cechy. Wypowiedź z zaimkiem przypisz do tematu poprzedniej. Gdy dokument powołuje się na inny dokument albo dowód, cecha „dokument powołany”; gdy mówi, skąd wie, cecha „źródło wiedzy”. Pomiń pouczenia, nagłówki i dane adresowe. Nie dodawaj faktów spoza dokumentu.",
-    'Zwróć WYŁĄCZNIE wiersze JSON, jeden obiekt w wierszu: {"temat": "...", "cecha": "...", "wartosc": "najwyżej 12 słów", "cytat": "DOSŁOWNY fragment dokumentu, min. 3 słowa"}'
+    ...(scope === "documents" ? [SETTLE_REQUEST] : []),
+    `Zwróć WYŁĄCZNIE wiersze JSON, jeden obiekt w wierszu: {"temat": "...", "cecha": "...", "wartosc": "najwyżej 12 słów", "cytat": "DOSŁOWNY fragment dokumentu, min. 3 słowa"}${scope === "documents" ? SETTLE_FIELDS : ""}`
   ].join("\n");
   const user = [
     "Tematy i cechy:",
@@ -446,8 +454,8 @@ export async function stagedFactMatrix(
   focus: string,
   scope: MatrixScope,
   call: ModelCall,
-  options: { concurrency?: number; topicTimeoutMs?: number; factTimeoutMs?: number; maxRecords?: number } = {}
-): Promise<{ facts: DescribedFact[]; dropped: number; topics: MatrixTopic[]; failures: string[] }> {
+  options: { concurrency?: number; topicTimeoutMs?: number; factTimeoutMs?: number } = {}
+): Promise<{ facts: DescribedFact[]; dropped: number; topics: MatrixTopic[]; failures: string[]; open?: OpenPassage[] }> {
   const records = [...new Set(units.map((item) => item.heading || item.documentId))];
   const failures: string[] = [];
   const first = topicRequest(units, focus, scope);
@@ -455,11 +463,11 @@ export async function stagedFactMatrix(
   if (topicReply.failure) failures.push(`tematy: ${topicReply.failure}`);
   const topics = parseTopics(topicReply.text, records);
   if (!topics.length) return { facts: [], dropped: 0, topics, failures: [...failures, "tematy: brak tematów w odpowiedzi"] };
-  // The documents that speak of a topic (all, when the model named none), those of shared topics first.
+  // Every record is described (user 2027-01-01: all facts reach the matrix): the ten-record limit and the records the
+  // topic list did not name left testimony out. Those of shared topics go first.
   const mentions = new Map(records.map((record) => [record, topics.filter((topic) => topic.records.includes(record)).length]));
-  const chosen = (topics.some((topic) => topic.records.length) ? records.filter((record) => mentions.get(record)) : records)
-    .sort((a, b) => mentions.get(b)! - mentions.get(a)!)
-    .slice(0, options.maxRecords ?? 10);
+  const chosen = [...records].sort((a, b) => mentions.get(b)! - mentions.get(a)!);
+  const open: OpenPassage[] = [];
   const results: Array<{ facts: DescribedFact[]; dropped: number }> = [];
   let next = 0;
   const worker = async () => {
@@ -469,11 +477,22 @@ export async function stagedFactMatrix(
       const ask = recordFactRequest(record, units, own.length ? own : topics, scope, own.length ? topics.filter((topic) => !own.includes(topic)) : []);
       const reply = await call(ask.system, ask.user, options.factTimeoutMs ?? 150_000);
       if (reply.failure) failures.push(`${record}: ${reply.failure}`);
-      results.push(recordFacts(reply.text, record, units));
+      const described = recordFacts(reply.text, record, units);
+      const statements = units.filter((item) => (item.heading || item.documentId) === record);
+      let left = undescribed(statements, described.facts);
+      if (left.length && described.facts.length) {
+        const more = completionRequest(record, left, topics, scope);
+        const added = await call(more.system, more.user, options.factTimeoutMs ?? 150_000);
+        if (added.failure) failures.push(`${record} (uzupełnienie): ${added.failure}`);
+        described.facts.push(...recordFacts(added.text, record, units).facts);
+        left = undescribed(statements, described.facts);
+      }
+      results.push(described);
+      open.push(...left);
     }
   };
   await Promise.all(Array.from({ length: Math.min(options.concurrency ?? 4, chosen.length) }, worker));
-  return { facts: results.flatMap((result) => result.facts), dropped: results.reduce((sum, result) => sum + result.dropped, 0), topics, failures };
+  return { facts: results.flatMap((result) => result.facts), dropped: results.reduce((sum, result) => sum + result.dropped, 0), topics, failures, open };
 }
 
 // Nothing left out (2026-11-17): the 16.10.2025 protocol and the GDPR thread were not in
@@ -552,7 +571,8 @@ export function coverageRequest(part: string, units: readonly WitnessStatement[]
     "Jesteś asystentem prawnika. KONTROLA POKRYCIA macierzy faktów: z tego dokumentu (albo jego części) nie opisano dotąd żadnego faktu, a materiału nie wolno pominąć.",
     "Przeczytaj go jeszcze raz w całości. Opisz każdy fakt istotny dla tematów z listy; zdarzenie, oświadczenie albo informację ważną dla sprawy, której nie da się przypisać do tematu, zapisz pod nowym tematem.",
     `Tylko gdy dokument naprawdę nie zawiera żadnego faktu do tematów (np. sama koperta, pouczenie, potwierdzenie odbioru), zwróć jeden wiersz {"brak": "${NO_FACTS_ANSWER}", "powod": "czego dotyczy dokument, najwyżej 15 słów"}.`,
-    'Fakty zwróć WYŁĄCZNIE jako wiersze JSON, jeden obiekt w wierszu: {"temat": "...", "cecha": "...", "wartosc": "najwyżej 12 słów", "cytat": "DOSŁOWNY fragment dokumentu, min. 3 słowa"}'
+    SETTLE_REQUEST,
+    `Fakty zwróć WYŁĄCZNIE jako wiersze JSON, jeden obiekt w wierszu: {"temat": "...", "cecha": "...", "wartosc": "najwyżej 12 słów", "cytat": "DOSŁOWNY fragment dokumentu, min. 3 słowa"}${SETTLE_FIELDS}`
   ].join("\n");
   const user = ["Tematy i cechy:", ...topics.map((topic) => `- ${topic.topic}: ${topic.attributes.join(", ") || "(cechy według treści)"}`), "", `## ${part}`, unitList(units, part)].join("\n");
   return { system, user };
@@ -569,14 +589,14 @@ export async function fullDocumentMatrix(
   focus: string,
   call: ModelCall,
   options: {
-    concurrency?: number; partChars?: number; topicTimeoutMs?: number; factTimeoutMs?: number; retryTimeoutMs?: number; topicBudget?: number; topicLimit?: number;
+    concurrency?: number; partChars?: number; topicTimeoutMs?: number; factTimeoutMs?: number; retryTimeoutMs?: number; linkTimeoutMs?: number; topicBudget?: number; topicLimit?: number;
     // The witness matrix's topics: a document on the same event uses the same name, so the testimony
     // and the documents meet in one row (the ban message of 29.09 against "po ustaniu stosunku pracy").
     seedTopics?: readonly MatrixTopic[];
     // Each part read (done / all): the live steps show what is read and what is left, as the pleading monitor does.
     onPart?: (progress: { record: string; part: string; done: number; total: number; facts: number; retry: boolean }) => void;
   } = {}
-): Promise<{ facts: DescribedFact[]; dropped: number; topics: MatrixTopic[]; failures: string[]; coverage: DocumentCoverage[] }> {
+): Promise<{ facts: DescribedFact[]; dropped: number; topics: MatrixTopic[]; failures: string[]; coverage: DocumentCoverage[]; open: OpenPassage[]; links?: FactLinks }> {
   const failures: string[] = [];
   const parted = documents.map((document) => ({ document, parts: documentParts(document, options.partChars ?? 20_000) }));
   const records = documents.map((document) => document.record);
@@ -626,6 +646,24 @@ export async function fullDocumentMatrix(
   else failures.push("tematy: brak tematów w odpowiedzi");
   // Every part with no fact goes back once (also when the topics failed: then it is described freely).
   await pool(jobs.filter((job) => !results.get(job.part)?.facts.length), true);
+  // The sentences no fact quotes (left out by the reading, or described with words the document does not hold)
+  // go back once; what nobody described then is shown to the writer verbatim (fact-links.ts).
+  const openOf = (job: (typeof jobs)[number]) => undescribed(job.units, results.get(job.part)?.facts ?? []).map((item) => ({ ...item, record: job.document.record }));
+  const incomplete = jobs.filter((job) => results.get(job.part)?.facts.length && openOf(job).length);
+  let completing = 0;
+  await Promise.all(Array.from({ length: Math.min(options.concurrency ?? 6, incomplete.length) }, async () => {
+    while (completing < incomplete.length) {
+      const job = incomplete[completing++]!;
+      const ask = completionRequest(job.part, openOf(job), topics);
+      const reply = await call(ask.system, ask.user, options.factTimeoutMs ?? 120_000);
+      if (reply.failure) failures.push(`${job.part} (uzupełnienie): ${reply.failure}`);
+      const added = recordFacts(reply.text, job.part, job.units);
+      const before = results.get(job.part)!;
+      // A quote the document does not hold is no loss by itself: its sentence stays on the open list.
+      results.set(job.part, { ...before, facts: [...before.facts, ...added.facts.map((fact) => ({ ...fact, record: job.document.record }))] });
+      options.onPart?.({ record: job.document.record, part: job.part, done, total: jobs.length, facts: added.facts.length, retry: true });
+    }
+  }));
   const coverage: DocumentCoverage[] = parted.map(({ document, parts }) => {
     const own = parts.map((part) => ({ part: part.part, result: results.get(part.part) }));
     const facts = own.reduce((sum, item) => sum + (item.result?.facts.length ?? 0), 0);
@@ -637,8 +675,17 @@ export async function fullDocumentMatrix(
     if (state === "NO_FACTS") reasons.push(...own.map((item) => item.result?.none ?? "").filter(Boolean));
     return { record: document.record, documentId: document.documentId, parts: parts.length, facts, state, reasons };
   });
-  const all = [...results.values()];
-  return { facts: all.flatMap((item) => item.facts), dropped: all.reduce((sum, item) => sum + item.dropped, 0), topics, failures, coverage };
+  // In the documents' order, whichever answer came first: the same files give the same numbers.
+  const all = jobs.flatMap((job) => results.get(job.part) ?? []);
+  const facts = all.flatMap((item) => item.facts);
+  let links: FactLinks | undefined;
+  if (facts.length > 1) {
+    const ask = linkRequest(facts, focus);
+    const reply = await call(ask.system, ask.user, options.linkTimeoutMs ?? 180_000);
+    if (reply.failure) failures.push(`powiązania faktów: ${reply.failure}`);
+    links = parseLinks(reply.text, facts.length);
+  }
+  return { facts, dropped: all.reduce((sum, item) => sum + item.dropped, 0), topics, failures, coverage, open: jobs.flatMap(openOf), ...(links ? { links } : {}) };
 }
 
 // The case's matrices in an ordinary turn (user 2026-12-20: "czy model wraca do dokumentów, aby

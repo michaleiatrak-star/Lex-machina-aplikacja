@@ -22,6 +22,9 @@ describe("Rwanda Revenue Authority: practice", () => {
     const rows = guidanceRows([PAGE]);
     expect(rows.map((row) => [row.type, row.date])).toEqual([["tariff", "2025-06-01"], ["tariff", "2017-01-01"], ["public ruling", ""], ["customs act", "2004-01-01"], ["eac gazette", "2025-10-01"]]);
     expect(writtenDate("Directives of March 25, 2024")).toBe("2024-03-25");
+    // A link written with http is read over https.
+    const [gazette] = guidanceRows(['<a href="http://www.rra.gov.rw/fileadmin/user_upload/eac_gazette_30th_june_2017.pdf">EAC Gazette 30th June 2017</a>']);
+    expect(RWANDA_SOURCE.reference(gazette!.url)).toBe(gazette!.ref);
   });
 
   const TARIFF = ["SCHEDULE 1", "10.06 Rice.", "1006.30.00 - Semi-milled rice, whether or not polished or kg SI", "glazed", "87.03 Motor cars.", "--- Of a cylinder capacity exceeding 1,500 cc:", "8703.23.90 --- Other u 25%", "51.09 1", "5109.10.00 - Containing 85% or more by weight of wool kg 10%", "SCHEDULE 2", "10.06 Rice.", "1006.30.00 - Semi-milled rice 75% or $345/MT", "whichever is higher", "TABLE I", "1. 8703.23.90 split"];

@@ -80,14 +80,15 @@ export function applyCourtAmendments(base: CourtBase, on: Date = new Date()): Co
     if (!court) continue;
     if (amendment.obszar_tekst) court.obszar_tekst = amendment.obszar_tekst;
     if (amendment.gminy) court.obszar = { ...court.obszar, gminy: amendment.gminy };
+    if (amendment.zakres) court.zakres = [...amendment.zakres];
   }
   return base;
 }
 
 applyCourtAmendments(COURT_BASE);
 
-const inForce = amendmentsInForce();
-export const COURT_ACT = `rozporządzenie Ministra Sprawiedliwości z 28.12.2018 r. (t.j. Dz.U. 2026 poz. 492${inForce.map((amendment) => `, zm. Dz.U. ${amendment.eli.slice(3, 7)} poz. ${amendment.eli.slice(8)}`).join("")})`;
+const inForce = [...new Set(amendmentsInForce().map((amendment) => amendment.eli))];
+export const COURT_ACT = `rozporządzenie Ministra Sprawiedliwości z 28.12.2018 r. (t.j. Dz.U. 2026 poz. 492${inForce.map((eli) => `, zm. Dz.U. ${eli.slice(3, 7)} poz. ${eli.slice(8)}`).join("")})`;
 
 const key = (text: string) =>
   text

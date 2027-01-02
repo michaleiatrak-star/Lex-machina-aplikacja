@@ -1761,6 +1761,7 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/api/rag-location/remove-old" => method == "POST",
         "/api/case-law/semantic" => method == "GET",
         // Pages read by the open window of a source behind a check (RPO, Rzecznik Finansowy).
+        "/api/case-law/published" => matches!(method, "GET" | "POST"),
         "/api/case-law/window-pages" => method == "GET",
         _ if path.starts_with("/api/case-law/window-pages/")
             && path["/api/case-law/window-pages/".len()..].bytes().all(|byte| byte.is_ascii_alphanumeric())
@@ -2490,6 +2491,9 @@ mod tests {
         assert!(!route_allowed("GET", "/api/case-law/import"));
         assert!(route_allowed("POST", "/api/case-law/build"));
         assert!(!route_allowed("GET", "/api/case-law/build"));
+        assert!(route_allowed("GET", "/api/case-law/published"));
+        assert!(route_allowed("POST", "/api/case-law/published"));
+        assert!(!route_allowed("DELETE", "/api/case-law/published"));
         assert!(route_allowed("POST", "/api/case-law/reset"));
         assert!(!route_allowed("GET", "/api/case-law/reset"));
         assert!(route_allowed("GET", "/api/letter-sender"));

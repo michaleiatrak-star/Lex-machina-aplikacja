@@ -1,3 +1,4 @@
+import { lawHistory } from "./law-history.js";
 import { nsaProgress, nsaState, runNsaFile } from "./case-law-nsa-file.js";
 import { userWork } from "./user-work.js";
 import { sharedSemanticIndex } from "./case-law-semantic.js";
@@ -7,7 +8,7 @@ import { sharedSemanticIndex } from "./case-law-semantic.js";
 // stops (restart, network failure, budget spent) continues where it stopped; after the full pass an
 // adapter only fetches what is new. One copy per ruling: a ruling held from another official source
 // (same signature and date) is not stored again.
-import { plainText } from "./eli/readers.js";
+import { decodeEntities, plainText } from "./eli/readers.js";
 import { zusAdapter } from "./case-law-zus.js";
 import type { ImageOcrEngine } from "./image-ingestion.js";
 import type { OcrEngine } from "./document-ingestion.js";
@@ -20,10 +21,13 @@ import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-s
 import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { lenientGet, malformedHeader } from "./lenient-fetch.js";
-import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
+import { lettersLost, polishShare, repairEncoding } from "./case-law-text-repair.js";
+import { RIO_CITY_SEEDS } from "./case-law-rio-seeds.js";
+import { isIncompleteChain, missingIntermediates } from "./courts/tls-chain.js";
 import { threadWatch } from "./thread-held.js";
 import { CaseLawDatabase, caseLawDisk, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, sameRulingKind, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
 import { SAME_DOCUMENT_CONTAIN, duplicateProgress, textAgreement, type DuplicateCheck } from "./case-law-agreement.js";
+import { SP_API_FIRST, SP_API_HOST, SP_API_PAGE, spApiCard, spApiList, spApiListUrl, spApiRecordUrl, spApiText, spApiTextUrl, type SpApiItem, type SpApiRange } from "./case-law-sp-api.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtRepositoryCount, supremeCourtSearch, type SupremeCourtSearchHit } from "./case-law-verifier.js";
@@ -69,15 +73,15 @@ export function runErrorText(error: unknown): string {
 const trustedIntermediates = new Set<string>();
 
 /**
- * The missing intermediate of a host added to the process's default trust list (the roots stay
+ * The missing intermediates of a host added to the process's default trust list (the roots stay
  * the only anchors: OpenSSL builds the chain up to a root it trusts). True when one was added.
  */
-async function trustIntermediateOf(host: string): Promise<boolean> {
-  const pem = await missingIntermediate(host).catch(() => null);
-  if (!pem) return false;
-  if (trustedIntermediates.has(pem)) return true;
-  trustedIntermediates.add(pem);
-  tls.setDefaultCACertificates([...tls.getCACertificates("default"), pem]);
+async function trustIntermediatesOf(host: string): Promise<boolean> {
+  const found = await missingIntermediates(host).catch(() => []);
+  if (!found.length) return false;
+  const fresh = found.filter((pem) => !trustedIntermediates.has(pem));
+  for (const pem of fresh) trustedIntermediates.add(pem);
+  if (fresh.length) tls.setDefaultCACertificates([...tls.getCACertificates("default"), ...fresh]);
   return true;
 }
 
@@ -96,12 +100,21 @@ export const DISK_SILENT = "DISK_SILENT: dysk z bazą orzeczeń nie odpowiada pr
  */
 const turnMs = () => Number(process.env.LEX_CASE_LAW_TURN_MS) || 10 * 60_000;
 
+const COOKIES_MAX = 4_000;
+
 /**
  * How long one answer is waited for and how often asked again. eureka.mf.gov.pl answers within two seconds or not at
  * all (2026-12-29: 14 of 30 requests got nothing, the rest 0.2-1.7 s): 90 s for each of them, and three in a row
  * ended the run.
  */
-const PATIENCE: Record<string, { answerMs: number; retries: number }> = { "eureka.mf.gov.pl": { answerMs: 15_000, retries: 7 } };
+const PATIENCE: Record<string, { answerMs: number; retries: number }> = {
+  "eureka.mf.gov.pl": { answerMs: 15_000, retries: 7 },
+  // Drops about three connections in four, whatever the pace (15 requests 1-12 s apart, 2027-01-01).
+  "bip.lodz.rio.gov.pl": { answerMs: 60_000, retries: 9 }
+};
+
+/** An interface made for programs, one request at a time: 80 in a row at this pace answered without a refusal (2027-01-01). */
+const HOST_GAP_MS: Record<string, number> = { [SP_API_HOST]: 300 };
 
 const HELD_RETRIES = 5;
 const HELD_NOTE = "przyczyna po stronie komputera: aplikacja lub komputer (uśpienie, duża operacja na bazie, zajęty dysk) stały w tym czasie i połączenia wygasły; pobieranie wznowi się samo";
@@ -140,6 +153,8 @@ export class SyncContext {
   held = false;
   /** Pages of the document being read that stay without text (OCR missing, failed, a long scan left for later). */
   unreadPages = 0;
+  /** Pages read by OCR in this run. */
+  scansRead = 0;
   /** The computer had no room for OCR in this run: its further scans are left for later at once, the download goes on. */
   noRoomForOcr = false;
   /** When the last request through get() started (the pause the source is owed). */
@@ -163,9 +178,9 @@ export class SyncContext {
   private readonly jars = new Map<string, Map<string, string>>();
 
   /** One request to the source, with the pause the source is owed; null for 404. */
-  private async pace(): Promise<void> {
+  private async pace(host?: string): Promise<void> {
     // The place is taken before the wait: requests made side by side (inOrder) start one gap apart too.
-    const owed = this.lastStart > 0 ? this.lastStart + this.gapMs - Date.now() : 0;
+    const owed = this.lastStart > 0 ? this.lastStart + Math.min(this.gapMs, HOST_GAP_MS[host ?? ""] ?? this.gapMs) - Date.now() : 0;
     this.lastStart = Date.now() + Math.max(0, owed);
     if (owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
     // The office's task goes first; the time it takes is no stall.
@@ -209,7 +224,7 @@ export class SyncContext {
   async get(url: string, init: RequestInit = {}): Promise<Response | null> {
     // The pause the source is owed counts from the start of the previous request: a portal that takes
     // 2 s to answer is not made to wait another full second after it (one request at a time still).
-    await this.pace();
+    await this.pace(new URL(url).host);
     this.requests += 1;
     let target = url;
     let request = init;
@@ -218,6 +233,9 @@ export class SyncContext {
       this.lastHost = host;
       const jar = this.jars.get(host) ?? new Map<string, string>();
       this.jars.set(host, jar);
+      // A site whose every answer adds cookies named after the last ones (RIO Rzeszów: 3, 6, 13...) refuses its own
+      // header at the twentieth page (HTTP 400): a new visit begins before that.
+      if ([...jar].reduce((size, [name, value]) => size + name.length + value.length + 3, 0) > COOKIES_MAX) jar.clear();
       const response = await this.fetchRetrying(target, {
         ...request,
         redirect: "manual",
@@ -271,7 +289,7 @@ export class SyncContext {
         // checked 2026-12-04: UNABLE_TO_VERIFY_LEAF_SIGNATURE; the journal was never read): the
         // intermediate is taken from the address its certificate names, as a browser does, and the
         // request is sent again, still verified against the system's roots (courts/tls-chain.ts).
-        if (attempt < 2 && isIncompleteChain(error) && (await trustIntermediateOf(new URL(target).hostname))) continue;
+        if (attempt < 2 && isIncompleteChain(error) && (await trustIntermediatesOf(new URL(target).hostname))) continue;
         if (malformedHeader(error) && (init.method ?? "GET") === "GET") {
           const response = await lenientGet(target, init.headers, init.signal ?? AbortSignal.timeout(90_000));
           this.lastActivity = Date.now();
@@ -646,7 +664,8 @@ async function spItem(ctx: SyncContext, item: SpItem): Promise<boolean> {
 const SP_DAY_STALE_ROUNDS = 3;
 type SpDay = { seen: string[]; total: number; stale: number; round: number };
 
-export const spAdapter: SyncAdapter = {
+/** The portal's own pages: read only when its interface (case-law-sp-api.ts) does not answer. */
+export const spPortalAdapter: SyncAdapter = {
   source: "SP",
   label: "Portal Orzeczeń Sądów Powszechnych",
   progress: (db) => {
@@ -755,6 +774,97 @@ export const spAdapter: SyncAdapter = {
     } finally {
       // The portal answered (every way out of the loop but the picture code): no longer waited for.
       if (!ctx.waiting && ctx.db.state("SP:waiting")) ctx.db.saveState("SP:waiting", null);
+    }
+  }
+};
+
+// ── the portal's official interface: the first source of the common courts ──
+/** The open copy shows the portal as of this day (its revision is of 7 April 2025). */
+const SP_COPY_DAY = "2025-04-01";
+const SP_API_WINDOW_DAYS = 7;
+/** So many runs in a row without an answer of the interface before the portal's pages are read instead. */
+const SP_API_FAILURES = 3;
+type SpWalk = { day: string; offset: number };
+/** Two walks: by the day of publication (new rulings), by the day of the last change (corrected ones). */
+type SpApiState = { published: SpWalk; updated: SpWalk; doneAt: string | null };
+
+async function spApiRuling(ctx: SyncContext, item: SpApiItem): Promise<boolean> {
+  let record: string | null = null;
+  let content: string | null = null;
+  try {
+    record = await ctx.html(spApiRecordUrl(item.id));
+    content = await ctx.html(spApiTextUrl(item.id));
+  } catch (error) {
+    // 400: the interface has the card and no file behind it; the ruling stays with its card and link.
+    if (!/HTTP_400/u.test(error instanceof Error ? error.message : String(error))) throw error;
+  }
+  const text = content ? spApiText(content) : null;
+  if (!text) {
+    const missing = ctx.db.state<SpMissing>("SP:NOTEXT") ?? { count: 0, last: [] };
+    ctx.db.saveState("SP:NOTEXT", { count: missing.count + 1, last: [...missing.last, item.id].slice(-20) });
+  }
+  return ctx.store(spApiCard(item, record, text), text);
+}
+
+const spApiPage = async (ctx: SyncContext, range: SpApiRange, offset: number, limit?: number) => spApiList((await ctx.html(spApiListUrl(range, offset, limit))) ?? "");
+
+async function spApiRun(ctx: SyncContext): Promise<void> {
+  const start = copyState(ctx.db, "SP")?.done ? SP_COPY_DAY : SP_API_FIRST;
+  let state = ctx.db.state<SpApiState>("SP:API") ?? { published: { day: start, offset: 0 }, updated: { day: start, offset: 0 }, doneAt: null };
+  const today = ctx.today();
+  for (const walk of ["published", "updated"] as const) {
+    const by = walk === "published" ? "publicationDate" : "lastUpdate";
+    for (;;) {
+      if (!ctx.open) return;
+      const { day, offset } = state[walk];
+      // Rulings of one day change their order between the interface's pages, and a list read page after page
+      // missed some (3 029 of 460 908, 2027-01-01): a window is cut until its list fits on one page.
+      let days = offset ? 1 : SP_API_WINDOW_DAYS;
+      let to = addDays(day, days);
+      let { total, items } = await spApiPage(ctx, { by, from: day, to }, offset);
+      while (!offset && total > items.length && days > 1) {
+        days = Math.floor(days / 2);
+        to = addDays(day, days);
+        ({ total, items } = await spApiPage(ctx, { by, from: day, to }, 0));
+      }
+      for (const item of items) {
+        const known = ctx.db.cardOf("SP", item.id);
+        if (known && (walk === "published" || (item.updated ?? "") <= (known.modified ?? ""))) continue;
+        if (!ctx.open) return;
+        await guardedItem(ctx, "SP", item.id, () => spApiRuling(ctx, item), false, false);
+      }
+      const last = offset + SP_API_PAGE >= total;
+      // The last window is asked for again next time, from yesterday on: rulings still come in today.
+      state = { ...state, [walk]: !last ? { day, offset: offset + SP_API_PAGE } : to > today ? { day: [day, addDays(today, -1)].sort().at(-1)!, offset: 0 } : { day: to, offset: 0 } };
+      ctx.db.saveState("SP:API", state);
+      if (last && to > today) break;
+    }
+  }
+  const since = ctx.now().toISOString();
+  ctx.db.saveState("SP:API", { ...state, doneAt: since });
+  ctx.db.saveState("SP", { phase: "INCREMENTAL", day: today, page: 1, since, v: 2 });
+}
+
+export const spAdapter: SyncAdapter = {
+  source: "SP",
+  label: "Portal Orzeczeń Sądów Powszechnych",
+  progress: (db) => {
+    const state = db.state<SpApiState>("SP:API");
+    if (!state || state.doneAt) return spPortalAdapter.progress(db);
+    const day = `publikacje z ${state.published.day}`;
+    return (copyState(db, "SP")?.done ? `pobrane z kopii; dociąganie nowszych: ${day}` : `pełne pobieranie: ${day}`) + skippedProgress(db, "SP");
+  },
+  async run(ctx) {
+    const failures = ctx.db.state<{ count: number }>("SP:APIFAIL")?.count ?? 0;
+    try {
+      await spApiRun(ctx);
+      if (failures) ctx.db.saveState("SP:APIFAIL", null);
+      if (ctx.db.state("SP:waiting")) ctx.db.saveState("SP:waiting", null);
+    } catch (error) {
+      ctx.db.saveState("SP:APIFAIL", { count: failures + 1 });
+      // A short break of the interface is waited out: the portal's pages end at its picture code after some 20 texts.
+      if (failures + 1 < SP_API_FAILURES) throw error;
+      await spPortalAdapter.run(ctx);
     }
   }
 };
@@ -1489,7 +1599,7 @@ export const snAdapter: SyncAdapter = {
 // posts); the seeds below are the pages found, checked 2026-11-14 (DR-12 mod-ustawa-odpowiedzialnosc-
 // dyscyplinarna-zawodow lists the chambers and which publish). A run reads a chamber's list pages and
 // fetches the rulings not held yet; the next chamber continues in the next run.
-type CrawlSeed = {
+export type CrawlSeed = {
   id: string; body: string; start: string; listing: RegExp | null; item: RegExp;
   // More start pages (search result pages), hosts the files are served from, the page limit of one pass.
   starts?: string[]; itemHosts?: string[]; pageLimit?: number;
@@ -1562,7 +1672,7 @@ export function rulingDate(text: string): string | null {
   // The header only (up to the bench): a date further on is a cited act's or a party's letter's.
   const bench = text.search(/w\s+składzie|skład\s+orzekający/iu);
   const head = text.slice(0, bench > 0 ? bench : 400);
-  const after = /(?:z\s+)?[Dd]nia\s+(\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}[.-]\d{1,2}[.-]\d{4})/u.exec(head)?.[1];
+  const after = /(?:(?:z\s+)?[Dd]nia|z\s+dn\.?)\s+(\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}[.-]\d{1,2}[.-]\d{4})/u.exec(head)?.[1];
   if (after) return polishDate(after) ?? numericDate(after);
   return null;
 }
@@ -1583,15 +1693,34 @@ const UNREAD_SCANS_MAX = 5_000;
 const UNREAD_SCAN_TRIES = 4;
 const UNREAD_SCANS_A_RUN = 3;
 // Read again from the document's own address. The others ask for the user's session (NIL, RF, UOKIK) or have their own weekly reading (OSD).
-const READ_AGAIN: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["KNF", "RPO", "RIO", "URE", "UKE", "KRRIT", "DZU", "SEJM"]);
+const READ_AGAIN: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["KNF", "RPO", "RIO", "URE", "UKE", "KRRIT", "DZU", "SEJM", "OSD", "RF", "ZUS"]);
 // A scan longer than OCR_MAX_PAGES takes hours: it does not hold the download, it is read after it.
 const LONG_SCAN_MAX_PAGES = 1_000;
 
 function noteUnreadScan(db: CaseLawDatabase, card: Card): void {
-  if (!READ_AGAIN.has(card.source) || !card.url) return;
+  // A document inside an archive has no address of its own to be read again from.
+  if (!READ_AGAIN.has(card.source) || !card.url || card.url.includes("#")) return;
   const list = db.state<UnreadScans>(`${card.source}:UNREAD`) ?? {};
   if (list[card.sourceId] || Object.keys(list).length >= UNREAD_SCANS_MAX) return;
   db.saveState(`${card.source}:UNREAD`, { ...list, [card.sourceId]: { tries: 0, at: null } });
+}
+
+/**
+ * Numbers of the pages whose content is only in their picture: no text layer, or nothing in it but the running header
+ * the other pages have too. URE's bulletin prints its header over the scanned annexes: 8 572 of 9 305 decisions passed
+ * for read with 73 thousand such pages (2027-01-01). Or a layer that lost its letters (lettersLost).
+ */
+export function pagesWithoutText(pages: string[]): number[] {
+  const size = (text: string) => text.replace(/[\s\p{Pd}_.]+/gu, "").length;
+  const linesOf = pages.map((page) => page.split("\n").map((line) => line.replace(/\d+/gu, "#").replace(/\s+/gu, " ").trim()).filter(Boolean));
+  const on = new Map<string, number>();
+  for (const lines of linesOf) for (const line of new Set(lines)) on.set(line, (on.get(line) ?? 0) + 1);
+  return pages.flatMap((page, index) => {
+    if (size(page) < 30 || lettersLost(page)) return [index + 1];
+    // A longer page that repeats another is a second copy, not a header.
+    if (size(page) > 400) return [];
+    return size(linesOf[index]!.filter((line) => on.get(line) === 1).join("")) < 30 ? [index + 1] : [];
+  });
 }
 
 /**
@@ -1607,8 +1736,8 @@ async function pdfText(ctx: SyncContext, data: Uint8Array, { maxPages = OCR_MAX_
   }
   const extracted = await pdfExtractor.extract(data);
   const pages = extracted.pageTexts ?? [extracted.text];
-  const scanned = pages.flatMap((page, index) => (page.replace(/\s+/gu, "").length < 30 ? [index + 1] : []));
-  if (!scanned.length) return squeeze(pages.join("\n"));
+  const scanned = pagesWithoutText(pages);
+  if (!scanned.length) return squeeze(repairEncoding(pages.join("\n")));
   const key = `SCAN:${createHash("sha256").update(data).digest("hex").slice(0, 32)}`;
   const read: Record<number, string> = ctx.db.state<Record<number, string>>(key) ?? {};
   const todo = scanned.filter((page) => typeof read[page] !== "string");
@@ -1623,6 +1752,7 @@ async function pdfText(ctx: SyncContext, data: Uint8Array, { maxPages = OCR_MAX_
           const result = (await ctx.ocr.recognizePages(data, [page])).find((item) => item.page === page);
           if (result) {
             read[page] = result.text;
+            ctx.scansRead += 1;
             ctx.db.saveState(key, read);
           }
           failures = 0;
@@ -1640,11 +1770,12 @@ async function pdfText(ctx: SyncContext, data: Uint8Array, { maxPages = OCR_MAX_
       clearInterval(working);
     }
   }
-  for (const page of scanned) if (typeof read[page] === "string") pages[page - 1] = read[page]!;
+  // A page with a layer of its own keeps it unless the picture gives more of the Polish letters (a page of figures).
+  for (const page of scanned) if (typeof read[page] === "string" && (!lettersLost(pages[page - 1]!) || polishShare(read[page]!) > polishShare(pages[page - 1]!))) pages[page - 1] = read[page]!;
   const unread = scanned.filter((page) => typeof read[page] !== "string").length;
   ctx.unreadPages += unread;
   if (!unread && Object.keys(read).length) ctx.db.saveState(key, null);
-  return squeeze(pages.join("\n"));
+  return squeeze(repairEncoding(pages.join("\n")));
 }
 
 /** An unreadable file costs the document that file's text; a computer without room for OCR ends the run instead. */
@@ -1655,14 +1786,15 @@ function unlessDeferred(error: unknown): string {
 
 type UnreadSweep = { after: string; finishedAt: string | null };
 
-/** Documents stored without their scan's text by earlier versions join the list, once. */
+/** Documents held without text (an earlier version, an imported package, a download that failed) join the list, once a week. */
 async function findUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise<void> {
   // DZU has read its own again (dzuTexts); most of its acts by title alone have no text to read.
   if (source === "DZU") return;
   let sweep = ctx.db.state<UnreadSweep>(`${source}:UNREAD:SWEEP`) ?? { after: `${source}:`, finishedAt: null };
+  if (sweep.finishedAt && ctx.now().getTime() - Date.parse(sweep.finishedAt) >= SCAN_RETRY_DAYS * 86_400_000) sweep = { after: `${source}:`, finishedAt: null };
   while (!sweep.finishedAt && !ctx.halted) {
     const { cards, last } = ctx.db.titleOnly(source, sweep.after, 2_000);
-    for (const card of cards) if (/\.pdf$/iu.test(card.url ?? "") || (source === "SEJM" && card.sourceId.startsWith("druk:"))) noteUnreadScan(ctx.db, card);
+    for (const card of cards) if (/\.(?:pdf|docx)$|[/?](?:attachment|item\.php)\b|p_p_resource_id=getFile/iu.test(card.url ?? "") || (source === "SEJM" && card.sourceId.startsWith("druk:"))) noteUnreadScan(ctx.db, card);
     sweep = last ? { ...sweep, after: last } : { ...sweep, finishedAt: ctx.now().toISOString() };
     ctx.db.saveState(`${source}:UNREAD:SWEEP`, sweep);
     ctx.lastActivity = Date.now();
@@ -1670,27 +1802,37 @@ async function findUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise
   }
 }
 
+/** The file of a document held without text; a page in its place (moved, a check of the visitor) is not its text. */
+async function unreadFileText(ctx: SyncContext, url: string): Promise<string | null> {
+  const response = await ctx.get(url);
+  if (!response || (/\.pdf$/iu.test(url) && /html/iu.test(response.headers.get("content-type") ?? ""))) return null;
+  return responseText(ctx, response, LONG_SCAN_MAX_PAGES);
+}
+
 /** Reads again a few scans held without (all of) their text, each at most once a week and four times. */
 async function readUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise<void> {
-  if (!READ_AGAIN.has(source) || !ctx.ocr || ctx.noRoomForOcr || ctx.waiting) return;
+  if (!READ_AGAIN.has(source) || ctx.noRoomForOcr || ctx.waiting) return;
   await findUnreadScans(ctx, source);
   const due = Object.entries(ctx.db.state<UnreadScans>(`${source}:UNREAD`) ?? {})
-    .filter(([, entry]) => !entry.at || ctx.now().getTime() - Date.parse(entry.at) >= SCAN_RETRY_DAYS * 86_400_000)
-    .slice(0, UNREAD_SCANS_A_RUN);
+    .filter(([, entry]) => entry.tries < UNREAD_SCAN_TRIES && (!entry.at || ctx.now().getTime() - Date.parse(entry.at) >= SCAN_RETRY_DAYS * 86_400_000));
+  // Hours of OCR are rationed; a file whose download had failed has its text at once, with or without OCR.
+  let scans = 0;
   for (const [sourceId, entry] of due) {
-    if (ctx.halted || ctx.noRoomForOcr || !ctx.wanted()) break;
+    if (!ctx.open || ctx.halted || ctx.noRoomForOcr || !ctx.wanted() || scans >= UNREAD_SCANS_A_RUN) break;
     const id = `${source}:${sourceId}`;
     const card = ctx.db.cardOf(source, sourceId);
     ctx.unreadPages = 0;
+    const scansBefore = ctx.scansRead;
     let failed = false;
     const text = card?.url
-      ? await (source === "SEJM" ? sejmPrintAgain(ctx, card.sourceId, card.url) : documentText(ctx, card.url, LONG_SCAN_MAX_PAGES)).catch((error: unknown) => {
+      ? await (source === "SEJM" ? sejmPrintAgain(ctx, card.sourceId, card.url) : unreadFileText(ctx, card.url)).catch((error: unknown) => {
         if (transientNetworkError(error)) throw error;
         failed = true;
         return null;
       })
       : null;
-    const complete = !failed && ctx.unreadPages === 0;
+    const complete = !failed && ctx.unreadPages === 0 && (text?.length ?? 0) > 40;
+    if (!complete || ctx.scansRead !== scansBefore) scans += 1;
     ctx.unreadPages = 0;
     if (card && text && text.length > Math.max(40, (ctx.db.texts([id]).get(id) ?? "").length)) {
       const { id: _id, fetchedAt: _fetchedAt, textSha256: _sha, ...rest } = card;
@@ -1699,7 +1841,8 @@ async function readUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise
     const list = { ...(ctx.db.state<UnreadScans>(`${source}:UNREAD`) ?? {}) };
     // No room or stopped halfway: the pages read are kept, the try does not count.
     if (!complete && (ctx.noRoomForOcr || ctx.halted || !ctx.wanted())) break;
-    if (complete || entry.tries + 1 >= UNREAD_SCAN_TRIES) delete list[sourceId];
+    // Kept with its tries used up, or the next look for documents without text would put it back.
+    if (complete) delete list[sourceId];
     else list[sourceId] = { tries: entry.tries + 1, at: ctx.now().toISOString() };
     ctx.db.saveState(`${source}:UNREAD`, list);
   }
@@ -1707,7 +1850,7 @@ async function readUnreadScans(ctx: SyncContext, source: CaseLawSource): Promise
 
 /** For the settings window: scans still to be read by OCR. */
 export function unreadScansProgress(db: CaseLawDatabase, source: CaseLawSource): string {
-  const waiting = Object.keys(db.state<UnreadScans>(`${source}:UNREAD`) ?? {}).length;
+  const waiting = Object.values(db.state<UnreadScans>(`${source}:UNREAD`) ?? {}).filter((entry) => entry.tries < UNREAD_SCAN_TRIES).length;
   return waiting ? `; skany do odczytania OCR: ${waiting}` : "";
 }
 
@@ -1730,16 +1873,34 @@ async function documentText(ctx: SyncContext, url: string, maxPages?: number): P
   return response ? responseText(ctx, response, maxPages) : null;
 }
 
+const PAGE_FRAME = /<(nav|header|footer|aside|script|style)\b[\s\S]*?<\/\1>/giu;
+/**
+ * The part of a page that is its document: its article or its main part. A page whose document stands outside any
+ * article has only cards of other documents in them: the first one ("Czytaj więcej") passed for the ruling in all
+ * 663 rulings of the Warsaw chamber (2027-01-01). So the longest article, unless the main part says more without them.
+ */
+export function pageContent(html: string): string {
+  const size = (part: string) => squeeze(plainText(part)).length;
+  const main = (/<main\b[\s\S]*<\/main>/iu.exec(html)?.[0] ?? /<div\b[^>]*id="content"[\s\S]*?(?=<footer\b|$)/iu.exec(html)?.[0])?.replace(PAGE_FRAME, "");
+  const articles = [...html.matchAll(/<article\b[\s\S]*?<\/article>/giu)].map((match) => match[0].replace(PAGE_FRAME, ""));
+  const article = articles.sort((a, b) => size(b) - size(a))[0];
+  if (!article) return main ?? html.replace(PAGE_FRAME, "");
+  const rest = main?.replace(/<article\b[\s\S]*?<\/article>/giu, "");
+  return rest && size(rest) > size(article) ? rest : article;
+}
+export const pageContentText = (html: string): string => squeeze(plainText(pageContent(html)));
+
 async function responseText(ctx: SyncContext, response: Response, maxPages?: number): Promise<string | null> {
   const type = response.headers.get("content-type") ?? "";
   // A PDF is known by its first bytes: some chambers send it as application/octet-stream
   // (OIRP Rzeszów, item.php?id=N with the file name only in content-disposition).
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return pdfText(ctx, bytes, maxPages ? { maxPages } : {});
+  // Word files among a source's decisions (UKE's annexes).
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return squeeze(docxText(bytes)) || null;
   if (!/html|text/iu.test(type)) return null;
   const html = new TextDecoder("utf-8").decode(bytes);
-  const main = /<article\b[\s\S]*?<\/article>/u.exec(html)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(html)?.[0] ?? html;
-  return squeeze(plainText(main.replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/giu, "")));
+  return pageContentText(html);
 }
 
 // A scan held without text (OCR was not installed at the time) is read again once a week when OCR is there.
@@ -1749,7 +1910,10 @@ const SCAN_RETRY_DAYS = 7;
 function heldRuling(ctx: SyncContext, url: string): boolean {
   if (!ctx.db.holds("OSD", url)) return false;
   const id = `OSD:${url}`;
-  if (!ctx.ocr || ctx.db.texts([id]).get(id)) return true;
+  const text = ctx.db.texts([id]).get(id) ?? "";
+  // A page held as the card of another ruling is read again (pageContent), with or without OCR.
+  const teaser = text.length > 0 && text.length < 400 && /Czytaj więcej\s*$/iu.test(text);
+  if (!teaser && (!ctx.ocr || text)) return true;
   const tried = ctx.db.state<Record<string, string>>("OSD:SCANS") ?? {};
   if (tried[url] && ctx.now().getTime() - Date.parse(tried[url]) < SCAN_RETRY_DAYS * 86_400_000) return true;
   ctx.db.saveState("OSD:SCANS", { ...tried, [url]: ctx.now().toISOString() });
@@ -1795,6 +1959,30 @@ async function listingPage(ctx: SyncContext, source: CaseLawSource, page: string
   }
 }
 
+type ArchivedFile = { name: string; bytes: () => Buffer };
+/** A ZIP that holds documents (a year's resolutions in one file, Olsztyn 2026); null for anything else, a Word file too. */
+async function archivedFiles(response: Response): Promise<ArchivedFile[] | null> {
+  const data = new Uint8Array(await response.arrayBuffer());
+  if (data[0] !== 0x50 || data[1] !== 0x4b) return null;
+  const files = [...zipEntries(data)];
+  return files.some(({ name }) => name === "word/document.xml") ? null : files.filter(({ name }) => /\.(?:pdf|docx)$/iu.test(name));
+}
+const ARCHIVES_READ_MAX = 2_000;
+const archiveRead = (ctx: SyncContext, source: CaseLawSource, url: string): boolean => (ctx.db.state<string[]>(`${source}:ZIP`) ?? []).includes(url);
+/** Each document of an archive stored as its own; false when the run ended before the last one. */
+async function storeArchived(ctx: SyncContext, seed: CrawlSeed, url: string, files: ArchivedFile[], source: CaseLawSource): Promise<boolean> {
+  for (const { name, bytes } of files) {
+    if (!ctx.open) return false;
+    const id = `${url}#${encodeURIComponent(name)}`;
+    if (ctx.db.has(source, id)) continue;
+    const data = new Uint8Array(bytes());
+    const text = data[0] === 0x50 ? docxText(data) : await pdfText(ctx, data).catch(unlessDeferred);
+    storeDisciplinary(ctx, seed, id, squeeze(name.replace(/^.*\//u, "").replace(/\.\w+$/u, "").replace(/_/gu, " ")), text || null, source);
+  }
+  ctx.db.saveState(`${source}:ZIP`, [...(ctx.db.state<string[]>(`${source}:ZIP`) ?? []), url].slice(-ARCHIVES_READ_MAX));
+  return true;
+}
+
 async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSource = "OSD", resume?: { cursor?: SeedCursor | null | undefined; save: (cursor: SeedCursor | null) => void }): Promise<boolean> {
   const fresh = [seed.start, ...(seed.starts ?? [])];
   // A walk cut by the budget resumes where it stopped (2026-12-18: UKE and RIO walked part 1 from its
@@ -1805,10 +1993,13 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
   const keep = (current?: string) => resume?.save({ queue: current ? [current, ...queue] : [...queue], seen: [...seen] });
   const hosts = new Set([new URL(seed.start).host, ...(seed.itemHosts ?? [])]);
   const links = (html: string, page: string) =>
-    [...html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/giu)].flatMap((match) => {
+    // Joomla sites minified by a plug-in (Wrocław) write addresses without quotation marks.
+    [...html.matchAll(/<a\b[^>]*?\bhref=(?:"([^"#]+)"|([^\s"'>#]+))[^>]*>([\s\S]*?)<\/a>/giu)].flatMap((match) => {
       try {
-        const link = new URL(match[1]!.replace(/&amp;/gu, "&"), page);
-        return hosts.has(link.host) ? [{ href: link.toString(), match }] : [];
+        const link = new URL((match[1] ?? match[2])!.replace(/&amp;/gu, "&"), page);
+        // "?v=3" counts a file's versions, or hits of its page: the document is the same one.
+        if (/[?&]v=\d+(?:&|$)/u.test(link.search)) link.searchParams.delete("v");
+        return hosts.has(link.host) ? [{ href: link.toString(), match: { index: match.index, label: match[3]! } }] : [];
       } catch {
         return [];
       }
@@ -1831,7 +2022,7 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
       for (const { href, match } of links(html, page)) {
         if (seed.item.test(href)) {
           // The link's own text, or (a bare "Pobierz") the table row it sits in.
-          let label = squeeze(plainText(match[2]!));
+          let label = squeeze(plainText(match.label));
           if (label.length < 12) {
             const row = html.lastIndexOf("<tr", match.index);
             const end = html.indexOf("</tr>", match.index);
@@ -1857,17 +2048,32 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
           keep(page);
           return false;
         }
-        if (source === "OSD" ? heldRuling(ctx, url) : ctx.db.has(source, url)) continue;
+        if (source === "OSD" ? heldRuling(ctx, url) : ctx.db.has(source, url) || archiveRead(ctx, source, url)) continue;
         let documentUrl = url;
         let title = label;
         if (seed.attachment) {
           const itemPage = (await guardedItem<string | null, string>(ctx, `${source}:ITEM`, url, () => ctx.html(url), null)) ?? "";
           title = squeeze(plainText(/<h1\b[\s\S]*?<\/h1>/u.exec(itemPage)?.[0] ?? "")) || label;
-          const file = links(itemPage, url).find(({ href }) => seed.attachment!.test(href));
+          const files = links(itemPage, url).filter(({ href }) => seed.attachment!.test(href));
+          // A question and its answer under one item: the chamber's document is the answer.
+          const file = files.find(({ match }) => /stanowisk|wyja[śs]nieni|odpowied/iu.test(plainText(match.label))) ?? files[0];
           if (!file) continue;
           documentUrl = file.href;
         }
-        const text = await textOrRetry(ctx, source, documentUrl, () => documentText(ctx, documentUrl));
+        let inside: ArchivedFile[] | null = null;
+        const text = await textOrRetry(ctx, source, documentUrl, async () => {
+          const response = await ctx.get(documentUrl);
+          if (!response) return null;
+          inside = await archivedFiles(response.clone());
+          return inside ? null : responseText(ctx, response);
+        });
+        if (inside) {
+          if (!(await storeArchived(ctx, seed, url, inside, source))) {
+            keep(page);
+            return false;
+          }
+          continue;
+        }
         storeDisciplinary(ctx, seed, url, title, text, source);
       }
       reading = undefined;
@@ -2059,7 +2265,7 @@ export const disciplinaryAdapter: SyncAdapter = {
 // The current term first, then the earlier ones; after the full pass every run re-reads the current
 // term's lists and fetches what changed (changeDate) since the previous run.
 const SEJM = "https://api.sejm.gov.pl/sejm";
-const SEJM_PDF_MAX = 12 * 1024 * 1024;
+const SEJM_PDF_MAX = 24 * 1024 * 1024;
 
 type SejmPrint = { number: string; title?: string; documentDate?: string; changeDate?: string; attachments?: string[] };
 type SejmProcess = { number: string; title?: string; processStartDate?: string; changeDate?: string; documentType?: string; ELI?: string; passed?: boolean; stages?: Array<{ stageName?: string; date?: string; children?: Array<{ stageName?: string; date?: string }> }> };
@@ -2067,6 +2273,7 @@ type SejmState = { phase: "FULL" | "INCREMENTAL"; term: number; kind: "prints" |
 
 async function sejmPrintText(ctx: SyncContext, term: number, print: SejmPrint, maxPages?: number): Promise<string> {
   const parts: string[] = [];
+  let lost = false;
   for (const name of (print.attachments ?? []).filter((file) => /\.pdf$/iu.test(file))) {
     // Read whole even past the run's budget: a print stored with some of its files is never read again.
     const url = `${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`;
@@ -2082,7 +2289,18 @@ async function sejmPrintText(ctx: SyncContext, term: number, print: SejmPrint, m
       }
       return new Uint8Array(await reply.arrayBuffer());
     });
-    if (bytes && bytes.length <= SEJM_PDF_MAX) parts.push(await pdfText(ctx, bytes, maxPages ? { maxPages } : {}).catch(unlessDeferred));
+    const unread = ctx.unreadPages;
+    const text = bytes && bytes.length <= SEJM_PDF_MAX ? await pdfText(ctx, bytes, maxPages ? { maxPages } : {}).catch(unlessDeferred) : "";
+    parts.push(text);
+    if (!text || ctx.unreadPages > unread) lost = true;
+  }
+  // The same print in Word files, next to a PDF that is a scan, damaged or too large (print 420 of term 10).
+  if (lost) for (const name of (print.attachments ?? []).filter((file) => /\.docx$/iu.test(file))) {
+    const url = `${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`;
+    parts.push((await textOrRetry(ctx, "SEJM", url, async () => {
+      const reply = await ctx.get(url);
+      return reply ? responseText(ctx, reply) : null;
+    })) ?? "");
   }
   return parts.filter(Boolean).join("\n\n");
 }
@@ -2187,6 +2405,14 @@ export const sejmAdapter: SyncAdapter = {
 
 // ── DOCX text (word/document.xml) without a zip library ──
 export function docxText(data: Uint8Array): string {
+  for (const entry of zipEntries(data)) {
+    if (entry.name === "word/document.xml") return squeeze(plainText(entry.bytes().toString("utf8").replace(/<\/w:p>/gu, "</p>").replace(/<w:tab\/>/gu, " ")));
+  }
+  return "";
+}
+
+/** The files of a ZIP archive, read from its central directory. */
+export function* zipEntries(data: Uint8Array): Generator<{ name: string; bytes: () => Buffer }> {
   const buffer = Buffer.from(data);
   // End of central directory: the last "PK\x05\x06".
   let end = -1;
@@ -2196,7 +2422,7 @@ export function docxText(data: Uint8Array): string {
       break;
     }
   }
-  if (end < 0) return "";
+  if (end < 0) return;
   const count = buffer.readUInt16LE(end + 10);
   let at = buffer.readUInt32LE(end + 16);
   for (let n = 0; n < count && at + 46 <= buffer.length; n += 1) {
@@ -2208,15 +2434,17 @@ export function docxText(data: Uint8Array): string {
     const comment = buffer.readUInt16LE(at + 32);
     const local = buffer.readUInt32LE(at + 42);
     const name = buffer.toString("utf8", at + 46, at + 46 + nameLength);
-    if (name === "word/document.xml") {
-      const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
-      const raw = buffer.subarray(start, start + size);
-      const xml = (method === 8 ? inflateRawSync(raw) : raw).toString("utf8");
-      return squeeze(plainText(xml.replace(/<\/w:p>/gu, "</p>").replace(/<w:tab\/>/gu, " ")));
-    }
+    yield {
+      name,
+      bytes: () => {
+        const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+        const raw = buffer.subarray(start, start + size);
+        return method === 8 ? inflateRawSync(raw) : raw;
+      }
+    };
     at += 46 + nameLength + extra + comment;
   }
-  return "";
+  return;
 }
 
 // ── NIL (Portal Orzeczeń Sądowych, SharePoint): on the session the user opened in the application ──
@@ -2426,12 +2654,12 @@ export const nilAdapter: SyncAdapter = {
 
 // ── Decisions of authorities published as tables of files (URE) ──
 const AUTHORITY_SIGNATURE = /\b([A-ZŁŚŻ]{2,5}(?:[.-][A-Z0-9]{1,6})*[ .-]?\d{1,5}\/\d{4}|[A-ZŁŚŻ][a-ząćęłńóśźż]{2,12} \d{1,5}\/\d{4}|[IVXL]{1,5}\.\d{3,4}(?:\.\d{1,5}){1,3}\.\d{4})\b/u;
-const RESOLUTION_NUMBER = /\b(?:Uchwał[ay]|Rozstrzygnięci[ea]|Postanowieni[ea])[^\n]{0,60}?\bNr\s+([0-9IVXLA-Z][\w./-]*?\d{4})(?:\b|\s)/u;
-const CASE_REFERENCE = /\b([A-Za-z]{2,5}(?:\.[A-Za-z]{2,6})+\.\d{3,4}(?:\.\d{1,5}){1,2}\.\d{4})\b/u;
+const RESOLUTION_NUMBER = /(?<!\p{L})(?:U\s*c\s*h\s*w\s*a\s*ł\s*[ay]|Rozstrzygnięci[ea]|Postanowieni[ea])[^\n]{0,60}?(?<!\p{L})Nr\s+([0-9IVXLA-Z][\w./ -]{0,40}?\/\s?\d{2,4}|[0-9IVXLA-Z][\w./-]*?\d{4})(?![\d/])/iu;
+const CASE_REFERENCE = /\b([A-Za-z]{2,5}(?:\.[A-Za-z]{1,6})+\.\d{3,4}(?:\.\d{1,5}){1,2}\.\d{4})\b/u;
 export function authoritySignature(...texts: string[]): string | null {
   for (const text of texts) {
     const resolution = RESOLUTION_NUMBER.exec(text.normalize("NFKC"))?.[1];
-    if (resolution) return `Nr ${resolution}`;
+    if (resolution) return `Nr ${resolution.replace(/\s*([/-])\s*/gu, "$1")}`;
     const reference = CASE_REFERENCE.exec(text.normalize("NFKC"))?.[1];
     if (reference) return reference.toLocaleUpperCase("pl");
   }
@@ -2486,6 +2714,18 @@ export function rpoField(block: string, label: string): string | null {
   return value || null;
 }
 
+const RPO_LETTER = "Treść pisma";
+const RPO_ATTACHED = /dołączone do tego dokumentu:/iu;
+/** The description names an attached letter and the letter is not in the text. */
+export const rpoLetterMissing = (text: string): boolean => RPO_ATTACHED.test(text) && !text.includes(RPO_LETTER);
+/** Addresses of the letters a case page gives after "dołączone do tego dokumentu:". */
+export function rpoLetterLinks(page: string, base: string): string[] {
+  const from = page.search(RPO_ATTACHED);
+  if (from < 0) return [];
+  const links = [...page.slice(from).matchAll(/href="([^"#]+\.(?:pdf|docx))"/giu)].map((match) => new URL(match[1]!.replace(/&amp;/gu, "&"), base));
+  return [...new Set(links.filter((link) => link.host === RPO_HOST || link.host.endsWith(".brpo.gov.pl")).map(String))];
+}
+
 export const rpoAdapter: SyncAdapter = {
   source: "RPO",
   label: "RPO — wystąpienia generalne Rzecznika Praw Obywatelskich",
@@ -2513,18 +2753,43 @@ export const rpoAdapter: SyncAdapter = {
       const rows = rpoListRows(list);
       // A list without one submission is not the list (another page, an error page): not "complete".
       if (rows.length === 0) throw new Error(`RPO_LIST_EMPTY: strona listy wystąpień bez pozycji (${list.length} znaków)`);
+      // Cases whose page gives no file, or none that can be read: not asked for at every run.
+      let files = ctx.db.state<Record<string, 1>>("RPO:FILES") ?? {};
       for (const row of rows) {
         if (!ctx.open) return;
         const href = /href="([^"#]*sprawa=\d+[^"#]*)"/u.exec(row)?.[1] ?? /href="([^"#]+)"/u.exec(row)?.[1];
         if (!href) continue;
         const url = new URL(href.replace(/&amp;/gu, "&"), RPO_LIST).toString();
-        if (new URL(url).host !== RPO_HOST || url === RPO_LIST || ctx.db.has("RPO", url)) continue;
+        if (new URL(url).host !== RPO_HOST || url === RPO_LIST) continue;
+        // A case held as its description alone (read before 0.2.140, or from a package) is read again for its letter.
+        const held = ctx.db.holds("RPO", url);
+        if (held && (files[url] || !rpoLetterMissing(ctx.db.texts([`RPO:${url}`]).get(`RPO:${url}`) ?? ""))) continue;
         const summary = squeeze(plainText(row.slice(0, row.search(/<\/tr>/iu) > 0 ? row.search(/<\/tr>/iu) : undefined)));
         const page = await ctx.html(url, { headers: session });
         if (page && isImpervaPage(page)) return wait();
         // The case page has its text in <div id="content"> (no article or main element).
-        const main = page ? /<article\b[\s\S]*?<\/article>/u.exec(page)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(page)?.[0] ?? /<div\b[^>]*id="content"[\s\S]*?(?=<footer\b|$)/u.exec(page)?.[0] ?? page : "";
-        const text = main ? squeeze(plainText(main.replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/giu, ""))) : null;
+        const described = page ? pageContentText(page) : null;
+        // The letter itself is a file of the page: the description alone is not what the Ombudsman wrote.
+        const letters: string[] = [];
+        for (const link of rpoLetterLinks(page ?? "", url)) {
+          const letter = await textOrRetry(ctx, "RPO", link, async () => {
+            const reply = await ctx.get(link, { headers: session });
+            return reply ? responseText(ctx, reply, LONG_SCAN_MAX_PAGES) : null;
+          });
+          if (letter && !isImpervaPage(letter)) letters.push(`${RPO_LETTER} ${decodeURIComponent(link.split("/").pop() ?? "")}:\n${letter}`);
+        }
+        const text = described ? [described, ...letters].join("\n\n") : null;
+        if (held) {
+          const card = ctx.db.cardOf("RPO", url);
+          if (card && text && letters.length) {
+            const { id: _id, fetchedAt: _fetchedAt, textSha256: _sha, origin: _origin, ...rest } = card;
+            if (ctx.db.upsert(rest, text, [])) ctx.stored += 1;
+          } else {
+            files = { ...files, [url]: 1 };
+            ctx.db.saveState("RPO:FILES", files);
+          }
+          continue;
+        }
         ctx.store(
           {
             source: "RPO", sourceId: url, court: "Rzecznik Praw Obywatelskich", courtType: "AUTHORITY", division: null,
@@ -2647,10 +2912,11 @@ export const RIO_SEEDS: CrawlSeed[] = [
       listing: null,
       paged: { link: /\/artykuly\/\d+-/u, full: 40 },
       item: /\/kategorie\/\d+-[^/]+\/artykuly\/\d+-[^/?]*(?:uchwal|rozstrzygn|wyjasn|stanowisk)[^/]*$/u,
-      attachment: /\/api\/attachments\/\d+$/u,
+      attachment: /\/api\/attachments\/[\da-f-]+$/u,
       itemHosts: [`bip-api.${city}.rio.gov.pl`]
     };
   }),
+  ...RIO_CITY_SEEDS,
   { id: "krrio-stanowiska", body: "Krajowa Rada Regionalnych Izb Obrachunkowych", start: "https://rio.gov.pl/181/stanowiska-krrio.html", listing: /rio\.gov\.pl\/\d+\/[^/]*(?:stanowisk|uchwal)[^/]*\.html$/u, item: /\.(?:pdf|docx)$/iu },
   { id: "krrio-uchwaly", body: "Krajowa Rada Regionalnych Izb Obrachunkowych", start: "https://rio.gov.pl/180/uchwaly-krrio.html", listing: /rio\.gov\.pl\/\d+\/[^/]*(?:stanowisk|uchwal)[^/]*\.html$/u, item: /\.(?:pdf|docx)$/iu }
 ];
@@ -2795,8 +3061,7 @@ export const rfAdapter: SyncAdapter = {
           else {
             const body = new TextDecoder("utf-8").decode(bytes);
             if (isImpervaPage(body)) return wait();
-            const main = /<article\b[\s\S]*?<\/article>/u.exec(body)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(body)?.[0] ?? body;
-            text = squeeze(plainText(main.replace(/<(?:nav|header|footer|aside|script|style)\b[\s\S]*?<\/(?:nav|header|footer|aside|script|style)>/giu, "")));
+            text = pageContentText(body);
           }
           ctx.store(
             {
@@ -2956,13 +3221,18 @@ export function semicolonCsv(text: string): string[][] {
 
 /** The clauses of the register's CSV export; null when the file is not that export (then the pages are read). */
 export function uokikCsvClauses(bytes: Uint8Array): Array<UokikClause & { remarks: string | null }> | null {
-  const utf8 = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(0, 4));
-  const text = new TextDecoder(utf8.startsWith("\ufeff") ? "utf-8" : "windows-1250").decode(bytes).replace(/^\ufeff/u, "");
+  // The export has come as Windows-1250 and as UTF-8, with and without the byte order mark.
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder("windows-1250").decode(bytes);
+  }
   const rows = semicolonCsv(text);
   const head = rows[0]?.map((value) => value.trim()) ?? [];
   if (head[0] !== "Nr" || !/Sygnatura/u.test(head[2] ?? "") || !/Postanowienie wzorca/u.test(head[6] ?? "") || !/Data dokonania wpisu/u.test(head[7] ?? "")) return null;
   const date = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/u.test(value.trim()) ? value.trim() : null);
-  const clean = (value: string | undefined) => squeeze(value ?? "") || null;
+  const clean = (value: string | undefined) => squeeze(decodeEntities(value ?? "")) || null;
   return rows.slice(1).flatMap((row) => {
     const number = row[0]?.trim() ?? "";
     const text = clean(row[6]);
@@ -3642,16 +3912,6 @@ const datedProbe = (probe: DatedProbe): GapProbe => ({
 /** A base of numbered lists (a journal's year, a term's prints): each list is counted and compared as a whole. */
 const listWindow = (key: string): GapWindow => ({ key, from: key, to: key, level: "DAY" });
 
-/** The portal does not keep the order of its pages: a period is walked again while it brings new rulings. */
-async function spList(ctx: SyncContext, from: string, to: string, official: number): Promise<GapItem[]> {
-  const seen = new Map<string, SpItem>();
-  for (let round = 0, before = -1; round < SP_DAY_STALE_ROUNDS && seen.size < official && seen.size > before; round += 1) {
-    before = seen.size;
-    for (let page = 1; (page - 1) * 10 < official && ctx.open; page += 1) for (const item of spResults((await ctx.html(spSearchUrl(from, to, page), spInit())) ?? "").items) seen.set(item.id, item);
-  }
-  return [...seen.values()].map((item) => ({ id: item.id, fetch: () => guardedItem(ctx, "SP:GAP", item.id, () => spItem(ctx, item), false, false) }));
-}
-
 const SN_LIST = 100;
 const KIO_CHUNK = 1_000;
 const emptyNumbers = (db: CaseLawDatabase, source: string): string[] => db.state<string[]>(`${source}:EMPTY`) ?? [];
@@ -3695,9 +3955,13 @@ export const GAP_PROBES: Partial<Record<CaseLawSource, GapProbe>> = {
     }
   }),
   SP: datedProbe({
-    source: "SP", first: SP_FIRST, dense: 2000, listAt: 30,
-    count: async (ctx, from, to) => spResults((await ctx.html(spSearchUrl(from, to, 1), spInit())) ?? "").total,
-    list: spList
+    source: "SP", first: SP_FIRST, dense: 2000, listAt: SP_API_PAGE,
+    count: async (ctx, from, to) => (await spApiPage(ctx, { by: "date", from, to }, 0, 1)).total,
+    async list(ctx, from, to, official) {
+      const seen = new Map<string, SpApiItem>();
+      for (let offset = 0; offset < official && ctx.open; offset += SP_API_PAGE) for (const item of (await spApiPage(ctx, { by: "date", from, to }, offset)).items) seen.set(item.id, item);
+      return [...seen.values()].map((item) => ({ id: item.id, fetch: () => guardedItem(ctx, "SP:GAP", item.id, () => spApiRuling(ctx, item), false, false) }));
+    }
   }),
   CBOSA: datedProbe({
     source: "CBOSA", first: CBOSA_FIRST, dense: 2003, listAt: 30,
@@ -3870,7 +4134,6 @@ export const CASE_LAW_NOT_BULK: Array<{ source: string; reason: string }> = [
   { source: "SAOS", reason: "kopia nieoficjalna — używana tylko do wyszukiwania, bez pobierania i bez zapisu w bazie" },
   { source: "Sądy dyscyplinarne samorządu psychologów", reason: "samorząd powstaje na podstawie ustawy z 23.01.2026 r. (Dz.U. 2026 poz. 187), która w części o samorządzie wchodzi w życie 19.05.2028 (art. 161); orzeczeń jeszcze nie ma" },
   { source: "ORKA2 (Sejm)", reason: "serwis chroniony przed automatami; druki i procesy pobierane z API Sejmu (źródło „Sejm”)" },
-  { source: "RIO Katowice, Łódź, Lublin, Olsztyn, Opole, Rzeszów, Wrocław", reason: "BIP-y na innych systemach niż pozostałe izby; uchwały dostępne w ich BIP-ach, bez pobierania do bazy" },
   { source: "Izby adwokackie i izby radców prawnych bez archiwum orzeczeń", reason: "wykaz izb i powód przy każdej — w pozycji sądów dyscyplinarnych I instancji (wybór izby)" }
 ];
 
@@ -4265,6 +4528,13 @@ export function stopCaseLawBuild(source: string): boolean {
   return startedWith ? endBuild(source, startedWith) : building.delete(source);
 }
 
+/** Keeps a source's own runs away while a package of it is loaded; null when its batch is running. The result lets it go. */
+export function holdCaseLawSource(source: string): (() => void) | null {
+  if (running.has(source)) return null;
+  running.add(source);
+  return () => void running.delete(source);
+}
+
 /** Sources whose batch writes into the database now (deduplication answers BUSY meanwhile). */
 export function caseLawWritesInProgress(): string[] {
   return [...running];
@@ -4466,9 +4736,12 @@ export function caseLawSyncStatus(): {
   sources: CaseLawSourceStatus[];
   notBulk: typeof CASE_LAW_NOT_BULK;
   split: SplitStatus | null;
+  repealedLaw: number;
 } {
   const database = sharedCaseLawDatabase();
   return {
+    // Acts of the repealed law held here: in the package window beside the sources of rulings.
+    repealedLaw: lawHistory()?.held() ?? 0,
     active: syncActive,
     // The move of the documents stored before the split into the files of each kind (case-law-db.ts).
     split: database ? database.splitStatus() : null,

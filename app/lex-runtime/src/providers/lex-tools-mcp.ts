@@ -7,7 +7,6 @@
  */
 import fs from "node:fs";
 import net from "node:net";
-import readline from "node:readline";
 
 type Schema = { name: string; description: string; parameters?: Record<string, unknown> };
 
@@ -167,11 +166,22 @@ async function handle(message: { id?: unknown; method?: unknown; params?: Record
   send({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
 }
 
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
+const answer = (line: string): void => {
   if (!line.trim()) return;
   try {
     void handle(JSON.parse(line) as { id?: unknown; method?: unknown; params?: Record<string, unknown> });
   } catch {
     send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
   }
+};
+
+// Cut only at "\n": node:readline also ends a line at U+2028, which JSON leaves as it is inside a text (json-lines.ts;
+// written out here, as the client starts this file alone).
+process.stdin.setEncoding("utf8");
+let unfinished = "";
+process.stdin.on("data", (chunk: string) => {
+  const lines = (unfinished + chunk).split("\n");
+  unfinished = lines.pop()!;
+  lines.forEach(answer);
 });
+process.stdin.on("end", () => answer(unfinished));
