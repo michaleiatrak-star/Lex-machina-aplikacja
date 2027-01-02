@@ -1,3 +1,14 @@
+import {
+  AUTHOR_REQUEST_TTL_MS,
+  makeAuthorEnvelope,
+  makeAuthorRequest,
+  openAuthorAnswer,
+  readAuthorEnvelope,
+  shippedAuthorKey,
+  writeAuthorEnvelope,
+  type AuthorEnvelope,
+  type AuthorKey
+} from "./author-recovery.js";
 import { isBlockedAccountEmail } from "./access-policy.js";
 import {
   randomBytes
@@ -73,6 +84,8 @@ export type AuthErrorCode =
   | "SESSION_REVOKED"
   | "INVALID_PASSWORD_CHANGE"
   | "INVALID_RECOVERY_REQUEST"
+  | "AUTHOR_RECOVERY_REQUEST_EXPIRED"
+  | "AUTHOR_RECOVERY_UNAVAILABLE"
   | "INVALID_RECOVERY_CREDENTIALS"
   | "GOOGLE_RECOVERY_NOT_LINKED";
 
@@ -175,6 +188,10 @@ export interface AuthService {
     recoveryCode: string;
     newPassword: string;
   }): Promise<AuthRecoverySuccess>;
+  authorRecoveryStatus(userId: string): { available: boolean; enabled: boolean };
+  setAuthorRecovery(actor: AuthenticatedContext, enabled: boolean): Promise<{ available: boolean; enabled: boolean }>;
+  requestAuthorRecovery(loginName: string): { request: string; check: string; expiresAt: string };
+  recoverWithAuthor(input: { loginName: string; answer: string; newPassword: string }): Promise<AuthRecoverySuccess>;
   reauthenticate(
     actor: AuthenticatedContext,
     password: string,
@@ -298,6 +315,8 @@ implements AuthService {
       ) => void
     >();
 
+  private readonly authorKey: AuthorKey | null;
+
   constructor(
     store: LocalAuthStore,
     options?: {
@@ -312,9 +331,11 @@ implements AuthService {
         AuthSessionManager;
       kdfExecutor?:
         PasswordKdfExecutor;
+      authorKey?: AuthorKey | null;
     }
   ) {
     this.store = store;
+    this.authorKey = options?.authorKey === undefined ? shippedAuthorKey() : options.authorKey;
     this.clock =
       options?.clock ?? SYSTEM_CLOCK;
     this.kdf = {
@@ -403,7 +424,8 @@ implements AuthService {
       initialized,
       requiresBootstrap:
         !initialized,
-      temporaryAdminCredentialsActive
+      temporaryAdminCredentialsActive,
+      ...(this.authorKey ? { authorRecovery: true } : {})
     };
   }
 
@@ -1768,7 +1790,17 @@ implements AuthService {
     } finally {
       recoveryKey?.fill(0);
     }
+    return this.replaceLostPassword(user, userMasterKey!, newPassword, recovery.keyVersion, "recovery_used");
+  }
 
+  /** A new password and a new recovery code around the recovered key; the old ones and every session end. */
+  private async replaceLostPassword(
+    user: StoredLocalUser,
+    userMasterKey: Buffer,
+    newPassword: string,
+    previousRecoveryVersion: number,
+    eventType: string
+  ): Promise<AuthRecoverySuccess> {
     const passwordSalt =
       randomKdfSalt();
     const passwordKey =
@@ -1782,7 +1814,7 @@ implements AuthService {
     const nextRecoverySalt =
       randomRecoverySalt();
     const nextRecoveryVersion =
-      recovery.keyVersion + 1;
+      previousRecoveryVersion + 1;
     const nextRecoveryKey =
       deriveRecoveryKey(
         nextRecoveryCode,
@@ -1805,7 +1837,7 @@ implements AuthService {
       const passwordEnvelope =
         encryptUserMasterKey(
           passwordKey,
-          userMasterKey!,
+          userMasterKey,
           {
             userId:
               user.userId,
@@ -1819,7 +1851,7 @@ implements AuthService {
       const recoveryEnvelope =
         encryptRecoveryUserMasterKey(
           nextRecoveryKey,
-          userMasterKey!,
+          userMasterKey,
           {
             userId:
               user.userId,
@@ -1890,8 +1922,7 @@ implements AuthService {
               .toString("hex"),
           userId:
             user.userId,
-          eventType:
-            "recovery_used",
+          eventType,
           occurredAt: now,
           result: "PASS",
           metadata: {
@@ -1907,18 +1938,99 @@ implements AuthService {
       return {
         ...this.createSuccess(
           refreshed,
-          userMasterKey!
+          userMasterKey
         ),
         recoveryCode:
           nextRecoveryCode
       };
     } finally {
-      userMasterKey?.fill(0);
+      userMasterKey.fill(0);
       passwordKey.fill(0);
       passwordSalt.fill(0);
       nextRecoveryKey.fill(0);
       nextRecoverySalt.fill(0);
     }
+  }
+
+  /** Whether the assisted reset is part of this build, and the user's own switch. */
+  authorRecoveryStatus(userId: string): { available: boolean; enabled: boolean } {
+    const row = this.store.getAuthorRecovery(userId);
+    return { available: this.authorKey !== null, enabled: this.authorKey !== null && row?.envelope != null };
+  }
+
+  async setAuthorRecovery(actor: AuthenticatedContext, enabled: boolean): Promise<{ available: boolean; enabled: boolean }> {
+    const user = this.store.getUserById(actor.user.userId);
+    if (!user || user.status !== "ACTIVE") throw new AuthError("SESSION_REVOKED", 401);
+    const now = new Date(this.clock.now()).toISOString();
+    if (!enabled) this.store.putAuthorRecovery(user.userId, null, now);
+    else if (this.authorKey) await this.withSessionUserMasterKey(actor.session.sessionId, (key) => this.keepAuthorEnvelope(user, key, true));
+    this.recordAuthorRecovery(user.userId, enabled ? "author_recovery_enabled" : "author_recovery_disabled", "PASS");
+    return this.authorRecoveryStatus(user.userId);
+  }
+
+  /** The text to pass to the author; the same one while the request is open. */
+  requestAuthorRecovery(loginName: string): { request: string; check: string; expiresAt: string } {
+    const { user, envelope, requestKey, requestExpiresAt } = this.authorEnvelopeFor(loginName);
+    const now = this.clock.now();
+    if (requestKey && requestExpiresAt && Date.parse(requestExpiresAt) > now) {
+      const open = makeAuthorRequest(envelope, requestKey);
+      return { request: open.text, check: open.check, expiresAt: requestExpiresAt };
+    }
+    const made = makeAuthorRequest(envelope);
+    const expiresAt = new Date(now + AUTHOR_REQUEST_TTL_MS).toISOString();
+    this.store.setAuthorRecoveryRequest(user.userId, made.privateKey, expiresAt, new Date(now).toISOString());
+    this.recordAuthorRecovery(user.userId, "author_recovery_requested", "PASS");
+    return { request: made.text, check: made.check, expiresAt };
+  }
+
+  /** Only sets a new password: the answer opens nothing by itself and works once. */
+  async recoverWithAuthor(input: { loginName: string; answer: string; newPassword: string }): Promise<AuthRecoverySuccess> {
+    let newPassword: string;
+    try {
+      newPassword = validateNewPassword(input.newPassword);
+    } catch {
+      throw new AuthError("INVALID_RECOVERY_REQUEST", 400);
+    }
+    const { user, envelope, requestKey, requestExpiresAt } = this.authorEnvelopeFor(input.loginName);
+    if (!requestKey || !requestExpiresAt || Date.parse(requestExpiresAt) < this.clock.now()) throw new AuthError("AUTHOR_RECOVERY_REQUEST_EXPIRED", 409);
+    let userMasterKey: Buffer;
+    try {
+      userMasterKey = openAuthorAnswer(input.answer.slice(0, 2_000), requestKey, envelope, user.userId);
+    } catch {
+      this.recordAuthorRecovery(user.userId, "author_recovery_failure", "BLOCKED");
+      throw new AuthError("INVALID_RECOVERY_CREDENTIALS", 401);
+    }
+    const keptKey = Buffer.from(userMasterKey);
+    try {
+      const result = await this.replaceLostPassword(user, userMasterKey, newPassword, this.store.getRecoveryEnvelope(user.userId)?.keyVersion ?? 0, "author_recovery_used");
+      // A new secret: the answer already given opens nothing any more.
+      this.keepAuthorEnvelope(user, keptKey, true);
+      return result;
+    } finally {
+      keptKey.fill(0);
+    }
+  }
+
+  private authorEnvelopeFor(loginName: string): { user: StoredLocalUser; envelope: AuthorEnvelope; requestKey: Buffer | null; requestExpiresAt: string | null } {
+    const normalized = normalizeLoginName(loginName.slice(0, 256));
+    const user = this.authorKey && isValidLoginName(normalized) ? this.store.getUserByNormalizedLogin(normalized) : null;
+    const row = user && user.status === "ACTIVE" ? this.store.getAuthorRecovery(user.userId) : null;
+    const envelope = row?.envelope ? readAuthorEnvelope(row.envelope) : null;
+    if (!user || !row || !envelope || envelope.keyId !== this.authorKey?.keyId) throw new AuthError("AUTHOR_RECOVERY_UNAVAILABLE", 404);
+    return { user, envelope, requestKey: row.requestKey, requestExpiresAt: row.requestExpiresAt };
+  }
+
+  /** At each sign-in with the key at hand: accounts made before this function, or before a new author's key. */
+  private keepAuthorEnvelope(user: StoredLocalUser, userMasterKey: Buffer, renew = false): void {
+    if (!this.authorKey) return;
+    const row = this.store.getAuthorRecovery(user.userId);
+    // Switched off by the user: stays off until switched on again.
+    if (!renew && row && (row.envelope === null || readAuthorEnvelope(row.envelope)?.keyId === this.authorKey.keyId)) return;
+    this.store.putAuthorRecovery(user.userId, writeAuthorEnvelope(makeAuthorEnvelope(this.authorKey, user.userId, userMasterKey)), new Date(this.clock.now()).toISOString());
+  }
+
+  private recordAuthorRecovery(userId: string, eventType: string, result: "PASS" | "BLOCKED"): void {
+    this.store.recordSecurityEvent({ eventId: "event_" + randomBytes(16).toString("hex"), userId, eventType, occurredAt: new Date(this.clock.now()).toISOString(), result, metadata: {} });
   }
 
   googleRecoveryStatus(
@@ -2831,6 +2943,7 @@ implements AuthService {
     user: StoredLocalUser,
     userMasterKey: Buffer
   ): AuthSuccess {
+    this.keepAuthorEnvelope(user, userMasterKey);
     const created =
       this.sessions.create({
         userId: user.userId,

@@ -39,6 +39,7 @@ import {
   login,
   logoutAuth,
   isDesktopShell,
+  publicFirstPassword,
   reportUserActivity,
   setAuthenticationFailureHandler,
   notifyAuthRestored,
@@ -521,6 +522,7 @@ export default function AuthenticatedApp() {
   ] = useState<SettingsRequest | null>(
     null
   );
+  const changedAuth = useRef<AuthMeResponse | null>(null);
   const [
     temporaryAdminCredentialsActive,
     setTemporaryAdminCredentialsActive
@@ -913,6 +915,8 @@ export default function AuthenticatedApp() {
     auth?.user
       .passwordSetupPending === true;
 
+  const changeFirst = auth?.user.passwordChangeRequired === true || publicFirstPassword(auth?.user);
+
   return (
     <>
       {renderPanel()}
@@ -925,10 +929,10 @@ export default function AuthenticatedApp() {
         >
         <AuthenticatedShell
           passwordSetupPending={
-            passwordSetupPending
+            passwordSetupPending && !changeFirst
           }
         >
-          {passwordSetupPending && (
+          {passwordSetupPending && !changeFirst && (
             <div
               className="password-setup-banner"
               data-lex-banner="true"
@@ -960,16 +964,22 @@ export default function AuthenticatedApp() {
             </div>
           )}
 
-          {auth?.user.passwordChangeRequired === true && (
-            // One-time password from the administrator: only the password change until it is done
+          {auth && changeFirst && (
+            // One-time password from the administrator, or the publicly known first one: only the password change until it is done
             // (the server refuses everything else with PASSWORD_CHANGE_REQUIRED).
             <main className="password-change-required">
               <AccountSecurityPanel
                 user={auth.user}
-                onAuthUpdated={(value) => {
+                onAuthUpdated={(value) => { changedAuth.current = value; }}
+                // The new recovery code is shown once: the application opens when the user has kept it.
+                onContinue={() => {
+                  const value = changedAuth.current;
+                  if (!value) return;
+                  changedAuth.current = null;
                   setAuth(value);
                   setLastUser(value.user);
                   setNow(Date.now());
+                  setTemporaryAdminCredentialsActive(false);
                 }}
               />
               <Button variant="secondary" type="button" onClick={() => { void logout(); }}>
@@ -977,7 +987,7 @@ export default function AuthenticatedApp() {
               </Button>
             </main>
           )}
-          {auth?.user.passwordChangeRequired !== true && (
+          {!changeFirst && (
             <Suspense fallback={<main className="password-change-required" role="status">{t("Ładowanie przestrzeni roboczej…")}</main>}>
               <App
                 key={

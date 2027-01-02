@@ -87,6 +87,8 @@ export type AuthStatus = {
   initialized: boolean;
   requiresBootstrap: boolean;
   temporaryAdminCredentialsActive: boolean;
+  /** The build has the author's key: a reset with the author's help can be asked for. */
+  authorRecovery?: boolean;
 };
 
 export type AuthClock = {
@@ -155,3 +157,8 @@ export type GoogleRecoveryLinkView = {
   googleEmail: string;
   linkedAt: string;
 };
+
+/** The account from the first start still on its publicly known password (admin / admin): only the change is open. */
+export function publicFirstPassword(user: { loginName: string; passwordSetupPending?: boolean }): boolean {
+  return user.passwordSetupPending === true && user.loginName.toLowerCase() === "admin";
+}

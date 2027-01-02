@@ -1,13 +1,14 @@
-import { TextInput, Button } from "../../ui/primitives/controls";
+import { TextArea, TextInput, Button } from "../../ui/primitives/controls";
 import { t } from "../../i18n";
 import { AuthLayout } from "./AuthLayout";
 import { InfoTip } from "../../ui/feedback/InfoTip";
-import {
-  useState
-} from "react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
+  getAuthStatus,
   recoverAccount,
+  requestAuthorRecovery,
+  resetWithAuthor,
   type AuthMeResponse
 } from "../../api.js";
 
@@ -41,6 +42,28 @@ export function RecoveryAuthPanel({
   const [busy, setBusy] =
     useState(false);
 
+  // The author's help, for a user without the recovery code: only in a build with the author's key.
+  const [authorHelp, setAuthorHelp] = useState(false);
+  const [withAuthor, setWithAuthor] = useState(false);
+  const [asked, setAsked] = useState<{ request: string; check: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    void getAuthStatus().then((status) => setAuthorHelp(status.authorRecovery === true), () => undefined);
+  }, []);
+
+  async function ask(): Promise<void> {
+    setBusy(true);
+    setError("");
+    try {
+      setAsked(await requestAuthorRecovery(loginName));
+      setCopied(false);
+    } catch {
+      setError(t("Dla tego konta reset z pomocą autora nie jest dostępny. Użyj kodu odzyskiwania albo poproś administratora o hasło jednorazowe."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function recover():
     Promise<void> {
     if (
@@ -55,11 +78,9 @@ export function RecoveryAuthPanel({
     setError("");
     try {
       const result =
-        await recoverAccount({
-          loginName,
-          recoveryCode,
-          newPassword
-        });
+        withAuthor
+          ? await resetWithAuthor({ loginName, answer: recoveryCode, newPassword })
+          : await recoverAccount({ loginName, recoveryCode, newPassword });
       setRecoveryCode("");
       setNewPassword("");
       setReplacementCode(
@@ -83,7 +104,11 @@ export function RecoveryAuthPanel({
         );
       } else {
         setError(
-          t("Nieprawidłowy login lub kod odzyskiwania.")
+          !withAuthor
+            ? t("Nieprawidłowy login lub kod odzyskiwania.")
+            : failure instanceof ApiError && failure.code === "AUTHOR_RECOVERY_REQUEST_EXPIRED"
+              ? t("Prośba wygasła albo odpowiedź została już użyta. Przygotuj nową prośbę.")
+              : t("Ta odpowiedź nie pasuje do prośby z tego komputera. Wklej ją w całości albo przygotuj nową prośbę.")
         );
       }
     } finally {
@@ -129,7 +154,7 @@ export function RecoveryAuthPanel({
 
   return (
     <AuthLayout
-      title={t("Użyj kodu odzyskiwania")}
+      title={withAuthor ? t("Reset hasła z pomocą autora") : t("Użyj kodu odzyskiwania")}
       titleAside={
         <InfoTip label={t("Co zmieni odzyskanie konta?")}>
           {t("Odzyskasz dostęp do swoich dotychczasowych spraw i ustawisz nowe hasło. Zapisz nowy kod odzyskiwania. Poprzedni kod przestanie działać.")}
@@ -142,14 +167,42 @@ export function RecoveryAuthPanel({
           value={loginName}
           autoComplete="username"
           maxLength={64}
-          onChange={(event) =>
-            setLoginName(
-              event.target.value
-            )
-          }
+          onChange={(event) => {
+            setLoginName(event.target.value);
+            setAsked(null);
+          }}
         />
       </label>
 
+      {withAuthor && (
+        <div className="author-recovery">
+          <p className="auth-copy">
+            {t("Przygotuj prośbę i przekaż ją autorowi aplikacji. Autor zadzwoni i poprosi o numer kontrolny, a potem prześle odpowiedź ważną jeden raz. Prośba nie zawiera akt ani klucza do nich.")}
+          </p>
+          <Button type="button" disabled={busy || !loginName.trim()} onClick={() => { void ask(); }}>
+            {t("Przygotuj prośbę")}
+          </Button>
+          {asked && (
+            <div className="recovery-code-box">
+              <code>{asked.request}</code>
+              <p>{t("Numer kontrolny:")} <strong>{asked.check}</strong></p>
+              <Button
+                type="button"
+                onClick={() => { void navigator.clipboard.writeText(asked.request).then(() => setCopied(true), () => undefined); }}
+              >
+                {copied ? t("Skopiowano") : t("Kopiuj prośbę")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {withAuthor ? (
+        <label>
+          {t("Odpowiedź autora")}
+          <TextArea value={recoveryCode} rows={3} spellCheck={false} onChange={(event) => setRecoveryCode(event.target.value)} />
+        </label>
+      ) : (
       <label>
         {t("Kod odzyskiwania")}
         <TextInput
@@ -163,6 +216,7 @@ export function RecoveryAuthPanel({
           }
         />
       </label>
+      )}
 
       <label>
         {t("Nowe hasło")}
@@ -199,9 +253,24 @@ export function RecoveryAuthPanel({
         }}
       >
         {busy
-          ? "Odzyskuję…"
-          : t("Odzyskaj konto")}
+          ? t("Odzyskuję…")
+          : withAuthor ? t("Ustaw nowe hasło") : t("Odzyskaj konto")}
       </Button>
+
+      {authorHelp && (
+        <Button
+          type="button"
+          className="auth-change-user"
+          disabled={busy}
+          onClick={() => {
+            setWithAuthor(!withAuthor);
+            setRecoveryCode("");
+            setError("");
+          }}
+        >
+          {withAuthor ? t("Mam kod odzyskiwania") : t("Nie mam kodu odzyskiwania")}
+        </Button>
+      )}
 
       <Button
         type="button"

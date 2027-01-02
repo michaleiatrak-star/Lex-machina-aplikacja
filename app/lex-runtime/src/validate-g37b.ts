@@ -131,11 +131,10 @@ const checks = {
     securityUi.includes(
       "Zmień początkowe hasło"
     ),
-  uiDoesNotBlockWorkBeforeSetup:
-    authUi.includes("<App") &&
-    !authUi.includes(
-      "Zanim przejdziesz dalej"
-    ),
+  workOnlyAfterOwnPassword:
+    authUi.includes("publicFirstPassword(auth?.user)") &&
+    authUi.includes("{!changeFirst && (") &&
+    read("app/lex-runtime/src/http/app.ts").includes("publicFirstPassword(context.user)"),
   lifecycleRegression:
     test.includes(
       "allows admin/admin only for first-run bootstrap"

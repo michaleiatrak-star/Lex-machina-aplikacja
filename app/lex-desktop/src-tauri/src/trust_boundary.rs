@@ -1558,6 +1558,8 @@ fn requires_session(path: &str) -> bool {
             | "/api/auth/bootstrap-managed"
             | "/api/auth/login"
             | "/api/auth/recover"
+            | "/api/auth/author-recovery/request"
+            | "/api/auth/author-recovery/reset"
     )
 }
 
@@ -1568,6 +1570,7 @@ fn session_producing_route(path: &str) -> bool {
             | "/api/auth/bootstrap-managed"
             | "/api/auth/login"
             | "/api/auth/recover"
+            | "/api/auth/author-recovery/reset"
             | "/api/auth/password"
     )
 }
@@ -1588,10 +1591,13 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/health" => method == "GET",
         "/api/auth/status" | "/api/auth/me" => method == "GET",
         "/api/auth/me/profile" => method == "PATCH",
+        "/api/auth/author-recovery" => matches!(method, "GET" | "PUT"),
         "/api/usage/me" => method == "GET",
         "/api/auth/bootstrap"
         | "/api/auth/login"
         | "/api/auth/recover"
+        | "/api/auth/author-recovery/request"
+        | "/api/auth/author-recovery/reset"
         | "/api/auth/password"
         | "/api/auth/recovery-code"
         | "/api/auth/lock"
@@ -2722,6 +2728,11 @@ mod tests {
         ));
         assert!(!route_allowed("POST", "/api/sessions/cancel/../../auth/me"));
         assert!(route_allowed("PATCH", "/api/auth/me/profile"));
+        assert!(route_allowed("PUT", "/api/auth/author-recovery"));
+        assert!(route_allowed("POST", "/api/auth/author-recovery/request"));
+        assert!(!route_allowed("GET", "/api/auth/author-recovery/reset"));
+        assert!(!requires_session("/api/auth/author-recovery/reset"));
+        assert!(requires_session("/api/auth/author-recovery"));
         assert!(route_allowed("GET", "/api/usage/me"));
         assert!(!route_allowed("POST", "/api/usage/me"));
         assert!(route_allowed("GET", "/api/usage/case/case_0f1e2d3c"));

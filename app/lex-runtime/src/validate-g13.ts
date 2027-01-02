@@ -1,3 +1,4 @@
+import { ownPassword } from "./validate-first-password.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -97,7 +98,7 @@ try {
   }
 
   const authorization =
-    `Bearer ${login.sessionToken}`;
+    `Bearer ${await ownPassword(base, login.sessionToken)}`;
   const [
     skillsResponse,
     routesResponse

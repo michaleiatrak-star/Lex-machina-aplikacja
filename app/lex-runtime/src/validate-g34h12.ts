@@ -1,3 +1,4 @@
+import { ownPassword } from "./validate-first-password.js";
 import {
   spawnSync
 } from "node:child_process";
@@ -194,7 +195,7 @@ try {
   }
   const headers = {
     Authorization:
-      `Bearer ${auth.sessionToken}`
+      `Bearer ${await ownPassword(base, auth.sessionToken)}`
   };
 
   const create =

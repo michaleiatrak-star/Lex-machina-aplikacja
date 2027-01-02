@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>Lex Machina: reset hasła z pomocą autora</title>
+<style>
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1c1c1c; background: #fff; }
+section { border: 1px solid #ccc; border-radius: 8px; padding: 1rem 1.25rem; margin: 1rem 0; }
+label { display: block; margin: .75rem 0; font-weight: 600; }
+input, textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-weight: 400; margin-top: .25rem; padding: .5rem; }
+textarea { min-height: 6rem; font-family: ui-monospace, monospace; font-size: .85rem; }
+button { font: inherit; padding: .5rem 1rem; }
+output { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .75rem; }
+code { display: block; font: .9rem/1.5 ui-monospace, Consolas, monospace; background: #f3f3f3; padding: .5rem; margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>Reset hasła z pomocą autora</h1>
+<p>Strona działa bez internetu i niczego nie wysyła. Klucz prywatny trzymaj tylko u siebie, w pliku zabezpieczonym hasłem, z kopią w bezpiecznym miejscu.</p>
+<section>
+<h2>1. Klucz autora (raz)</h2>
+<label>Hasło do pliku klucza (co najmniej 12 znaków)<input id="haslo-nowe" type="password" autocomplete="new-password"></label>
+<button id="utworz" type="button">Utwórz klucz i zapisz plik</button>
+<output id="klucz-wynik"></output>
+</section>
+<section>
+<h2>2. Odpowiedź na prośbę użytkownika</h2>
+<p>Najpierw zadzwoń do właściciela konta na numer znany z umowy, a nie z tej prośby. Poproś o odczytanie numeru kontrolnego z jego ekranu i porównaj go z numerem poniżej.</p>
+<label>Plik klucza<input id="plik" type="file" accept=".json"></label>
+<label>Hasło do pliku klucza<input id="haslo" type="password" autocomplete="off"></label>
+<label>Prośba użytkownika (LMRA1-…)<textarea id="prosba"></textarea></label>
+<button id="sprawdz" type="button">Pokaż numer kontrolny</button>
+<output id="numer"></output>
+<button id="odpowiedz" type="button" disabled>Numer się zgadza, przygotuj odpowiedź</button>
+<output id="wynik"></output>
+</section>
+<script>
+"use strict";
+// Same construction as app/lex-runtime/src/auth/author-recovery.ts.
+const tool = (() => {
+  const subtle = globalThis.crypto.subtle;
+  const text = new TextEncoder();
+  const join = (...parts) => {
+    const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+    let at = 0;
+    for (const part of parts) { all.set(part, at); at += part.length; }
+    return all;
+  };
+  const toText = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const fromText = (value) => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (sign) => sign.charCodeAt(0));
+  const hex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const sha256 = async (bytes) => new Uint8Array(await subtle.digest("SHA-256", bytes));
+  const EC = { name: "ECDH", namedCurve: "P-256" };
+  const publicKey = (raw) => subtle.importKey("raw", raw, EC, true, []);
+  const rawPublic = async (key) => new Uint8Array(await subtle.exportKey("raw", key));
+  async function aes(privateKey, other, ephemeral, recipient, purpose) {
+    const shared = await subtle.deriveBits({ name: "ECDH", public: await publicKey(other) }, privateKey, 256);
+    const base = await subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
+    return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: join(ephemeral, recipient), info: text.encode(purpose) }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function unseal(own, sealed, purpose) {
+    const ephemeral = sealed.slice(0, 65);
+    const key = await aes(own.privateKey, ephemeral, ephemeral, own.publicRaw, purpose);
+    return new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: sealed.slice(65, 77) }, key, sealed.slice(77)));
+  }
+  async function seal(recipient, value, purpose) {
+    const pair = await subtle.generateKey(EC, true, ["deriveBits"]);
+    const ephemeral = await rawPublic(pair.publicKey);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await aes(pair.privateKey, recipient, ephemeral, recipient, purpose);
+    return join(ephemeral, iv, new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv }, key, value)));
+  }
+  async function fileKey(password, salt, rounds) {
+    const base = await subtle.importKey("raw", text.encode(password.normalize("NFKC")), "PBKDF2", false, ["deriveKey"]);
+    return subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: rounds }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function create(password) {
+    if (password.length < 12) throw new Error("Hasło do pliku musi mieć co najmniej 12 znaków.");
+    const pair = await subtle.generateKey(EC, true, ["deriveBits"]);
+    const raw = await rawPublic(pair.publicKey);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const rounds = 1_000_000;
+    const secret = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv }, await fileKey(password, salt, rounds), await subtle.exportKey("pkcs8", pair.privateKey)));
+    return { publicKey: toText(raw), file: JSON.stringify({ rodzaj: "lex-machina-klucz-autora", wersja: 1, publicKey: toText(raw), salt: toText(salt), iv: toText(iv), rounds, secret: toText(secret) }, null, 2) };
+  }
+  async function open(file, password) {
+    const value = JSON.parse(file);
+    let pkcs8;
+    try {
+      pkcs8 = await subtle.decrypt({ name: "AES-GCM", iv: fromText(value.iv) }, await fileKey(password, fromText(value.salt), value.rounds), fromText(value.secret));
+    } catch {
+      throw new Error("Nieprawidłowe hasło do pliku klucza albo uszkodzony plik.");
+    }
+    return { privateKey: await subtle.importKey("pkcs8", pkcs8, EC, false, ["deriveBits"]), publicRaw: fromText(value.publicKey) };
+  }
+  function read(request) {
+    const clean = request.replace(/\s+/g, "");
+    if (!clean.startsWith("LMRA1-")) throw new Error("To nie jest prośba o reset (powinna zaczynać się od LMRA1-).");
+    return fromText(clean.slice(6));
+  }
+  async function check(request) {
+    const hash = await sha256(read(request));
+    return String(new DataView(hash.buffer).getUint32(0) % 1_000_000).padStart(6, "0").replace(/^(\d{3})/, "$1 ");
+  }
+  async function answer(own, request) {
+    const body = read(request);
+    if (hex(body.slice(0, 8)) !== hex((await sha256(own.publicRaw)).slice(0, 8))) throw new Error("Prośba dotyczy innego klucza autora.");
+    const secret = await unseal(own, body.slice(73), "lex-author-escrow-v1");
+    return "LMRO1-" + toText(await seal(body.slice(8, 73), secret, "lex-author-answer-v1"));
+  }
+  return { create, open, check, answer };
+})();
+globalThis.lexResetTool = tool;
+
+if (typeof document !== "undefined") {
+  const at = (id) => document.getElementById(id);
+  // work: a text, or [text, value to copy].
+  const show = (id, work) => async () => {
+    at(id).textContent = "Pracuję…";
+    try {
+      const [said, value] = [].concat(await work());
+      at(id).textContent = said;
+      if (!value) return;
+      const code = document.createElement("code");
+      code.textContent = value;
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "Kopiuj";
+      copy.onclick = async () => {
+        await navigator.clipboard.writeText(value).catch(() => { getSelection().selectAllChildren(code); document.execCommand("copy"); });
+        copy.textContent = "Skopiowano";
+      };
+      at(id).append(code, copy);
+    } catch (error) { at(id).textContent = "Błąd: " + error.message; }
+  };
+  at("utworz").onclick = show("klucz-wynik", async () => {
+    const made = await tool.create(at("haslo-nowe").value);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([made.file], { type: "application/json" }));
+    link.download = "lex-machina-klucz-autora.json";
+    link.click();
+    return ["Plik klucza zapisano w pobranych. Nikomu go nie przekazuj. Klucz publiczny, który wpisuje się w aplikacji (może być jawny):", made.publicKey];
+  });
+  at("prosba").oninput = () => { at("odpowiedz").disabled = true; at("numer").textContent = ""; at("wynik").textContent = ""; };
+  at("sprawdz").onclick = show("numer", async () => {
+    const number = await tool.check(at("prosba").value);
+    at("odpowiedz").disabled = false;
+    return "Numer kontrolny: " + number;
+  });
+  at("odpowiedz").onclick = show("wynik", async () => {
+    const file = at("plik").files[0];
+    if (!file) throw new Error("Wskaż plik klucza.");
+    return ["Przekaż użytkownikowi tę odpowiedź. Działa raz, tylko dla tej prośby, przez 72 godziny od jej przygotowania:", await tool.answer(await tool.open(await file.text(), at("haslo").value), at("prosba").value)];
+  });
+}
+</script>
+</body>
+</html>

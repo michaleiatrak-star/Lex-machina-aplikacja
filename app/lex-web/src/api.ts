@@ -7,7 +7,14 @@ export type AuthStatusResponse = {
   initialized: boolean;
   requiresBootstrap: boolean;
   temporaryAdminCredentialsActive: boolean;
+  /** This build has the author's key: a reset with the author's help can be asked for. */
+  authorRecovery?: boolean;
 };
+
+/** The account from the first start still on its publicly known password: only the password change is open. */
+export function publicFirstPassword(user: { loginName: string; passwordSetupPending?: boolean } | undefined): boolean {
+  return user?.passwordSetupPending === true && user.loginName.toLowerCase() === "admin";
+}
 
 export type AccountKind = "PROFESSIONAL" | "INDIVIDUAL";
 
@@ -1897,6 +1904,21 @@ export async function recoverAccount(input: {
   );
   return result;
 }
+
+export function requestAuthorRecovery(loginName: string): Promise<{ request: string; check: string; expiresAt: string }> {
+  return json("/api/auth/author-recovery/request", { method: "POST", body: JSON.stringify({ loginName }) }, { authenticated: false });
+}
+
+export async function resetWithAuthor(input: { loginName: string; answer: string; newPassword: string }): Promise<AuthRecoveryResponse> {
+  const result = await json<AuthRecoveryResponse>("/api/auth/author-recovery/reset", { method: "POST", body: JSON.stringify(input) }, { authenticated: false });
+  setAuthSessionToken(result.sessionToken);
+  return result;
+}
+
+export type AuthorRecoveryState = { available: boolean; enabled: boolean };
+export const getAuthorRecovery = (): Promise<AuthorRecoveryState> => json<AuthorRecoveryState>("/api/auth/author-recovery");
+export const setAuthorRecovery = (enabled: boolean): Promise<AuthorRecoveryState> =>
+  json<AuthorRecoveryState>("/api/auth/author-recovery", { method: "PUT", body: JSON.stringify({ enabled }) });
 
 // The signed-in account's own display name (Ustawienia > Profil).
 export function setMyDisplayName(displayName: string): Promise<{ user: AuthenticatedUser }> {

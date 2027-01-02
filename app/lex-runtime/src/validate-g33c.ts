@@ -41,10 +41,11 @@ const checks = {
     authUi.includes('section: "security"') &&
     securityUi.includes("co najmniej 10 znaków") &&
     crypto.includes("length < 10"),
-  firstRunIsWarningNotBlockade:
-    !authUi.includes("Zanim przejdziesz dalej") &&
-    !/passwordSetupPending === true\s*\)\s*\{\s*return \(/.test(authUi) &&
-    authUi.includes("<App"),
+  // The first password is publicly known: only its change is open, in the interface and on the server.
+  firstRunRequiresOwnPassword:
+    authUi.includes("publicFirstPassword(auth?.user)") &&
+    authUi.includes("{!changeFirst && (") &&
+    read("app/lex-runtime/src/http/app.ts").includes("publicFirstPassword(context.user)"),
   nativeDeanonymizationReauth:
     authoring.includes("isDesktopShell()") &&
     trust.includes("__LEX_NATIVE_REAUTH__"),
@@ -67,8 +68,7 @@ console.log(JSON.stringify({
   checks,
   requiredFirstRunActions: [
     "LOGIN_WITH_TEMPORARY_ADMIN_CREDENTIAL",
-    "WORK_IS_ALLOWED_WITH_PERSISTENT_TOP_WARNING",
-    "CHANGE_PASSWORD_MIN_10_CHARACTERS"
+    "CHANGE_PASSWORD_MIN_10_CHARACTERS_BEFORE_ANY_WORK"
   ],
   normalUserActionsAfterSetup: [
     "PROVIDER_API_KEY",

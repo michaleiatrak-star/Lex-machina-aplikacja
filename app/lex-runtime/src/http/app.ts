@@ -184,6 +184,7 @@ import type {
   AuthenticatedContext,
   CaseRole
 } from "../auth/types.js";
+import { publicFirstPassword } from "../auth/types.js";
 import {
   parseGuideTransition,
   type GuideSessionStateStore
@@ -3029,6 +3030,28 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     }
   );
 
+  // Assisted reset (auth/author-recovery.ts): the text for the author, then the answer with a new password.
+  app.post("/api/auth/author-recovery/request", (req, res) => {
+    try {
+      if (!options.authService) throw new Error("AUTH_SERVICE_UNAVAILABLE");
+      res.json(options.authService.requestAuthorRecovery(String(req.body?.loginName ?? "")));
+    } catch (error) {
+      if (!sendAuthError(res, error)) res.status(500).json({ error: "AUTH_RECOVERY_FAILED" });
+    }
+  });
+  app.post("/api/auth/author-recovery/reset", async (req, res) => {
+    try {
+      if (!options.authService) throw new Error("AUTH_SERVICE_UNAVAILABLE");
+      res.json(await options.authService.recoverWithAuthor({
+        loginName: String(req.body?.loginName ?? ""),
+        answer: String(req.body?.answer ?? ""),
+        newPassword: String(req.body?.newPassword ?? "")
+      }));
+    } catch (error) {
+      if (!sendAuthError(res, error)) res.status(500).json({ error: "AUTH_RECOVERY_FAILED" });
+    }
+  });
+
   app.post(
     "/api/auth/logout",
     (req, res) => {
@@ -3168,9 +3191,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               );
           res.locals.lexAuth =
             context;
-          // One-time password from the administrator: only the password change (and leaving) until it is done.
+          // One-time password from the administrator, or the publicly known first one (admin / admin): only the password change (and leaving) until it is done.
           if (
-            context.user.passwordChangeRequired === true &&
+            (context.user.passwordChangeRequired === true || publicFirstPassword(context.user)) &&
             !/^\/auth\/(?:me|password|logout|lock|activity)$/u.test(req.path)
           ) {
             res.status(403).json({ error: "PASSWORD_CHANGE_REQUIRED" });
@@ -3494,6 +3517,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       );
     }
 
+    app.get("/api/auth/author-recovery", (_req, res) => {
+      res.json(options.authService!.authorRecoveryStatus(responseAuthContext(res).user.userId));
+    });
+    app.put("/api/auth/author-recovery", async (req, res) => {
+      try {
+        res.json(await options.authService!.setAuthorRecovery(responseAuthContext(res), req.body?.enabled === true));
+      } catch (error) {
+        if (!sendAuthError(res, error)) res.status(500).json({ error: "AUTH_RECOVERY_FAILED" });
+      }
+    });
     app.post(
       "/api/auth/recovery-code",
       async (req, res) => {

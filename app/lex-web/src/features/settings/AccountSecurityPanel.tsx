@@ -1,25 +1,58 @@
 import { PageHeader } from "../../ui/layout/PageHeader";
-import { TextInput, Button } from "../../ui/primitives/controls";
+import { Checkbox, TextInput, Button } from "../../ui/primitives/controls";
 import { t } from "../../i18n";
 import { InlineEdit } from "../documents/InlineEdit";
-import {
-  useState
-} from "react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
   changePassword,
   createRecoveryCode,
   getAuthMe,
+  getAuthorRecovery,
+  setAuthorRecovery,
   setMyDisplayName,
+  type AuthorRecoveryState,
   type AuthMeResponse,
   type AuthenticatedUser
 } from "../../api.js";
 
+/** Nothing in a build without the author's key. */
+function AuthorRecoverySwitch() {
+  const [state, setState] = useState<AuthorRecoveryState | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    void getAuthorRecovery().then(setState, () => undefined);
+  }, []);
+  if (!state?.available) return null;
+  return (
+    <div className="author-recovery-setting">
+      <h4>{t("Reset hasła z pomocą autora")}</h4>
+      <label>
+        <Checkbox
+          checked={state.enabled}
+          onChange={(event) => {
+            setFailed(false);
+            void setAuthorRecovery(event.target.checked).then(setState, () => setFailed(true));
+          }}
+        />
+        {" "}{t("Pozwól autorowi aplikacji pomóc w resecie hasła tego konta")}
+      </label>
+      <p className="field-help">
+        {t("Przydaje się, gdy zgubisz i hasło, i kod odzyskiwania. Autor wydaje jednorazową odpowiedź, która pozwala tylko ustawić nowe hasło na tym komputerze. Nie może się nią zalogować ani odczytać akt.")}
+      </p>
+      {failed && <div className="alert alert-error">{t("Nie udało się zapisać ustawienia.")}</div>}
+    </div>
+  );
+}
+
 export function AccountSecurityPanel({
   user,
-  onAuthUpdated
+  onAuthUpdated,
+  onContinue
 }: {
   user: AuthenticatedUser;
+  /** The password change required before work: the panel stays until the new recovery code is kept. */
+  onContinue?: () => void;
   onAuthUpdated: (
     value: AuthMeResponse
   ) => void;
@@ -103,7 +136,7 @@ export function AccountSecurityPanel({
         setRecoveryCode(
           result.recoveryCode
         );
-      }
+      } else onContinue?.();
       setMessage(
         user.passwordSetupPending
           ? user.passwordChangeRequired === true
@@ -138,6 +171,22 @@ export function AccountSecurityPanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  if (onContinue && recoveryCode) {
+    return (
+      <section className="account-security-panel">
+        <h3>{t("Zapisz nowy kod odzyskiwania")}</h3>
+        {message && <div className="alert account-security-message" role="status">{message}</div>}
+        <div className="recovery-code-box">
+          <code>{recoveryCode}</code>
+          <p>{t("Przechowuj go poza tym komputerem. Po przejściu dalej aplikacja nie będzie mogła ponownie go wyświetlić.")}</p>
+        </div>
+        <Button variant="primary" type="button" onClick={onContinue}>
+          {t("Zapisałem kod — przejdź do aplikacji")}
+        </Button>
+      </section>
+    );
   }
 
   return (
@@ -211,7 +260,7 @@ export function AccountSecurityPanel({
         )}
         {user.passwordSetupPending && user.passwordChangeRequired !== true && (
           <div className="alert">
-            {t("Początkowe dane logowania to admin / admin. Hasło admin jest tymczasowe i znane publicznie: możesz już pracować, ale do czasu jego zmiany u góry okna pozostaje ostrzeżenie. Nowe hasło musi mieć co najmniej 10 znaków.")}
+            {t("Hasło początkowe admin jest znane publicznie, dlatego przed rozpoczęciem pracy ustaw własne. Nowe hasło musi mieć co najmniej 10 znaków. Po zmianie zapisz kod odzyskiwania.")}
           </div>
         )}
         <p className="field-help">
@@ -331,6 +380,8 @@ export function AccountSecurityPanel({
           </Button>
         </div>
       </div>
+
+      {!user.passwordSetupPending && user.passwordChangeRequired !== true && <AuthorRecoverySwitch />}
 
       {message && (
         <div className="alert account-security-message">

@@ -472,6 +472,19 @@ export class LocalAuthStore {
       "INSERT OR IGNORE INTO auth_schema(version) VALUES (8)"
     ).run();
 
+    // Password reset with the author's help (author-recovery.ts); envelope NULL: switched off by the user.
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS user_author_recovery (
+        user_id TEXT PRIMARY KEY
+          REFERENCES users(user_id)
+          ON DELETE CASCADE,
+        envelope TEXT,
+        request_key BLOB,
+        request_expires_at TEXT,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+    `);
+
 
   }
 
@@ -865,6 +878,26 @@ export class LocalAuthStore {
       args.keyVersion,
       args.userId
     );
+  }
+
+  getAuthorRecovery(userId: string): { envelope: string | null; requestKey: Buffer | null; requestExpiresAt: string | null } | null {
+    const row = this.db.prepare("SELECT envelope, request_key, request_expires_at FROM user_author_recovery WHERE user_id = ?").get(userId) as
+      | { envelope: string | null; request_key: Uint8Array | null; request_expires_at: string | null }
+      | undefined;
+    return row ? { envelope: row.envelope, requestKey: row.request_key ? Buffer.from(row.request_key) : null, requestExpiresAt: row.request_expires_at } : null;
+  }
+
+  /** A new envelope (or null: switched off) ends any open request. */
+  putAuthorRecovery(userId: string, envelope: string | null, at: string): void {
+    this.db.prepare(`
+      INSERT INTO user_author_recovery (user_id, envelope, request_key, request_expires_at, updated_at)
+      VALUES (?, ?, NULL, NULL, ?)
+      ON CONFLICT(user_id) DO UPDATE SET envelope = excluded.envelope, request_key = NULL, request_expires_at = NULL, updated_at = excluded.updated_at
+    `).run(userId, envelope, at);
+  }
+
+  setAuthorRecoveryRequest(userId: string, requestKey: Buffer, expiresAt: string, at: string): void {
+    this.db.prepare("UPDATE user_author_recovery SET request_key = ?, request_expires_at = ?, updated_at = ? WHERE user_id = ?").run(requestKey, expiresAt, at, userId);
   }
 
   getRecoveryEnvelope(
