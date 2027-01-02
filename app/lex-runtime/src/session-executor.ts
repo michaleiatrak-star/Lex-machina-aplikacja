@@ -31,6 +31,7 @@ import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import { checkpointOwned, checkpointsReading, gateStopped } from "./process-checkpoint-contract.js";
 import { PLEADING_END, PLEADING_START, pleadingStepText, writesPleading } from "./process-pleading-draft.js";
 import { readAhead } from "./privacy/read-ahead.js";
+import { stanzaRead } from "./privacy/stanza-ner.js";
 import {
   FinalizationGate,
   expectedVerificationMarker,
@@ -2665,6 +2666,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       (request.auxiliaryText === undefined || request.auxiliaryText.trim() === latestMessage) &&
       !request.processWorkflowContext;
     const protectionStarted = Date.now();
+    const readBefore = stanzaRead();
     try {
       if (trivialTurn) {
         const header = request.query.startsWith(SKILL_SELECTION_ENVELOPE_PREFIX)
@@ -2803,7 +2805,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           await request.recognitionStore!.write(recognitionMemoryContent(keptRecognition.parts)).catch(() => undefined);
         }
         if (process.env.LEX_MODEL_CALL_LOG === "1") {
-          process.stderr.write(`PRIVACY_STAGE:ms=${Date.now() - protectionStarted};chars=${request.query.length + (request.auxiliaryText?.length ?? 0) + JSON.stringify([request.processWorkflowContext, request.orderedCaseWorkflowContext, request.courtWorkflowContext, request.chronologyWorkflowContext].map((item) => item ?? null)).length}\n`);
+          process.stderr.write(`PRIVACY_STAGE:ms=${Date.now() - protectionStarted};read=${stanzaRead() - readBefore};chars=${request.query.length + (request.auxiliaryText?.length ?? 0) + JSON.stringify([request.processWorkflowContext, request.orderedCaseWorkflowContext, request.courtWorkflowContext, request.chronologyWorkflowContext].map((item) => item ?? null)).length}\n`);
         }
         if (protectedChronologyContext?.findings) protectedChronologyContext = { ...protectedChronologyContext, findings: await protectFindings(protectedChronologyContext.findings) };
         audit.record(
@@ -8486,6 +8488,10 @@ export class SafeSessionExecutor implements SessionExecutor {
       presentedText,
       chatPrivacyVault
     );
+    // Paragraphs the application changed after the checks: read now, not at the start of the next step.
+    if (legalTurn && !request.clearText && this.chatNamedEntityRecognizer && !request.model.startsWith("local/")) {
+      void privacyRecognizerFor(this.chatNamedEntityRecognizer, false).recognize(restoredAnswer.text).catch(() => undefined);
+    }
     // Next step of the pipeline: after the AUTO entry skill, or after the final
     // result of the mechanical workflow.
     const nextContext = { question: pathFacts.query, materials: routingMaterials, answer: restoredAnswer.text };

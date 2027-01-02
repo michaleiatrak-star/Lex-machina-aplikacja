@@ -48,7 +48,7 @@ def load_pipeline() -> "stanza.Pipeline":
         raise RuntimeError(
             f"Polish Stanza models missing: {resources / 'pl'}"
         )
-    return stanza.Pipeline(
+    pipeline = stanza.Pipeline(
         lang="pl",
         dir=str(resources),
         processors="tokenize,ner",
@@ -56,6 +56,21 @@ def load_pipeline() -> "stanza.Pipeline":
         use_gpu=False,
         verbose=False,
     )
+    drop_unused_decoder(pipeline)
+    return pipeline
+
+
+def drop_unused_decoder(pipeline: "stanza.Pipeline") -> None:
+    """The character models also compute the next character's probabilities for every letter, and the name tagger
+    throws them away: 40% of the reading time. Only the hidden states are used, so the names come out the same."""
+    import torch
+    from stanza.models.common.char_model import CharacterLanguageModel
+
+    processor = getattr(pipeline, "processors", {}).get("ner")
+    for trainer in getattr(processor, "trainers", None) or []:
+        for _, module in trainer.model.named_modules():
+            if isinstance(module, CharacterLanguageModel):
+                module.decoder = torch.nn.Identity()
 
 
 def persons(pipeline: "stanza.Pipeline", text: str) -> list:

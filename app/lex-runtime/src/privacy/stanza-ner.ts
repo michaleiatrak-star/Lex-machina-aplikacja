@@ -101,11 +101,14 @@ implements NamedEntityRecognizer {
     if (!text.trim()) return [];
     const key = createHash("sha256").update(text).digest("hex");
     let spans = this.cache.get(key);
+    // The application adds its own verification marks to the answer after the model wrote it; read with them, every
+    // marked paragraph was read a second time at the start of the next step.
+    const plain = spans ? null : withoutOwnMarks(text);
     if (spans) {
       this.cache.delete(key);
       this.cache.set(key, spans);
     } else {
-      spans = await this.inParts(text);
+      spans = plain ? plain.back(await this.inParts(plain.text)) : await this.inParts(text);
       this.cache.set(key, spans);
       while (this.cache.size > CACHE_ENTRIES) this.cache.delete(this.cache.keys().next().value!);
     }
@@ -158,6 +161,7 @@ implements NamedEntityRecognizer {
       settle.get(key)!(found);
       this.partPending.delete(key);
     };
+    for (const value of missing.values()) stanzaCharactersRead += value.length;
     const batches = paragraphBatches([...missing].map(([key, value]) => ({ key, text: value })));
     let failed = 0;
     let lastError: unknown = null;
@@ -400,6 +404,10 @@ implements NamedEntityRecognizer {
   }
 }
 
+/** Characters sent to the model since the start: what each step had to read anew (diagnostics, LEX_MODEL_CALL_LOG). */
+let stanzaCharactersRead = 0;
+export const stanzaRead = (): number => stanzaCharactersRead;
+
 const ONE_SHOT_PAUSE_MS = 3 * 60 * 1000;
 
 class WorkerStartError extends Error {}
@@ -462,6 +470,44 @@ export function stanzaParagraphs(text: string): Array<{ start: number; text: str
     for (const part of stanzaParts(match[0])) found.push({ start: match.index + part.start, text: part.text });
   }
   return found;
+}
+
+// Only the marks the application itself writes, in their closed form; the dictionaries still read the whole text.
+const OWN_MARK = / ?✅ ?\[(?:VER: (?:art\.|§|sygn\.) [^\]\r\n]*\d{4}-\d{2}-\d{2}[^\]\r\n]*|cytat zgodny z [^\]\r\n]*)\]/gu;
+
+/** The text without the application's marks, and the way back to the places of the text with them. */
+export function withoutOwnMarks(text: string): { text: string; back: (spans: WorkerSpan[]) => WorkerSpan[] } | null {
+  const marks = [...text.matchAll(OWN_MARK)].map((match) => ({ at: match.index, length: match[0].length }));
+  if (!marks.length) return null;
+  let plain = "";
+  let from = 0;
+  // at: the mark's place in the plain text; shift: characters taken out up to it.
+  const cuts: Array<{ at: number; shift: number }> = [];
+  let shift = 0;
+  for (const mark of marks) {
+    plain += text.slice(from, mark.at);
+    from = mark.at + mark.length;
+    shift += mark.length;
+    cuts.push({ at: plain.length, shift });
+  }
+  plain += text.slice(from);
+  const moved = (place: number, end: boolean) => {
+    let by = 0;
+    for (const cut of cuts) {
+      if (end ? cut.at < place : cut.at <= place) by = cut.shift;
+      else break;
+    }
+    return place + by;
+  };
+  return {
+    text: plain,
+    // A name with a mark inside it stays covered whole, the mark with it.
+    back: (spans) => spans.map((span) => {
+      const start = moved(span.start, false);
+      const end = moved(span.end, true);
+      return { ...span, start, end, value: text.slice(start, end) };
+    })
+  };
 }
 
 function paragraphBatches<T extends { text: string }>(items: readonly T[]): T[][] {
