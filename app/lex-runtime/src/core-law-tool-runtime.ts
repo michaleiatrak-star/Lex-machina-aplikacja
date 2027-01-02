@@ -25,7 +25,7 @@ import {
 import { articleWording } from "./core-law-footnotes.js";
 import { anchoredUrl, normalizeArticleId } from "./source-anchor.js";
 import { todayWarsaw } from "./warsaw-date.js";
-import { lawHistory, type HistoricalVersion, type LawHistory } from "./law-history.js";
+import { entryProvision, lawHistory, namesUnit, type HistoricalVersion, type LawHistory } from "./law-history.js";
 
 const LIST_TOOL = "list_core_law_acts";
 const SEARCH_TOOL = "search_core_law";
@@ -423,6 +423,16 @@ export class CoreLawToolRuntime {
     };
   }
 
+  /** ELI goes on calling a regulation in force after the act it was issued under was repealed (DU/2018/287). */
+  private async basisGone(eli: string, record: { type?: string | null; title: string }): Promise<Record<string, unknown>> {
+    const history = lawHistory();
+    if (!history || !/^(?:Rozporządzenie|Zarządzenie|Uchwała)/iu.test(record.type ?? record.title)) return {};
+    let timer: NodeJS.Timeout | undefined;
+    const gone = await Promise.race([history.basisGone(eli).catch(() => []), new Promise<[]>((done) => { timer = setTimeout(() => done([]), 8_000); })]);
+    clearTimeout(timer);
+    return gone.length ? { enablingActsRepealed: gone, enablingNotice: "Ustawa upoważniająca już nie obowiązuje; akt wykonawczy traci wtedy moc, chyba że przepis przejściowy utrzymał go na czas określony. Nie przedstawiaj go jako obowiązującego bez sprawdzenia przepisów przejściowych ustawy uchylającej." } : {};
+  }
+
   private pastDate(value: unknown): string | null {
     const date = String(value ?? "").trim();
     if (!date) return null;
@@ -453,13 +463,21 @@ export class CoreLawToolRuntime {
     const unit = record.articles[article] === undefined && record.articles[`§${article.replace(/^§/u, "")}`] !== undefined ? `§${article.replace(/^§/u, "")}` : article;
     const day = version.state === "REPEALED" ? version.end! : date;
     const wording = history.wording(record, unit, day);
-    const { changes, unread } = await history.changesOf(version, unit);
+    const path = [version.text, version.base].map((id) => this.index.articlePath?.(id, unit)).find((found) => found?.length);
+    const { changes, unread } = await history.changesOf(version, unit, path);
+    const ruled = await history.rulingsOn(version, unit);
     this.events.push({ tool: "core_law_on_date", target: `${version.text}@${date}:art.${unit}`, decision: "ALLOW" });
     // An article added by an amendment after the text is found in that amendment only.
     if (!wording && !changes.length) throw new Error("CORE_LAW_ARTICLE_NOT_FOUND_ON_DATE");
     const scan = record.textSource === "pdf" || record.textSource === "ocr";
+    const announced = Boolean(version.entry && version.entry > date);
+    // Provisions of the act with a day of their own: kept only when the article asked for is named among them, or the act was not in force yet.
+    const final = entryProvision(record) ?? (version.base === version.text ? null : ((base) => (base ? entryProvision(base) : null))(history.record(version.base)));
+    const ownTerm = final && (announced || namesUnit(final, unit)) ? final : null;
+    const wider = changes.some((item) => item.places.some((place) => place.wider));
+    const staged = changes.some((item) => item.entryProvision);
     return JSON.stringify({
-      status: version.state === "REPEALED" ? "REPEALED_ON_DATE" : "OK_ON_DATE",
+      status: announced ? "ANNOUNCED_NOT_IN_FORCE_ON_DATE" : version.state === "REPEALED" ? "REPEALED_ON_DATE" : "OK_ON_DATE",
       date,
       eli: version.text,
       baseEli: version.base,
@@ -467,12 +485,16 @@ export class CoreLawToolRuntime {
       textAsOf: version.textAsOf,
       actInForceFrom: version.entry,
       actRepealedFrom: version.end,
+      ...(ownTerm ? { actEntryProvision: ownTerm } : {}),
+      ...(version.basisRepealed.length ? { enablingActsRepealed: version.basisRepealed } : {}),
       ...(version.repealedBy.length ? { repealedBy: version.repealedBy } : {}),
       sourceUrl: record.sourceUrl,
       article: unit,
       text: wording ? actText(wording.text, record.footnotes, record.articles).slice(0, MAX_ARTICLE_CHARS) : null,
       amendmentsSinceText: version.amendmentsSince.length,
-      changesToArticle: changes.map((item) => ({ eli: item.eli, title: item.title, inForceFrom: item.date, places: item.places.slice(0, 3) })),
+      changesToArticle: changes.map((item) => ({ eli: item.eli, title: item.title, inForceFrom: item.date, places: item.places.slice(0, 3), ...(item.entryProvision ? { entryProvision: item.entryProvision } : {}) })),
+      ...(ruled.rulings.length ? { tribunalRulingsSinceText: ruled.rulings } : {}),
+      ...(ruled.unread.length ? { tribunalRulingsNotRead: ruled.unread } : {}),
       ...(unread.length ? { amendmentsNotRead: unread } : {}),
       laterAmendments: version.laterAmendments,
       ...(wording?.unresolved ? { wordingNotice: "Tekst drukuje kilka brzmień jednostki, a dat nie da się odczytać z odnośnika: ustal właściwe brzmienie w ELI." } : {}),
@@ -480,6 +502,13 @@ export class CoreLawToolRuntime {
       instruction: [
         version.state === "REPEALED" ? `Akt nie obowiązywał już ${date} (uchylony od ${version.end}); podane jest jego ostatnie brzmienie. Stosuj je tylko wtedy, gdy przepis przejściowy tak stanowi.` : `Prawo z dnia ${date}, nie dzisiejsze. Przy powołaniu podaj Dz.U. tego tekstu i zaznacz, że chodzi o brzmienie z dnia zdarzenia.`,
         "changesToArticle: zmiany, które weszły w życie po tym tekście, a przed tym dniem; nanieś je na text (brzmienie zmiany czytaj read_core_law_article z eli ustawy zmieniającej i tą datą). Pusta lista: w odczytanych nowelizacjach z tego okresu nie ma zmiany tego artykułu.",
+        ...(announced ? [`Tego dnia akt był ogłoszony, ale jeszcze nie obowiązywał (wejście w życie ${version.entry}), chyba że actEntryProvision daje temu artykułowi wcześniejszy termin. Ustal akt obowiązujący tego dnia.`] : []),
+        ...(ownTerm && !announced ? ["actEntryProvision: ten artykuł ma własny termin wejścia w życie; sprawdź, czy tego dnia już obowiązywał."] : []),
+        ...(wider ? ["places z wider=true: zmiana całego rozdziału, działu albo wyrazów w całej ustawie, bez wymieniania artykułów; ustal, czy ten artykuł do niej należy (wtedy np. uchylenie rozdziału uchyla i jego)."] : []),
+        ...(staged ? ["entryProvision: ustawa zmieniająca ma kilka terminów, a inForceFrom to tylko jeden z nich; datę tej zmiany ustal z entryProvision i numeru punktu w places."] : []),
+        ...(changes.some((item) => !item.date) ? ["inForceFrom=null: ELI nie podaje daty tej zmiany; ustal ją z ustawy zmieniającej, zanim podasz brzmienie jako pewne."] : []),
+        ...(ruled.rulings.length ? ["tribunalRulingsSinceText: orzeczenia TK wymieniające ten artykuł, ogłoszone po tym tekście; sprawdź w sentencji, czy i od kiedy przepis traci moc (odroczenie)."] : []),
+        ...(version.basisRepealed.length ? ["enablingActsRepealed: ustawa upoważniająca już nie obowiązywała; akt wykonawczy traci wtedy moc, chyba że przepis przejściowy utrzymał go na czas określony. Status „obowiązujący” w ELI tego nie rozstrzyga."] : []),
         ...(unread.length ? ["amendmentsNotRead: tych nowelizacji nie sprawdzono, zrób to, zanim uznasz brzmienie za pewne."] : [])
       ].join(" ")
     });
@@ -613,6 +642,7 @@ export class CoreLawToolRuntime {
       const text = actText(wording && !wording.unresolved ? wording.text : record.articles[article]!, wording?.unresolved ? undefined : record.footnotes, record.articles);
       const summary = this.index.summary(ref.eli);
       const amendmentsAfter = summary?.amendmentsAfter ?? [];
+      const rulings = (this.index.history(ref.eli)?.history?.rulings ?? []).filter((item) => item.promulgation && record.promulgation && item.promulgation > record.promulgation);
       const pendingUpdate = Boolean(
         summary?.pendingConsolidated || (summary?.pendingAmendments.length ?? 0) > 0
       );
@@ -654,6 +684,7 @@ export class CoreLawToolRuntime {
             ? { unit: "paragraf", citation: `§ ${article.slice(1)}` }
             : { unit: "załącznik", citation: article.replace(/^załącznik(?:nr(.+))?$/u, (_, number: string | undefined) => (number ? `załącznik nr ${number}` : "załącznik")) }
           : {}),
+        ...(await this.basisGone(ref.eli, record)),
         ...this.collisionsFor(record.eli, article),
         text: text.slice(0, MAX_ARTICLE_CHARS),
         truncated: text.length > MAX_ARTICLE_CHARS,
@@ -683,6 +714,9 @@ export class CoreLawToolRuntime {
           ? { wordingNotice: "Tekst jednolity drukuje kilka brzmień jednostki, a daty wejścia w życie nie da się odczytać z odnośnika: podany tekst zawiera wszystkie brzmienia, nie przedstawiaj go jako jednego obowiązującego." }
           : {}),
         mapNotes: ref.notes,
+        ...(rulings.length
+          ? { tribunalRulingsAfter: rulings.map(({ eli, title, promulgation }) => ({ eli, title, published: promulgation })), rulingsNotice: "Orzeczenia TK o tym akcie ogłoszone po tym tekście jednolitym, nieujęte w jego brzmieniu: sprawdź, czy dotyczą tego artykułu i od kiedy przepis traci moc." }
+          : {}),
         ...((this.index.history(ref.eli)?.repealedBy.length ?? 0) > 0
           ? {
               repealedBy: this.index.history(ref.eli)!.repealedBy,

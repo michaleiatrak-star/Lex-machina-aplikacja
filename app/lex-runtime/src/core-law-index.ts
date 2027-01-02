@@ -1029,6 +1029,8 @@ export type ActHistory = {
   amendments: Array<{ eli: string; title: string | null; date: string | null; promulgation: string | null }>;
   consolidated: Array<{ eli: string; promulgation: string | null }>;
   repealedBy: Array<{ eli: string; title: string | null; date: string | null }>;
+  /** Rulings of the Constitutional Tribunal; absent in a history kept before 0.2.141. */
+  rulings?: Array<{ eli: string; title: string | null; promulgation: string | null }>;
 };
 
 /** The history of an act from its own ELI references (exported for tests). */
@@ -1038,7 +1040,8 @@ export function actHistory(references: unknown, at: string): ActHistory {
     checkedAt: at,
     amendments: byOrder(eliLinks(references, (key) => /^Akty zmieniające$/i.test(key)).map((link) => ({ eli: link.eli, title: link.title, date: link.date, promulgation: link.promulgation }))),
     consolidated: byOrder(eliLinks(references, (key) => /^Inf\. o tekście jednolitym$/i.test(key)).map((link) => ({ eli: link.eli, promulgation: link.promulgation }))),
-    repealedBy: byOrder(eliLinks(references, (key) => /^Akty uchylające$/i.test(key)).map((link) => ({ eli: link.eli, title: link.title, date: link.date })))
+    repealedBy: byOrder(eliLinks(references, (key) => /^Akty uchylające$/i.test(key)).map((link) => ({ eli: link.eli, title: link.title, date: link.date }))),
+    rulings: byOrder(eliLinks(references, (key) => /^Orzeczenie TK$/i.test(key)).map((link) => ({ eli: link.eli, title: link.title, promulgation: link.promulgation })))
   };
 }
 

@@ -8,6 +8,7 @@
  * texts point at it. What is missing is fetched from ELI when it is asked for; the whole set comes in the background
  * unless it is switched off.
  */
+import { unitNumber } from "./collision-clauses.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +17,7 @@ import { pipeline } from "node:stream/promises";
 import { DatabaseSync } from "node:sqlite";
 import { brotliCompressSync, brotliDecompressSync, constants, createGunzip, deflateRawSync, inflateRawSync } from "node:zlib";
 import { articleWording } from "./core-law-footnotes.js";
-import { CODE_NAMES, CoreLawIndex, normalizeForSearch, type CoreActRecord, type CoreLawFetch } from "./core-law-index.js";
+import { CODE_NAMES, CoreLawIndex, normalizeForSearch, type CoreActRecord, type CoreLawFetch, splitParagraphs } from "./core-law-index.js";
 import { expandQueryStems, searchStems } from "./core-law-search.js";
 import { NO_OWN_RULES } from "./eli-catalog.js";
 import { fetchEliChanges, sinceWithOverlap, type EliChangedAct } from "./eli-changes.js";
@@ -59,6 +60,8 @@ type Meta = {
   repealing: Dated[];
   entry: string | null;
   end: string | null;
+  rulings?: string[];
+  bases?: string[];
   legalStatus: string | null;
 };
 type ActRow = {
@@ -84,6 +87,10 @@ export type HistoricalVersion = {
   amendmentsSince: Array<Dated & { title: string | null }>;
   laterAmendments: number;
   repealedBy: Array<Dated & { title: string | null }>;
+  /** Rulings of the Constitutional Tribunal published between the text and the day: no amendment, yet a provision can lose force by one. */
+  rulingsSince: Array<{ eli: string; title: string | null; published: string | null }>;
+  /** Of a regulation: the acts it was issued under, when none of them applied on the day (ELI goes on calling it in force). */
+  basisRepealed: Array<Dated & { title: string | null }>;
 };
 export type HistoricalHit = { eli: string; title: string; article: string; validFrom: string | null; validTo: string | null; score: number; text: string };
 export type HistoryStatus = {
@@ -143,10 +150,13 @@ export function actMeta(raw: Record<string, unknown>): Meta {
     repealing,
     entry: day(raw.entryIntoForce) ?? day(raw.validFrom),
     end: day(raw.repealDate) ?? day(raw.expirationDate) ?? (ENDED.test(String(raw.status ?? "")) ? repealing.map((item) => item.date).filter((date): date is string => Boolean(date)).sort()[0] ?? null : null),
-    legalStatus: day(raw.legalStatusDate)
+    legalStatus: day(raw.legalStatusDate),
+    rulings: list(/^Orzeczenie TK$/iu).map((item) => item.eli),
+    bases: list(/^Podstawa prawna$/iu).map((item) => item.eli)
   };
 }
 
+const RULINGS_READ = 12;
 const order = (eli: string): number => {
   const match = /\/(\d{4})\/(\d+)$/u.exec(eli);
   return match ? Number(match[1]) * 1_000_000 + Number(match[2]) : 0;
@@ -210,11 +220,37 @@ function amendingArticles(record: Pick<HistoricalRecord, "articleOrder" | "artic
   });
 }
 
-/** The places of an amending act where it changes the given article of the given act. */
-export function placesChanging(record: Pick<HistoricalRecord, "articleOrder" | "articles">, act: { elis: string[]; name: string }, article: string): Array<{ article: string; excerpt: string }> {
+const MARK = "[IVXLC\\d]+\\p{L}{0,3}(?![\\p{L}\\d])";
+// "uchyla się rozdział IIb", "rozdział 3 otrzymuje brzmienie", "użyte w ustawie wyrazy … zastępuje się": no article is named.
+const WIDER = new RegExp(`(?:uchyla|skreśla)\\s+się\\s+(?:oznaczeni\\p{L}*\\s+)?(?:księg|tytuł|dział|rozdział|oddział)\\p{L}*\\s+${MARK}|(?<!\\p{L})(?:księga|tytuł|dział|rozdział|oddział)\\s+${MARK}[^;:]{0,80}?(?:otrzymuje\\s+brzmienie|uchyla\\s+się|skreśla\\s+się)|(?:użyt\\p{L}+\\s+w\\s+(?:całej\\s+|niniejszej\\s+)?(?:ustawie|dekrecie|kodeksie)|w\\s+całej\\s+ustawie)[^;:]{0,300}?zastępuje`, "iu");
+
+/** The final provision of an act when it gives some of its provisions a day of their own; null: one day for all, or none found. */
+export function entryProvision(record: Pick<HistoricalRecord, "articleOrder" | "articles">): string | null {
+  for (const id of [...record.articleOrder].reverse()) {
+    const text = (record.articles[id] ?? "").replace(/\s+/gu, " ");
+    const at = text.search(/(?:Ustawa|Dekret|Rozporządzenie|Kodeks)\s+(?:niniejsz\p{L}+\s+)?wchodzi\s+w\s+życie/u);
+    if (at >= 0) return /wyjątkiem|,\s*(?:a|przy\s+czym|zaś)\s/u.test(text.slice(at)) ? text.slice(at, at + 1_500).trim() : null;
+  }
+  return null;
+}
+
+const UNIT_RANGE = /(?:[Aa]rt\.?|§)\s*(?:\d+\p{L}*\s*(?:,|i|oraz)\s*)*(\d+)\p{L}*\s*[-–—]\s*(\d+)/gu;
+function mentionOf(article: string): RegExp {
   const paragraph = article.startsWith("§");
-  const mention = new RegExp(`(?<!po\\s{1,3})${paragraph ? "§\\s*" : "[Aa]rt\\.?\\s*(?:[\\d\\p{L}¹²³⁴⁵⁶⁷⁸⁹⁰\\[\\]]+(?:\\s*[,i]|\\s+oraz)\\s*(?:art\\.\\s*)?){0,12}"}${numberPattern(article.replace(/^§\s*/u, ""))}(?![\\d\\p{L}¹²³⁴⁵⁶⁷⁸⁹⁰\\[])`, "u");
-  const range = /(?:[Aa]rt\.?|§)\s*(?:\d+\p{L}*\s*(?:,|i|oraz)\s*)*(\d+)\p{L}*\s*[-–—]\s*(\d+)/gu;
+  return new RegExp(`(?<!po\\s{1,3})${paragraph ? "§\\s*" : "[Aa]rt\\.?\\s*(?:[\\d\\p{L}¹²³⁴⁵⁶⁷⁸⁹⁰\\[\\]]+(?:\\s*[,i]|\\s+oraz)\\s*(?:art\\.\\s*)?){0,12}"}${numberPattern(article.replace(/^§\s*/u, ""))}(?![\\d\\p{L}¹²³⁴⁵⁶⁷⁸⁹⁰\\[])`, "u");
+}
+/** Whether a final provision names the article among those with a day of their own ("z wyjątkiem art. 28", "art. 5–9"). */
+export function namesUnit(text: string, article: string): boolean {
+  const plain = Number(/^§?\s*(\d+)/u.exec(article)?.[1] ?? Number.NaN);
+  return mentionOf(article).test(text) || [...text.matchAll(UNIT_RANGE)].some((found) => Number(found[1]) <= plain && plain <= Number(found[2]));
+}
+/** "wider": the instruction names a chapter, a division or the whole act, not the article. */
+export type Place = { article: string; excerpt: string; wider?: true; unit?: [string, string] };
+const UNIT_KINDS: Array<[RegExp, string]> = [[/^ks/iu, "księga"], [/^tyt/iu, "tytuł"], [/^dzia/iu, "dział"], [/^roz/iu, "rozdział"], [/^odd/iu, "oddział"]];
+
+/** The places of an amending act where it changes the given article of the given act, or a whole unit the article may lie in. */
+export function placesChanging(record: Pick<HistoricalRecord, "articleOrder" | "articles">, act: { elis: string[]; name: string }, article: string): Place[] {
+  const mention = mentionOf(article);
   const plain = Number(/^§?\s*(\d+)/u.exec(article)?.[1] ?? Number.NaN);
   // The act by its name or by a place in the journal ("Dz. U. Nr 88, poz. 553", "Dz. U. z 2016 r. poz. 1137").
   const positions = act.elis.map((eli) => `poz\\.\\s*${order(eli) % 1_000_000}(?!\\d)`).join("|");
@@ -225,8 +261,14 @@ export function placesChanging(record: Pick<HistoricalRecord, "articleOrder" | "
     const named = (byNumber?.test(NAMES_ACT.test(text) ? heading : text) ?? false) || (name.length > 5 && normalizeForSearch(heading).replace(/\s+/gu, " ").includes(name));
     if (!named) return [];
     let at = orders.search(mention);
-    if (at < 0 && Number.isFinite(plain)) at = [...orders.matchAll(range)].find((found) => Number(found[1]) <= plain && plain <= Number(found[2]))?.index ?? -1;
-    return at < 0 ? [] : [{ article: id, excerpt: text.slice(Math.max(0, at - 60), at + 900).trim() }];
+    if (at < 0 && Number.isFinite(plain)) at = [...orders.matchAll(UNIT_RANGE)].find((found) => Number(found[1]) <= plain && plain <= Number(found[2]))?.index ?? -1;
+    if (at >= 0) return [{ article: id, excerpt: text.slice(Math.max(0, at - 60), at + 900).trim() }];
+    const wider = [...orders.matchAll(new RegExp(WIDER.source, "giu"))].slice(0, 3);
+    return wider.map((found) => {
+      const [, kind, number] = /(?<!\p{L})((?:księg|tytuł|dział|rozdział|oddział)\p{L}*)\s+([IVXLC\d]+\p{L}{0,3})/iu.exec(found[0]) ?? [];
+      const unit = kind && number ? ([UNIT_KINDS.find(([name]) => name.test(kind))![1], unitNumber(number)] as [string, string]) : undefined;
+      return { article: id, excerpt: text.slice(Math.max(0, found.index - 60), found.index + 300).trim(), wider: true as const, ...(unit ? { unit } : {}) };
+    });
   });
 }
 
@@ -460,7 +502,7 @@ export class LawHistory {
   private async meta(eli: string): Promise<Meta | null> {
     const row = this.act(eli);
     const held = row?.meta ? (JSON.parse(row.meta) as Meta) : null;
-    if (held && (ENDED.test(row!.status) || this.now() - (row!.metaAt ?? 0) < META_FRESH_MS)) return held;
+    if (held?.rulings && (ENDED.test(row!.status) || this.now() - (row!.metaAt ?? 0) < META_FRESH_MS)) return held;
     try {
       const reply = await this.ask(`${API}/${eli}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
       if (!reply.ok) throw new Error(`ELI_HTTP_${reply.status}`);
@@ -587,16 +629,23 @@ export class LawHistory {
   record(eli: string): HistoricalRecord | null {
     const row = this.one<ActRow & { textSource: string; sourceUrl: string; fetchedAt: string; extra: Uint8Array | null }>("SELECT * FROM act WHERE eli=? AND state='TEXT'", eli);
     if (!row) return null;
+    const head = () => ({ eli: row.eli, title: row.title, type: row.type, status: row.status, promulgation: row.promulgation, textSource: row.textSource, sourceUrl: row.sourceUrl, fetchedAt: row.fetchedAt });
     const articleOrder: string[] = [];
     const articles: Record<string, string> = Object.create(null) as Record<string, string>;
     for (const { article, packed, body } of this.all<{ article: string; packed: number; body: Uint8Array }>("SELECT unit.article, passage.packed, passage.body FROM unit JOIN passage ON passage.id=unit.passage WHERE unit.act=? ORDER BY unit.pos", row.id)) {
       if (articles[article] === undefined) articleOrder.push(article);
       articles[article] = (articles[article] ?? "") + this.text(packed, body);
     }
-    return {
-      eli: row.eli, title: row.title, type: row.type, status: row.status, promulgation: row.promulgation, textSource: row.textSource, sourceUrl: row.sourceUrl, fetchedAt: row.fetchedAt,
-      ...(row.extra ? (JSON.parse(brotliDecompressSync(row.extra).toString("utf8")) as Extra) : {}), articleOrder, articles
-    };
+    const extra = row.extra ? (JSON.parse(brotliDecompressSync(row.extra).toString("utf8")) as Extra) : {};
+    // A regulation is kept as the parts of its text; its paragraphs are its units for reading, as in the copy of the law in force.
+    if (articleOrder[0] === "część 1" && /^(?:Rozporządzenie|Zarządzenie|Uchwała|Obwieszczenie)/iu.test(row.type)) {
+      const paragraphs = splitParagraphs(articleOrder.map((id) => articles[id]).join(""));
+      if (paragraphs.order.length) {
+        articleOrder.splice(0, articleOrder.length, ...paragraphs.order);
+        return { ...head(), ...extra, paragraphUnits: true, articleOrder, articles: paragraphs.articles };
+      }
+    }
+    return { ...head(), ...extra, articleOrder, articles };
   }
   // packed: 0 plain, 1 packed alone, 2 packed against the dictionary.
   private text(packed: number, body: Uint8Array): string {
@@ -629,7 +678,7 @@ export class LawHistory {
     if (!meta) return null;
     const published = (id: string) => this.act(id)?.promulgation ?? null;
     const titled = (item: Dated) => ({ ...item, title: this.act(item.eli)?.title ?? null });
-    const common = { base, date, end: meta.end, entry: meta.entry, repealedBy: meta.repealing.map(titled) };
+    const common = { base, date, end: meta.end, entry: meta.entry, repealedBy: meta.repealing.map(titled), rulingsSince: [], basisRepealed: [] };
     const first = published(base);
     if (first && first > date) return { ...common, state: "NOT_YET", text: base, textAsOf: null, amendmentsSince: [], laterAmendments: 0 };
     const tj = meta.tjs.filter((id) => (published(id) ?? "9999") <= date).sort((a, b) => order(a) - order(b)).at(-1) ?? null;
@@ -639,14 +688,30 @@ export class LawHistory {
     const ended = Boolean(meta.end && meta.end <= date);
     const until = ended ? meta.end! : date;
     const since = meta.amending.filter((item) => item.eli !== base && (published(item.eli) ?? item.date ?? "") >= (asOf ?? ""));
+    const ruled = (meta.rulings ?? []).map((id) => ({ eli: id, title: this.act(id)?.title ?? null, published: published(id) }))
+      .filter((item) => (item.published ?? `${item.eli.split("/")[1]}-12-31`) >= (asOf ?? "") && (item.published ?? `${item.eli.split("/")[1]}-01-01`) <= until);
     return {
       ...common,
+      rulingsSince: ruled.sort((a, b) => order(a.eli) - order(b.eli)),
+      basisRepealed: await this.goneBases(base, meta, date),
       state: ended ? "REPEALED" : "IN_FORCE",
       text: tj ?? base,
       textAsOf: asOf,
       amendmentsSince: since.filter((item) => (item.date ?? published(item.eli) ?? "9999") <= until).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")).map(titled),
       laterAmendments: since.filter((item) => (item.date ?? published(item.eli) ?? "9999") > until).length
     };
+  }
+
+  /** The acts a regulation was issued under, when each of them had ended by the day. One in force or unknown: none. */
+  private async goneBases(eli: string, meta: Meta, date: string): Promise<HistoricalVersion["basisRepealed"]> {
+    if (!/^(?:Rozporządzenie|Zarządzenie|Uchwała)/iu.test(this.act(eli)?.type ?? "") || !meta.bases?.length) return [];
+    const gone: HistoricalVersion["basisRepealed"] = [];
+    for (const basis of new Set(meta.bases)) {
+      const end = (await this.meta(basis).catch(() => null))?.end ?? null;
+      if (!end || end > date) return [];
+      gone.push({ eli: basis, date: end, title: this.act(basis)?.title ?? null });
+    }
+    return gone;
   }
 
   private names: Array<{ eli: string; name: string; text: string; promulgation: string | null }> | null = null;
@@ -661,7 +726,8 @@ export class LawHistory {
       .sort((a, b) => Number(b.name === wanted) - Number(a.name === wanted) || Number(b.name.startsWith(wanted)) - Number(a.name.startsWith(wanted)) || order(b.eli) - order(a.eli));
     for (const row of found.slice(0, 5)) {
       const version = await this.version(row.eli, date).catch(() => null);
-      if (version?.state === "IN_FORCE") return version;
+      // Announced is not yet in force: in October 1997 "Kodeks karny" was still the code of 1969.
+      if (version?.state === "IN_FORCE" && !(version.entry && version.entry > date)) return version;
     }
     return null;
   }
@@ -677,7 +743,7 @@ export class LawHistory {
   }
 
   /** The amendments in force on the day that change the article, each with its place; "unread": those whose text ELI did not give. */
-  async changesOf(version: HistoricalVersion, article: string): Promise<{ changes: Array<Dated & { title: string | null; places: Array<{ article: string; excerpt: string }> }>; read: number; unread: string[] }> {
+  async changesOf(version: HistoricalVersion, article: string, path?: Array<[string, string]>): Promise<{ changes: Array<Dated & { title: string | null; places: Place[]; entryProvision: string | null }>; read: number; unread: string[] }> {
     const act = { elis: [version.base, ...((await this.meta(version.base))?.tjs ?? [])], name: actName(this.act(version.base)?.title ?? "") };
     const asked = version.amendmentsSince.slice(-AMENDMENTS_READ);
     const unread = version.amendmentsSince.slice(0, -AMENDMENTS_READ).map((item) => item.eli);
@@ -688,11 +754,36 @@ export class LawHistory {
       group.forEach((item, index) => {
         const record = ready[index] ? this.record(item.eli) : null;
         if (!record) return void unread.push(item.eli);
-        const places = placesChanging(record, act, article);
-        if (places.length) changes.push({ ...item, places });
+        // A chapter with another number than the article's own is not about it; with the path unknown it stays to be judged.
+        const places = placesChanging(record, act, article).filter(({ unit }) => !unit || !path?.some(([kind, number]) => kind === unit[0] && number !== unit[1]));
+        if (places.length) changes.push({ ...item, places, entryProvision: entryProvision(record) });
       });
     }
     return { changes, read: asked.length, unread };
+  }
+
+  /** The Tribunal's rulings since the text that name the article; "unread": those whose text ELI did not give. */
+  async rulingsOn(version: HistoricalVersion, article: string): Promise<{ rulings: Array<HistoricalVersion["rulingsSince"][number] & { excerpt: string }>; unread: string[] }> {
+    const asked = version.rulingsSince.slice(-RULINGS_READ);
+    const unread = version.rulingsSince.slice(0, -RULINGS_READ).map((item) => item.eli);
+    const ready = await Promise.all(asked.map((item) => this.ensure(item.eli).catch(() => false)));
+    const rulings = asked.flatMap((item, index) => {
+      const record = ready[index] ? this.record(item.eli) : null;
+      if (!record) {
+        unread.push(item.eli);
+        return [];
+      }
+      const text = record.articleOrder.map((id) => record.articles[id]).join("\n").replace(/\s+/gu, " ");
+      const at = text.search(mentionOf(article));
+      return at < 0 ? [] : [{ ...item, excerpt: text.slice(Math.max(0, at - 200), at + 700).trim() }];
+    });
+    return { rulings, unread };
+  }
+
+  /** Of a regulation in force by ELI: the acts it was issued under when none of them applies any more. */
+  async basisGone(eli: string): Promise<HistoricalVersion["basisRepealed"]> {
+    const meta = await this.meta(eli).catch(() => null);
+    return meta ? this.goneBases(meta.base ?? eli, meta.base ? (await this.meta(meta.base).catch(() => null)) ?? meta : meta, new Date(this.now()).toISOString().slice(0, 10)) : [];
   }
 
   /** Articles that applied on a day, by words. */

@@ -55,7 +55,7 @@ const ordinal = (word: string): string => {
 };
 const ROMAN: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100 };
 /** "XI", "11", "jedenasty", "jedenastego" -> "11"; a superscript kept as "^1" ("XVII [1]" -> "17^1"). */
-const unitNumber = (raw: string): string => {
+export const unitNumber = (raw: string): string => {
   const sup = /\[\s*(\d+)\s*\]/u.exec(raw)?.[1];
   const base = raw.replace(/\s*\[\s*\d+\s*\]/u, "").replace(/\s+/gu, "");
   let value: string;

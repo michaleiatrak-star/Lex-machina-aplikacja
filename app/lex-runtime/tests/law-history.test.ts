@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { CoreLawIndex, seedCoreLawCopy, type CoreActRecord } from "../src/core-law-index.js";
 import { CoreLawToolRuntime } from "../src/core-law-tool-runtime.js";
-import { LawHistory, actName, historyLevel, passages, placesChanging, setLawHistory } from "../src/law-history.js";
+import { LawHistory, actName, entryProvision, historyLevel, namesUnit, passages, placesChanging, setLawHistory } from "../src/law-history.js";
 
 const dirs: string[] = [];
 const open: LawHistory[] = [];
@@ -25,8 +25,10 @@ const ACTS: Record<string, { title: string; type: string; status: string; promul
   "DU/2001/10": {
     title: "Ustawa z dnia 5 stycznia 2001 r. o latarniach", type: "Ustawa", status: "uchylony", promulgation: "2001-01-20",
     html: "<p>Art. 1. Latarnię zapala latarnik.</p><p>Art. 2. Opłata za latarnię wynosi 10 złotych.</p>",
-    raw: { entryIntoForce: "2001-02-01", repealDate: "2020-01-01", references: { "Inf. o tekście jednolitym": [{ id: "DU/2010/20" }, { id: "DU/2015/30" }], "Akty zmieniające": [{ id: "DU/2012/40", date: "2012-06-01" }, { id: "DU/2016/50", date: "2016-03-01" }], "Akty uchylające": [{ id: "DU/2019/60", date: "2020-01-01" }] } }
+    raw: { entryIntoForce: "2001-02-01", repealDate: "2020-01-01", references: { "Inf. o tekście jednolitym": [{ id: "DU/2010/20" }, { id: "DU/2015/30" }], "Akty zmieniające": [{ id: "DU/2012/40", date: "2012-06-01" }, { id: "DU/2016/50", date: "2016-03-01" }], "Akty uchylające": [{ id: "DU/2019/60", date: "2020-01-01" }], "Orzeczenie TK": [{ id: "DU/2017/70" }] } }
   },
+  "DU/2017/70": { title: "Wyrok Trybunału Konstytucyjnego z dnia 21 marca 2017 r.", type: "Wyrok", status: "akt jednorazowy", promulgation: "2017-04-01", html: "<p>Art. 2 ustawy z dnia 5 stycznia 2001 r. o latarniach (Dz. U. z 2015 r. poz. 30) jest niezgodny z Konstytucją.</p>" },
+  "DU/2003/80": { title: "Rozporządzenie Ministra Światła z dnia 1 marca 2003 r. w sprawie knotów", type: "Rozporządzenie", status: "obowiązujący", promulgation: "2003-03-10", html: "<p>§ 1. Knot jest z bawełny.</p><p>§ 2. Rozporządzenie wchodzi w życie z dniem ogłoszenia.</p>", raw: { entryIntoForce: "2003-03-10", references: { "Podstawa prawna": [{ id: "DU/2001/10" }] } } },
   "DU/2010/20": {
     title: "Obwieszczenie Marszałka Sejmu z dnia 1 marca 2010 r. w sprawie ogłoszenia jednolitego tekstu ustawy o latarniach", type: "Obwieszczenie", status: "nieobowiązujący - nowy tekst jednolity", promulgation: "2010-03-10",
     html: "<p>Art. 1. Latarnię zapala latarnik.</p><p>Art. 2. Opłata za latarnię wynosi 20 złotych.</p>", raw: { legalStatusDate: "2010-02-15", references: { "Tekst jednolity dla aktu": [{ id: "DU/2001/10" }] } }
@@ -106,6 +108,24 @@ describe("prawo na dzień", () => {
     expect(changes).toMatchObject([{ eli: "DU/2012/40", date: "2012-06-01", places: [{ article: "1" }] }]);
     expect((await history.changesOf(version, "1")).changes).toEqual([]);
     expect(await history.version("DU/2001/10", "2021-01-01")).toMatchObject({ state: "REPEALED", text: "DU/2015/30", end: "2020-01-01" });
+  });
+  it("ogłoszony, a jeszcze nieobowiązujący akt nie zastępuje po nazwie dawnego", async () => {
+    const history = store();
+    expect((await history.named("ustawa o latarniach", "2019-11-01"))?.base).toBe("DU/2001/10");
+  });
+  it("uchylenie rozdziału i zmiana wyrazów w całej ustawie są zmianą, choć nie wymieniają artykułu", () => {
+    const act = { elis: ["DU/2010/20"], name: "o latarniach" };
+    const places = (text: string) => placesChanging({ articleOrder: ["1"], articles: { "1": text } }, act, "12");
+    expect(places("W ustawie o latarniach (Dz. U. poz. 20): 2) w dziale drugim: a) uchyla się rozdział IIb, b) dodaje się rozdział IIc.")).toMatchObject([{ wider: true, unit: ["rozdział", "iib"] }]);
+    expect(places("W ustawie o latarniach (Dz. U. poz. 20): 5) tytuł XXX otrzymuje brzmienie: „Tytuł XXX”.")).toMatchObject([{ wider: true, unit: ["tytuł", "30"] }]);
+    expect(places("W ustawie o latarniach (Dz. U. poz. 20) użyte w ustawie wyrazy „latarnik” zastępuje się wyrazami „automat”.")).toMatchObject([{ wider: true }]);
+    expect(places("W ustawie o latarniach (Dz. U. poz. 20) w art. 2 ust. 1 otrzymuje brzmienie: „Użyte w ustawie określenia oznaczają: rozdział 3 uchyla się”.")).toEqual([]);
+  });
+  it("przepis końcowy tylko wtedy, gdy daje części przepisów własny termin; rozpoznaje w nim artykuł", () => {
+    const final = (text: string) => entryProvision({ articleOrder: ["1", "31"], articles: { "1": "Art. 1. Ustawa określa.", "31": text } });
+    expect(final("Art. 31. Ustawa wchodzi w życie po upływie 14 dni od dnia ogłoszenia.")).toBeNull();
+    const own = final("Art. 31. Ustawa wchodzi w życie po upływie sześciu miesięcy, z wyjątkiem art. 5–9 i art. 28, który wchodzi w życie z dniem 1 stycznia 1995 r.")!;
+    expect([namesUnit(own, "28"), namesUnit(own, "7"), namesUnit(own, "3")]).toEqual([true, true, false]);
   });
   it("po nazwie znajduje akt obowiązujący tamtego dnia, nie dzisiejszy", async () => {
     const history = store();
@@ -331,6 +351,13 @@ describe("przenoszenie z bazy prawa obowiązującego", () => {
     expect(past).toMatchObject({ status: "OK_ON_DATE", eli: "DU/2010/20", changesToArticle: [{ eli: "DU/2012/40", inForceFrom: "2012-06-01" }] });
     expect(past.text).toContain("20 złotych");
     expect(past.instruction).toContain("nie dzisiejsze");
+    expect(await call("read_core_law_article", { act: "DU/2019/60", article: "1", date: "2019-11-01" })).toMatchObject({ status: "ANNOUNCED_NOT_IN_FORCE_ON_DATE", actInForceFrom: "2020-01-01" });
+    // A ruling naming the article and published after the text; a regulation issued under an act repealed since.
+    const ruled = await call("read_core_law_article", { act: "DU/2001/10", article: "2", date: "2018-06-01" });
+    expect(ruled.tribunalRulingsSinceText).toMatchObject([{ eli: "DU/2017/70", published: "2017-04-01" }]);
+    expect((await call("read_core_law_article", { act: "DU/2001/10", article: "1", date: "2018-06-01" })).tribunalRulingsSinceText).toBeUndefined();
+    expect(await call("read_core_law_article", { act: "DU/2003/80", article: "§1", date: "2021-01-01" })).toMatchObject({ enablingActsRepealed: [{ eli: "DU/2001/10", date: "2020-01-01" }] });
+    expect((await call("read_core_law_article", { act: "DU/2003/80", article: "§1", date: "2018-06-01" })).enablingActsRepealed).toBeUndefined();
     expect(await call("read_core_law_article", { act: "DU/2001/10", article: "2", date: "2021-01-01" })).toMatchObject({ status: "REPEALED_ON_DATE", actRepealedFrom: "2020-01-01" });
     expect((await call("search_core_law", { query: "opłata za latarnię", date: "2013-01-01" })).hits[0]).toMatchObject({ eli: "DU/2010/20", article: "2" });
   });
