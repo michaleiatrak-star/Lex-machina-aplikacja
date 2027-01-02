@@ -397,7 +397,7 @@
     },
     "claude": {
       "package": "@anthropic-ai/claude-code",
-      "version": "2.1.353",
+      "version": "2.1.358",
       "delivery": "ON_DEMAND_AFTER_USER_SELECTS_CLAUDE_ACCOUNT",
       "auth": "CLAUDE_AI_SUBSCRIPTION",
       "installRoot": "~/.lex-machina/optional-tools/account-clients/anthropic",

@@ -121,7 +121,7 @@ const OPTIONAL_ACCOUNT_CLIENTS: Partial<Record<
   },
   anthropic: {
     packageName: "@anthropic-ai/claude-code",
-    version: "2.1.353",
+    version: "2.1.358",
     binary: "claude"
   },
   google: {
