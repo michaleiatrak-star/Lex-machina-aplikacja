@@ -595,7 +595,7 @@ export function citedAbbreviation(after: string): string | null {
 const TERM_CHANGED_TO = /(?<!\p{L})(?:wydłuż|przedłuż|skróc|podwyższ|podnies|obniż|zmien)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:do|na)\s+\**$/iu;
 const TERM_FITS = /^\**\s+(?:mieści|mieszczą)\s+się\s+w\s/iu;
 
-const APP_CONTROL_NOTE = /^\s*⚠️?\uFE0F?\s*Kontrola aplikacji:/u;
+const APP_CONTROL_NOTE = /^\s*(?:⚠️?\uFE0F?\s*Kontrola aplikacji:|\[NAZWA AKTU DO SPRAWDZENIA:)/u;
 
 // Units after the article number in a ledger claim ("art. 35 ust. 3 Prawa budowlanego" -> the act
 // "Prawa budowlanego").
@@ -636,7 +636,7 @@ export function ambiguousBareArticles(text: string, ledger: VerificationLedger):
     if (actsIn(written).size > 0 || namesOtherAct(written) || euAct(written)) continue;
     const at = reference.lineText.indexOf(written);
     const own = at < 0 ? "" : reference.lineText.slice(at + written.length).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 120);
-    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own)) continue;
+    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || MAP_LABEL_AFTER.test(own)) continue;
     result.push({ line: reference.line, claim: reference.span ?? reference.claim, acts: [...acts].map(actLabel) });
   }
   return result;

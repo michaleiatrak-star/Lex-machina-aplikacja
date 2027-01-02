@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeBareArticleActs, FinalizationGate, expectedVerificationMarker } from "../src/finalization-gate.js";
+import { completeBareArticleActs, detectLegalReferences, FinalizationGate, expectedVerificationMarker } from "../src/finalization-gate.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 
 // W3 i test 500: model powołuje "art. 36a" bez aktu (43% odpowiedzi); bramki zgadywały akt i
@@ -104,6 +104,9 @@ describe("Dz.U. of the text read in ELI and the act-name round", () => {
     const { ambiguousBareArticles } = await import("../src/finalization-gate.js");
     expect(ambiguousBareArticles("Zob. art. 11.", ledger({ claim: "art. 11 KC" }, { claim: "art. 11 Prawa upadłościowego" })).map((item) => item.acts)).toEqual([["KC", "Prawa upadłościowego"]]);
     expect(ambiguousBareArticles("Zob. art. 11.", ledger({ claim: "art. 11 KC" }))).toEqual([]);
+    // The answer's own abbreviation of an act names it; the application's note on a name to check is no citation.
+    expect(ambiguousBareArticles("Okres ochronny: art. 16 OchrLok.", ledger({ claim: "art. 16 KPC" }, { claim: "art. 16 ustawy o ochronie praw lokatorów" }))).toEqual([]);
+    expect(detectLegalReferences("[NAZWA AKTU DO SPRAWDZENIA: art. 16 — KC albo KPC]")).toEqual([]);
   });
 
   it("the act named in words elsewhere is the verified act, not another one (live C12-018)", () => {

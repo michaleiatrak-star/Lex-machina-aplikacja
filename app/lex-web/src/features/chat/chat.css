@@ -3239,9 +3239,14 @@ mark.restored {
   overflow-wrap: anywhere;
 }
 
-.source-ver a,
 .source-ver-date {
   white-space: nowrap;
+}
+
+/* A link with the full title of an act is longer than the column: it wraps. */
+.source-ver a {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .chat-md-table th {
