@@ -225,7 +225,28 @@ const DETECTORS: Detector[] = [
     group: 1
   },
   { kind: "PASSPORT", regex: /(?<![\w])[A-Z]{2}\s?\d{7}(?![\w])/g, validate: validPassport },
-  { kind: "LAND_REGISTRY", regex: /(?<![\w])[A-Z]{2}\d[A-Z]\/\d{8}\/\d(?![\w])/g, validate: validLandRegistry },
+  // Named as a passport: masked also when its check digit is wrong, as an identity card is.
+  {
+    kind: "PASSPORT",
+    regex: /(?<!\p{L})paszport\p{L}*\s*(?:(?:seri\p{L}*|nr\.?|numer\p{L}*|i)\s*){0,4}:?\s*([A-Z]{2}\s?(?:nr\.?\s*)?\d{7})(?![\w])/giu,
+    group: 1
+  },
+  // Land register: the court's code, eight digits and the check digit are written no other way, so a
+  // number with a wrong check digit (a typo, OCR) is masked too; after "KW" any spacing.
+  { kind: "LAND_REGISTRY", regex: /(?<![\w])[A-Z]{2}\d[A-Z]\s?\/\s?\d{8}\s?\/\s?\d(?![\w])/g },
+  {
+    kind: "LAND_REGISTRY",
+    regex: /(?<!\p{L}|\d\s?)(?:KW|ksi[ęe]g\p{L}*\s+wieczyst\p{L}*)\s*(?:(?:nr|numer\p{L}*)\.?)?\s*:?\s*([A-Z]{2}\d[A-Z][\s/-]{0,3}\d{5,8}(?:[\s/-]{1,3}\d)?|\d{5,8}(?:\/\d)?)(?![\w]|\s*(?:zł|PLN)|[.,-]\d)/gu,
+    group: 1
+  },
+  // A plot: its identifier in the land and building register ("146510_8.0012.123/4"), or the number with
+  // the word before it ("dz. ew. nr 17/12", "działki nr 45/2, 45/3 i 46"): a bare "45" or "17/12" found
+  // again in the document would take exhibit and case numbers with it.
+  { kind: "LAND_REGISTRY", regex: /(?<![\w.])\d{6}_\d\.\d{4}\.(?:AR_\d{1,3}\.)?\d{1,5}(?:\/\d{1,4})?(?![\w/])/g },
+  {
+    kind: "LAND_REGISTRY",
+    regex: /(?<!\p{L})(?:dział(?:ka|ki|ce|kę|ką|ek|kom|kami|kach)|dz\.)(?:\s+(?:ewidencyjn\p{L}*|gruntu|ew\.|budowlan\p{L}*|roln\p{L}*))?\s*(?:o\s+)?(?:nr|numer\p{L}*)\.?\s*(?:ew(?:id)?\.|ewidencyjn\p{L}*)?\s*:?\s*\d{1,5}(?:\/\d{1,4})?(?:(?:\s*,\s*|\s+(?:i|oraz)\s+)\d{1,5}(?:\/\d{1,4})?(?!\s*(?:zł|PLN|m²|m2|ha|ar)|[\w/]))*(?![\w/]|\s*(?:zł|PLN)|,?\s*poz\.)/giu
+  },
   // "KRS 0000 297714": the number is also written split after the leading zeros.
   { kind: "KRS", regex: /\bKRS\s*(?:nr\.?|numer)?\s*:?\s*(\d{10}|\d{4}\s\d{6})(?!\d)/g, group: 1 },
   // "wpisana do rejestru przedsiębiorców ... pod numerem 0000796445": a KRS number without

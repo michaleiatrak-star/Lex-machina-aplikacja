@@ -67,6 +67,24 @@ describe("identifier detectors", () => {
     );
   });
 
+  // Assessment of 2027-01-02: made-up numbers with a wrong check digit and plot numbers went out in the clear.
+  it("masks land registers, passports and plots named in the text, whatever their check digit", () => {
+    const found = (text: string) => [...new Set(detectIdentifiers(text).map((span) => `${span.kind}:${span.value}`))];
+    expect(found("księga wieczysta nr WA1M/00012345/6")).toEqual(["LAND_REGISTRY:WA1M/00012345/6"]);
+    expect(found("KW nr WA4N 00123456 1")).toEqual(["LAND_REGISTRY:WA4N 00123456 1"]);
+    expect(found("KW 12345")).toEqual(["LAND_REGISTRY:12345"]);
+    expect(found("paszport serii EH nr 7654321")).toEqual(["PASSPORT:EH nr 7654321"]);
+    expect(found("paszport nr AB1234567")).toEqual(["PASSPORT:AB1234567"]);
+    expect(found("na działce nr 123/4 w obrębie 0012")).toEqual(["LAND_REGISTRY:działce nr 123/4"]);
+    expect(found("dz. ew. nr 17/12")).toEqual(["LAND_REGISTRY:dz. ew. nr 17/12"]);
+    expect(found("działki nr 45/2, 45/3 i 46, zał. nr 45")).toEqual(["LAND_REGISTRY:działki nr 45/2, 45/3 i 46"]);
+    expect(found("identyfikator 146510_8.0012.123/4")).toEqual(["LAND_REGISTRY:146510_8.0012.123/4"]);
+    for (const plain of [
+      "silnik 110 KW 20245 obr.", "działka o powierzchni 1200 m2", "Dz. U. nr 17, poz. 93", "dz. nr 5, poz. 3",
+      "w księdze wieczystej ujawniono 3 wpisy", "paszport ważny do 2030", "sygn. akt I C 17/12", "zał. nr 45"
+    ]) expect(found(plain)).toEqual([]);
+  });
+
   it("finds identifiers in a document and leaves ordinary numbers alone", () => {
     const text = [
       `PESEL ${PESEL}, NIP 526-025-02-74, REGON ${REGON9}.`,
