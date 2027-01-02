@@ -72,7 +72,7 @@ import { PdfFormPanel } from "../documents/PdfFormPanel.js";
 import { TextFileEditor } from "../documents/TextFileEditor.js";
 import { DocumentEditor } from "../documents/DocumentEditor.js";
 import { SheetEditor } from "../documents/SheetEditor.js";
-import { documentFormatFor, sheetFormatFor } from "../documents/office-editing.js";
+import { documentFormatFor, layoutNote, sheetFormatFor } from "../documents/office-editing.js";
 import { progressLabel, progressPercent } from "../chat/processing-progress.js";
 import { OCR_MODELS_INCOMPLETE, privacyConfirmFailure } from "../documents/document-errors.js";
 import {
@@ -1220,19 +1220,20 @@ function CaseWorkspaceManager({
     format: EditableFormat,
     model: EditableDocument | EditableSheets,
     delimiter?: string,
-    trackChanges?: { baseline: EditableDocument }
-  ): Promise<void> {
-    const blob = await renderEditable(caseId, {
+    options: { trackChanges?: { baseline: EditableDocument }; sourceItemId?: string } = {}
+  ): Promise<string> {
+    const { blob, layout } = await renderEditable(caseId, {
       format,
       model,
       ...(delimiter ? { delimiter } : {}),
-      ...(trackChanges ? { trackChanges } : {})
+      ...options
     });
     const stored = await uploadCaseFile(caseId, new File([blob], filename, { type: blob.type }));
     if (selectedFolder) {
       await moveWorkspaceItem(caseId, stored.uploadId, selectedFolder);
     }
     await refresh();
+    return layoutNote(layout);
   }
 
   async function saveEditedDocument(
@@ -1240,9 +1241,12 @@ function CaseWorkspaceManager({
     format: "docx" | "odt" | "pdf",
     blocks: EditableBlock[],
     options: { trackChanges?: boolean } = {}
-  ): Promise<void> {
+  ): Promise<string> {
     const baseline = options.trackChanges && format === "docx" ? preview?.document : undefined;
-    await saveRendered(filename, format, { kind: "document", blocks }, undefined, baseline ? { baseline } : undefined);
+    return await saveRendered(filename, format, { kind: "document", blocks }, undefined, {
+      ...(baseline ? { trackChanges: { baseline } } : {}),
+      ...(format === "docx" && preview ? { sourceItemId: preview.item.itemId } : {})
+    });
   }
 
   async function saveEditedSheet(

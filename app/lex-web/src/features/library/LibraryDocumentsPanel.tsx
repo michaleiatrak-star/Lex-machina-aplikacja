@@ -353,7 +353,7 @@ export function LibraryDocumentsPanel({
                 )}
                 blocks={preview.document.blocks}
                 readOnly
-                onSave={async () => {}}
+                onSave={async () => ""}
               />
             ) : preview.sheet ? (
               <SheetEditor

@@ -265,7 +265,7 @@ export function registerWorkspaceRoutes(
     protectedDocuments?: Pick<SecureCaseDocumentStore, "loadProtected">;
     workspace: EncryptedCaseWorkspaceStore;
     rootDir: string;
-    officeEditor?: Pick<LocalOfficeEditor, "read" | "write">;
+    officeEditor?: Pick<LocalOfficeEditor, "read" | "render">;
     pdfForms?: Pick<LocalPdfFormFiller, "fields" | "fill">;
     // Documents made by a model (with placeholders or deanonymized).
     artifacts?: Pick<SecureCaseArtifactStore, "listArtifacts" | "readArtifact" | "renameArtifact">;
@@ -2067,6 +2067,7 @@ export function registerWorkspaceRoutes(
   // case file, so the original is never overwritten.
   app.post("/api/cases/:caseId/workspace/render", async (req, res) => {
     let output: Buffer | undefined;
+    let source: Buffer | undefined;
     try {
       if (!dependencies.officeEditor) throw new Error("OFFICE_EDIT_UNAVAILABLE");
       const actor = actorFor(req);
@@ -2083,14 +2084,25 @@ export function registerWorkspaceRoutes(
         format === "docx" && baseline && typeof baseline === "object" && baseline.kind === "document"
           ? { baseline, author: actor.user.displayName, date: new Date().toISOString().replace(/\.\d{3}Z$/u, "Z") }
           : undefined;
-      output = await dependencies.officeEditor.write(format, model, delimiter, track);
+      // The edited DOCX itself: only its changed words are rewritten, its layout stays.
+      const sourceId = typeof req.body?.sourceItemId === "string" ? req.body.sourceItemId : "";
+      if (format === "docx" && sourceId) {
+        const item = await readItem(actor, caseIdFrom(req), sourceId, PREVIEW_MAX_BYTES);
+        source = item.data;
+        if (editableMediaType(item.mediaType, item.filename) !== FORMAT_MEDIA_TYPE.docx) source = void source.fill(0);
+      }
+      const rendered = await dependencies.officeEditor.render(format, model, { delimiter, track, source });
+      output = rendered.data;
       res.setHeader("Content-Type", FORMAT_MEDIA_TYPE[format]);
+      // A parameter of a header the desktop shell lets through.
+      if (rendered.layout) res.setHeader("Content-Disposition", `attachment; layout="${[rendered.layout.kept ? "KEPT" : "SIMPLIFIED", ...rendered.layout.notes].join(" ").replace(/[^A-Z_: ]/gu, "")}"`);
       res.setHeader("Cache-Control", "no-store");
       sendAndWipe(res, output);
       output = undefined;
     } catch (error) {
       sendError(res, error);
     } finally {
+      source?.fill(0);
       output?.fill(0);
     }
   });

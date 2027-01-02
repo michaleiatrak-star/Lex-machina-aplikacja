@@ -331,8 +331,10 @@ export async function renderEditable(
     delimiter?: string;
     // DOCX: differences from this document as Word tracked changes (author: the signed-in user).
     trackChanges?: { baseline: EditableDocument };
+    // DOCX: the edited file, whose layout stays and only the changed words are rewritten.
+    sourceItemId?: string;
   }
-): Promise<Blob> {
+): Promise<{ blob: Blob; layout: string[] }> {
   const response = await fetch(`${apiBase()}/api/cases/${caseId}/workspace/render`, {
     method: "POST",
     cache: "no-store",
@@ -352,7 +354,8 @@ export async function renderEditable(
     }
     throw new Error(code);
   }
-  return await response.blob();
+  const layout = /layout="([^"]*)"/u.exec(response.headers.get("content-disposition") ?? "")?.[1]?.split(" ") ?? [];
+  return { blob: await response.blob(), layout };
 }
 
 export type PdfFormField = {

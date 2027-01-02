@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LocalOfficeEditor, editableMediaType, type EditableDocument, type EditableSheets } from "../src/office-edit.js";
 
@@ -125,5 +128,90 @@ describe("office editor worker", () => {
     expect(editableMediaType("text/csv; charset=utf-8", "a.txt")).toBe("text/csv");
     expect(editableMediaType("application/octet-stream", "Umowa.ODT")).toBe("application/vnd.oasis.opendocument.text");
     expect(editableMediaType("application/pdf", "a.pdf")).toBeNull();
+  });
+});
+
+describe("an edit in the original DOCX", () => {
+  const docx = editableMediaType("", "a.docx")!;
+  const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname, "fixtures", name));
+  const parts = (data: Uint8Array): Record<string, string> =>
+    JSON.parse(
+      spawnSync(process.env.LEX_STORAGE_PYTHON ?? "python3", ["-X", "utf8", "-c", "import sys,io,zipfile,json; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); print(json.dumps({n: z.read(n).decode('latin-1') for n in z.namelist()}))"], { input: data, maxBuffer: 1 << 26 }).stdout.toString("utf8")
+    ) as Record<string, string>;
+  const xmlOf = (data: Uint8Array) => Buffer.from(parts(data)["word/document.xml"]!, "latin1").toString("utf8");
+  const plain = (text: string) => ({ text, b: false, i: false, u: false });
+  const track = (baseline: EditableDocument) => ({ baseline, author: "Anna Testowa", date: "2027-01-02T10:00:00Z" });
+
+  it("keeps every other part of the file: letterhead, footer, styles, pictures", async () => {
+    const source = fixture("wzor-kancelaria-wezwanie.docx");
+    const model = (await editor.read(source, docx)) as EditableDocument;
+    const edited = structuredClone(model);
+    edited.blocks.push({ type: "paragraph", runs: [plain("Załącznik: pełnomocnictwo.")] });
+    for (const options of [{ source }, { source, track: track(model) }]) {
+      const { data, layout } = await editor.render("docx", edited, options);
+      expect(layout).toEqual({ kept: true, notes: [] });
+      const [before, after] = [parts(source), parts(data)];
+      expect(Object.keys(after)).toEqual(Object.keys(before));
+      for (const name of Object.keys(before)) if (name !== "word/document.xml") expect(after[name] === before[name], name).toBe(true);
+      expect(await editor.read(data, docx)).toEqual(edited);
+    }
+  });
+
+  it("changes words only: a footnote, a link, another author's changes, a picture and a hidden control stay", async () => {
+    const source = fixture("umowa-pola-przypisy-cudze-zmiany.docx");
+    const model = (await editor.read(source, docx)) as EditableDocument;
+    const edited = structuredClone(model);
+    const replaced = (from: string, to: string) => {
+      for (const block of edited.blocks)
+        if (block.type === "paragraph" || block.type === "heading") for (const run of block.runs) run.text = run.text.replace(from, to);
+        else if (block.type === "table") block.rows = block.rows.map((row) => row.map((cell) => cell.replace(from, to)));
+    };
+    replaced("nie wiąże", "wiąże strony");
+    replaced("innego", "drugą stronę");
+    replaced("100,00", "250,00");
+    replaced("drugi", "drugi poprawiony");
+    const { data, layout } = await editor.render("docx", edited, { source, track: track(model) });
+    expect(layout).toEqual({ kept: true, notes: [] });
+    const xml = xmlOf(data);
+    for (const kept of ['<w:footnoteReference w:id="2"/>', '<w:hyperlink r:id="rId9">', "spis niewidoczny", '<w:delText>dawny</w:delText>', 'w:author="Inny"', "<w:tblHeader/>", 'mc:Ignorable="w14"', '<w:headerReference w:type="default" r:id="rId8"/>']) expect(xml).toContain(kept);
+    expect(xml.match(/w:author="Anna Testowa"/gu)!.length).toBe(7);
+    expect(xml).toContain('<w:delText xml:space="preserve">100,00</w:delText>');
+    expect(await editor.read(data, docx)).toEqual(edited);
+  });
+
+  it("the index of a provision raised by formatting stays raised; a deleted paragraph leaves its picture", async () => {
+    const source = fixture("umowa-pola-przypisy-cudze-zmiany.docx");
+    const model = (await editor.read(source, docx)) as EditableDocument;
+    const edited = structuredClone(model);
+    const text = (block: EditableDocument["blocks"][number]) => (block.type === "paragraph" ? block.runs.map((run) => run.text).join("") : "");
+    const provision = edited.blocks.find((block) => text(block).startsWith("Art. 385¹"))!;
+    if (provision.type === "paragraph") provision.runs.at(-1)!.text += " oraz umowy";
+    edited.blocks = edited.blocks.filter((block) => !text(block).startsWith("Na stronie"));
+    const { data, layout } = await editor.render("docx", edited, { source });
+    expect(layout!.kept).toBe(true);
+    const xml = xmlOf(data);
+    expect(xml).toContain('<w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">1</w:t>');
+    expect(xml).not.toContain("jest opis");
+    expect(xml.match(/<w:drawing>/gu)).toHaveLength(1);
+  });
+
+  it("warns of a change in a Word field, adds a list the file has no numbering for", async () => {
+    const source = fixture("umowa-pola-przypisy-cudze-zmiany.docx");
+    const model = (await editor.read(source, docx)) as EditableDocument;
+    const edited = structuredClone(model);
+    for (const block of edited.blocks) if (block.type === "paragraph") for (const run of block.runs) run.text = run.text.replace("stronie 12", "stronie 15");
+    expect((await editor.render("docx", edited, { source, track: track(model) })).layout).toEqual({ kept: true, notes: ["FIELD"] });
+    const list: EditableDocument = { kind: "document", blocks: [...model.blocks, { type: "list", ordered: true, items: [[plain("punkt")]] }] };
+    const { data, layout } = await editor.render("docx", list, { source });
+    expect(layout!.kept).toBe(true);
+    expect(await editor.read(data, docx)).toEqual(list);
+  });
+
+  it("says when only the simplified file could be written", async () => {
+    const written = await editor.write("docx", document);
+    const broken = spawnSync(process.env.LEX_STORAGE_PYTHON ?? "python3", ["-c", "import sys,io,zipfile; a=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); o=io.BytesIO(); b=zipfile.ZipFile(o,'w'); [b.writestr(n, a.read(n).replace(b'w:', b'word:').replace(b':w=', b':word=') if n=='word/document.xml' else a.read(n)) for n in a.namelist()]; b.close(); sys.stdout.buffer.write(o.getvalue())"], { input: written }).stdout;
+    const { data, layout } = await editor.render("docx", document, { source: broken });
+    expect(layout).toEqual({ kept: false, notes: ["SIMPLIFIED:NAMESPACE"] });
+    expect(await editor.read(data, docx)).toEqual(document);
   });
 });

@@ -16,7 +16,7 @@ import { ArtifactRenameForm } from "../documents/ArtifactRenameForm.js";
 import { DocumentEditor } from "../documents/DocumentEditor.js";
 import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
 import { readyFileCardId } from "./ReadyFiles.js";
-import { blocksToText } from "../documents/office-editing.js";
+import { blocksToText, layoutNote } from "../documents/office-editing.js";
 import {
   downloadWorkspaceItem,
   getEditableItem,
@@ -74,17 +74,19 @@ export function ChatDocumentCard(props: {
     format: "docx" | "odt" | "pdf",
     blocks: EditableBlock[],
     options: { trackChanges?: boolean } = {}
-  ): Promise<void> {
+  ): Promise<string> {
     // Tracked changes against the generated document as it was opened.
     const baseline = options.trackChanges && format === "docx" && preview ? { kind: "document" as const, blocks: preview } : undefined;
-    const blob = await renderEditable(caseId, {
+    const { blob, layout } = await renderEditable(caseId, {
       format,
       model: { kind: "document", blocks },
-      ...(baseline ? { trackChanges: { baseline } } : {})
+      ...(baseline ? { trackChanges: { baseline } } : {}),
+      ...(format === "docx" ? { sourceItemId: document.artifactId } : {})
     });
     await uploadCaseFile(caseId, new File([blob], filename, { type: blob.type }));
     setEdited({ blob, filename });
     setStatus(t("Wersja edytowana „{filename}” zapisana w aktach sprawy.", { filename: filename }));
+    return layoutNote(layout);
   }
 
   // A pleading file from the process pipeline: the edited text can become the

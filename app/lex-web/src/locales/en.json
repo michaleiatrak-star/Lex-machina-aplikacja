@@ -4249,5 +4249,19 @@
  "Odpowiedź autora": "The author's answer",
  "Mam kod odzyskiwania": "I have a recovery code",
  "Odzyskuję…": "Recovering…",
- "Hasło początkowe admin jest znane publicznie, dlatego przed rozpoczęciem pracy ustaw własne. Nowe hasło musi mieć co najmniej 10 znaków. Po zmianie zapisz kod odzyskiwania.": "The first password, admin, is publicly known, so set your own before you start work. The new password must have at least 10 characters. After the change, write down the recovery code."
+ "Hasło początkowe admin jest znane publicznie, dlatego przed rozpoczęciem pracy ustaw własne. Nowe hasło musi mieć co najmniej 10 znaków. Po zmianie zapisz kod odzyskiwania.": "The first password, admin, is publicly known, so set your own before you start work. The new password must have at least 10 characters. After the change, write down the recovery code.",
+ "szacunek pojawi się po trzech takich odpowiedziach": "the estimate appears after three such answers",
+ "zwykle ok. {minutes} min i {tokens} tokenów": "usually about {minutes} min and {tokens} tokens",
+ "Krótsza treść, te same kontrole przepisów i cytatów": "Shorter text, the same checks of provisions and quotations",
+ "Przesłanki, argumenty obu stron, dowody i ryzyka": "Conditions, both sides' arguments, evidence and risks",
+ "Zakres odpowiedzi": "Scope of the answer",
+ "Zakres odpowiedzi na pytanie. Pisma procesowe zawsze idą w pełnym zakresie.": "Scope of the answer to a question. Pleadings always go in the full scope.",
+ "Zakres: automatycznie": "Scope: automatic",
+ "Zakres: krótko": "Scope: short",
+ "Zakres: pełna analiza": "Scope: full analysis",
+ "Tej zmiany nie dało się wpisać w układ oryginału, więc plik ma układ uproszczony: bez nagłówków i stopek strony, stylów i komentarzy.": "This change could not be put into the original layout, so the file has a simplified one: without page headers and footers, styles and comments.",
+ "Układ dokumentu został zachowany.": "The document's layout has been kept.",
+ "Zmieniony tekst jest w polu Worda, które Word może nadpisać przy odświeżeniu pól: sprawdź go przed wysłaniem.": "The changed text is in a Word field, which Word may overwrite when it updates fields: check it before sending.",
+ "Zapis tworzy nowy plik: zmieniają się w nim tylko poprawione słowa, a układ zostaje. Oryginał pozostaje bez zmian.": "Saving creates a new file in which only the corrected words change and the layout stays. The original stays unchanged.",
+ "Style, nagłówki i stopki strony, przypisy, komentarze, obrazy i wcześniejsze śledzone zmiany zostają w pliku. „Śledź zmiany” zapisuje Twoje poprawki jako śledzone zmiany Worda, z Tobą jako autorem. Zapis jako ODT lub PDF upraszcza układ.": "Styles, page headers and footers, footnotes, comments, pictures and earlier tracked changes stay in the file. “Track changes” saves your corrections as Word tracked changes, with you as their author. Saving as ODT or PDF simplifies the layout."
 }

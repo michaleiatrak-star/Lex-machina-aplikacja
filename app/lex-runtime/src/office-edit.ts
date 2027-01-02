@@ -20,6 +20,13 @@ export type EditableFormat = "docx" | "odt" | "xlsx" | "csv" | "tsv" | "pdf";
 // DOCX only: the differences from `baseline` become Word tracked changes of `author`.
 export type TrackChanges = { baseline: EditableDocument; author: string; date: string };
 
+/**
+ * How an edited DOCX was written: KEPT — the changed words in the original file, its layout whole; SIMPLIFIED — a new
+ * file without it, because the change could not be put there exactly. FIELD, BOUND: a changed word stands in a Word
+ * field or a linked control, which Word may overwrite.
+ */
+export type DocxLayout = { kept: boolean; notes: string[] };
+
 export const EDITABLE_MEDIA_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.oasis.opendocument.text",
@@ -89,18 +96,33 @@ export class LocalOfficeEditor {
     delimiter?: string,
     track?: TrackChanges
   ): Promise<Buffer> {
-    if (!(format in FORMAT_MEDIA_TYPE)) throw new Error("OFFICE_EDIT_FORMAT_UNSUPPORTED");
-    if (format === "pdf" && model.kind !== "document") throw new Error("OFFICE_EDIT_FORMAT_UNSUPPORTED");
-    return await this.run(
-      ["write"],
-      Buffer.from(
-        JSON.stringify({ format, model, ...(delimiter ? { delimiter } : {}), ...(track && format === "docx" ? { track } : {}) }),
-        "utf8"
-      )
-    );
+    return (await this.render(format, model, { delimiter, track })).data;
   }
 
-  private run(args: string[], input: Uint8Array): Promise<Buffer> {
+  /** As write; with `source` (the edited DOCX) the edit goes into that file. */
+  async render(
+    format: EditableFormat,
+    model: EditableModel,
+    options: { delimiter?: string | undefined; track?: TrackChanges | undefined; source?: Uint8Array | undefined } = {}
+  ): Promise<{ data: Buffer; layout?: DocxLayout }> {
+    const { delimiter, track, source } = options;
+    if (!(format in FORMAT_MEDIA_TYPE)) throw new Error("OFFICE_EDIT_FORMAT_UNSUPPORTED");
+    if (format === "pdf" && model.kind !== "document") throw new Error("OFFICE_EDIT_FORMAT_UNSUPPORTED");
+    const into = source && format === "docx" && model.kind === "document" ? { source: Buffer.from(source).toString("base64") } : {};
+    let said = "";
+    const data = await this.run(
+      ["write"],
+      Buffer.from(
+        JSON.stringify({ format, model, ...(delimiter ? { delimiter } : {}), ...(track && format === "docx" ? { track } : {}), ...into }),
+        "utf8"
+      ),
+      (stderr) => (said = stderr)
+    );
+    const notes = [...said.matchAll(/^OFFICE_EDIT_NOTE:([A-Z_:]+)\s*$/gmu)].map((match) => match[1]!);
+    return "source" in into ? { data, layout: { kept: notes.includes("KEPT"), notes: notes.filter((note) => note !== "KEPT") } } : { data };
+  }
+
+  private run(args: string[], input: Uint8Array, notes?: (stderr: string) => void): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const child = spawn(this.python, ["-X", "utf8", this.workerPath, ...args], {
         windowsHide: true,
@@ -129,9 +151,13 @@ export class LocalOfficeEditor {
         clearTimeout(timer);
         reject(error);
       });
-      child.once("exit", (code) => {
+      // "close", not "exit": the output and the notes are read whole.
+      child.once("close", (code) => {
         clearTimeout(timer);
-        if (code === 0) resolve(Buffer.concat(chunks));
+        if (code === 0) {
+          notes?.(stderr);
+          resolve(Buffer.concat(chunks));
+        }
         else {
           const reason = /OFFICE_EDIT_[A-Z_:a-zA-Z]+|SPREADSHEET_[A-Z_]+/.exec(stderr)?.[0];
           reject(new Error(reason ?? `OFFICE_EDIT_FAILED:${code}`));

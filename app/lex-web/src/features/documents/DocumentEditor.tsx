@@ -99,7 +99,7 @@ export function DocumentEditor(props: {
   format: "docx" | "odt";
   blocks: EditableBlock[];
   readOnly: boolean;
-  onSave: (filename: string, format: "docx" | "odt" | "pdf", blocks: EditableBlock[], options: { trackChanges?: boolean }) => Promise<void>;
+  onSave: (filename: string, format: "docx" | "odt" | "pdf", blocks: EditableBlock[], options: { trackChanges?: boolean }) => Promise<string>;
   // Other uses of the edited text (e.g. a pleading's draft in its pipeline); each
   // resolves to the status shown to the user.
   extraActions?: Array<{ label: string; title?: string; run: (blocks: EditableBlock[]) => Promise<string> }>;
@@ -136,9 +136,9 @@ export function DocumentEditor(props: {
     setSaving(true);
     setStatus("");
     try {
-      await props.onSave(name, format, blocksFromDom(target as unknown as NodeLike), { trackChanges: trackChanges && format === "docx" });
+      const note = await props.onSave(name, format, blocksFromDom(target as unknown as NodeLike), { trackChanges: trackChanges && format === "docx" });
       setDirty(false);
-      setStatus(t("Zapisano jako „{name}”. Oryginał pozostaje bez zmian.", { name: name }));
+      setStatus([t("Zapisano jako „{name}”. Oryginał pozostaje bez zmian.", { name: name }), note].filter(Boolean).join(" "));
       setSaveAs(editedFilename(name));
     } catch (failure) {
       setStatus(t("Nie udało się zapisać: {failure}", { failure: failure instanceof Error ? failure.message : String(failure) }));
@@ -148,6 +148,8 @@ export function DocumentEditor(props: {
   }
 
   const editing = mode === "edit" && !props.readOnly;
+  // A DOCX saved as DOCX: the runtime rewrites only the changed words of the opened file.
+  const keepsLayout = props.format === "docx" && format === "docx";
 
   return (
     <section className="text-editor editor-workbench office-editor" aria-label={t("Dokument tekstowy")}>
@@ -179,9 +181,13 @@ export function DocumentEditor(props: {
       ) : null}
       {editing ? (
         <p className="office-editor-note">
-          {t("Zapis tworzy nowy plik w uproszczonym układzie; oryginał pozostaje bez zmian.")}
+          {keepsLayout
+            ? t("Zapis tworzy nowy plik: zmieniają się w nim tylko poprawione słowa, a układ zostaje. Oryginał pozostaje bez zmian.")
+            : t("Zapis tworzy nowy plik w uproszczonym układzie; oryginał pozostaje bez zmian.")}
           <InfoTip>
-            {t("Zostają akapity, nagłówki, listy, tabele, pogrubienie, kursywa i podkreślenie. Style, nagłówki i stopki strony, komentarze oraz wcześniejsze śledzone zmiany nie są przenoszone. „Śledź zmiany” (DOCX) zapisuje Twoje poprawki jako śledzone zmiany Worda, z Tobą jako autorem. PDF to wersja do wysłania lub druku.")}
+            {keepsLayout
+              ? t("Style, nagłówki i stopki strony, przypisy, komentarze, obrazy i wcześniejsze śledzone zmiany zostają w pliku. „Śledź zmiany” zapisuje Twoje poprawki jako śledzone zmiany Worda, z Tobą jako autorem. Zapis jako ODT lub PDF upraszcza układ.")
+              : t("Zostają akapity, nagłówki, listy, tabele, pogrubienie, kursywa i podkreślenie. Style, nagłówki i stopki strony, komentarze oraz wcześniejsze śledzone zmiany nie są przenoszone. „Śledź zmiany” (DOCX) zapisuje Twoje poprawki jako śledzone zmiany Worda, z Tobą jako autorem. PDF to wersja do wysłania lub druku.")}
           </InfoTip>
         </p>
       ) : null}

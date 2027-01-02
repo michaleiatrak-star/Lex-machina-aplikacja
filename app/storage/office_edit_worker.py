@@ -21,6 +21,10 @@ underline, lists and tables survive; page headers/footers, company styles,
 comments and tracked changes do not. Originals are never modified - the
 caller stores the result as a new file.
 
+DOCX with "source" (the edited file, base64): the edit goes into that file and only
+the changed words are rewritten (docx_in_place.py); stderr says KEPT, or SIMPLIFIED
+and why when the simplified file had to be written instead.
+
 DOCX with "track": {"baseline": <document model>, "author": str, "date": ISO}:
 the differences from the baseline are written as Word tracked changes (w:ins,
 w:del, w:rPrChange) of that author, word by word inside a changed paragraph.
@@ -30,6 +34,7 @@ Format "pdf": the document model as an A4 PDF (PyMuPDF Story, fonts embedded).
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import difflib
 import io
@@ -58,6 +63,7 @@ from legal_document_worker import (  # noqa: E402
     ODT_STYLES,
     zip_bytes,
 )
+from docx_in_place import CannotPatch, patch_docx  # noqa: E402
 from spreadsheet_extract_worker import (  # noqa: E402
     NS_MAIN,
     decode_delimited,
@@ -147,7 +153,11 @@ RAISED = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 def docx_paragraph_runs(paragraph) -> list[dict]:
     runs: list[dict] = []
+    # Deleted or moved away in an earlier tracked change: its tabs and breaks are not text either.
+    gone = {run for name in ("del", "moveFrom") for node in paragraph.iter(W + name) for run in node.iter(W + "r")}
     for run in paragraph.iter(W + "r"):
+        if run in gone:
+            continue
         props = run.find(W + "rPr")
         b = i = u = False
         if props is not None:
@@ -449,6 +459,32 @@ DOCX_LIST_NUMBERING = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </w:numbering>"""
 
 
+def plain_table(rows: list[list[str]]) -> str:
+    out = []
+    for row in rows:
+        cells = "".join(
+            '<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>%s</w:tc>'
+            % "".join("<w:p>%s</w:p>" % docx_runs_xml([{"text": line}]) for line in (str(cell).split("\n") or [""]))
+            for cell in row
+        )
+        out.append("<w:tr>%s</w:tr>" % cells)
+    return "<w:tbl>%s%s%s</w:tbl>" % (TABLE_PROPS, table_grid(max([len(row) for row in rows] or [1])), "".join(out))
+
+
+def docx_write_into(data: bytes, model: dict, track: dict | None) -> bytes | None:
+    """The edit in the original file (docx_in_place); None and a reason on stderr when it cannot be exact."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            validate_archive(zf)
+        tracker = Tracker(track.get("author", ""), track.get("date", "")) if track else None
+        output, notes = patch_docx(data, docx_read(data), model, tracker, DocxTools)
+        sys.stderr.write("".join("OFFICE_EDIT_NOTE:%s\n" % note for note in ["KEPT", *notes]))
+        return output
+    except CannotPatch as reason:
+        sys.stderr.write("OFFICE_EDIT_NOTE:SIMPLIFIED:%s\n" % reason)
+        return None
+
+
 def docx_write(model: dict, track: dict | None = None) -> bytes:
     body = []
     ordered_lists = 0
@@ -469,16 +505,7 @@ def docx_write(model: dict, track: dict | None = None) -> bytes:
                 num = 2 if ordered else 1
                 body.append('<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="%d"/></w:numPr></w:pPr>%s</w:p>' % (num, docx_runs_xml(item)))
         elif kind == "table":
-            rows = []
-            for row in block.get("rows") or []:
-                cells = "".join(
-                    '<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>%s</w:tc>'
-                    % "".join("<w:p>%s</w:p>" % docx_runs_xml([{"text": line}]) for line in (str(cell).split("\n") or [""]))
-                    for cell in row
-                )
-                rows.append("<w:tr>%s</w:tr>" % cells)
-            columns = max([len(row) for row in block.get("rows") or []] or [1])
-            body.append("<w:tbl>%s%s%s</w:tbl>" % (TABLE_PROPS, table_grid(columns), "".join(rows)))
+            body.append(plain_table(block.get("rows") or []))
     sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>'
     document = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -714,6 +741,13 @@ def tracked_body(baseline: dict, model: dict, tracker: Tracker) -> str:
             else:
                 emit(None, right.pop(0))
     return "".join(body)
+
+
+class DocxTools:
+    """The rules of pairing and the tables shared with the writer into the original (docx_in_place)."""
+
+    units, unit_text, similar = staticmethod(units), staticmethod(unit_text), staticmethod(similar)
+    merged_opcodes, tracked_table, plain_table, read = staticmethod(merged_opcodes), staticmethod(tracked_table), staticmethod(plain_table), staticmethod(docx_read)
 
 
 # --- PDF ------------------------------------------------------------------------
@@ -1023,7 +1057,11 @@ def main() -> None:
         model = request.get("model") or {}
         if fmt == "docx":
             track = request.get("track")
-            output = docx_write(model, track if isinstance(track, dict) else None)
+            track = track if isinstance(track, dict) else None
+            source = request.get("source")
+            output = docx_write_into(base64.b64decode(source), model, track) if isinstance(source, str) else None
+            if output is None:
+                output = docx_write(model, track)
         elif fmt == "pdf":
             output = pdf_write(model)
         elif fmt == "odt":

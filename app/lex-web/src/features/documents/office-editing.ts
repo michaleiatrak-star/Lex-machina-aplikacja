@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type {
   EditableBlock,
   EditableFormat,
@@ -195,6 +196,16 @@ export function trimRows(rows: string[][]): string[][] {
   let last = trimmed.length;
   while (last > 0 && trimmed[last - 1]!.length === 0) last -= 1;
   return trimmed.slice(0, last);
+}
+
+/** What the user is told about the layout of a saved DOCX (the runtime's DocxLayout); "" when there is nothing to tell. */
+export function layoutNote(layout: readonly string[]): string {
+  if (!layout.length) return "";
+  if (!layout.includes("KEPT")) return t("Tej zmiany nie dało się wpisać w układ oryginału, więc plik ma układ uproszczony: bez nagłówków i stopek strony, stylów i komentarzy.");
+  return [
+    t("Układ dokumentu został zachowany."),
+    ...(layout.includes("FIELD") || layout.includes("BOUND") ? [t("Zmieniony tekst jest w polu Worda, które Word może nadpisać przy odświeżeniu pól: sprawdź go przed wysłaniem.")] : [])
+  ].join(" ");
 }
 
 export function withExtension(filename: string, format: EditableFormat): string {
