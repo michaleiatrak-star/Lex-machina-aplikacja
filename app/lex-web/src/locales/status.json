@@ -565,13 +565,13 @@
   },
   {
    "component": "AnswerScopeField",
-   "translatable": 9,
+   "translatable": 12,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 0,
     "da": 0,
     "de": 0,
-    "en": 9,
+    "en": 12,
     "es": 0,
     "et": 0,
     "fi": 0,

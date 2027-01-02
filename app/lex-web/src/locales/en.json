@@ -4302,5 +4302,8 @@
  "Włącz kopię": "Turn backups on",
  "Odtwórz z kopii": "Restore from a backup",
  "Na dysku komputera zabrakło miejsca. Zwolnij kilka gigabajtów i ponów wiadomość; dotychczasowa praca jest zapisana.": "The computer has run out of disk space. Free a few gigabytes and send the message again; the work so far is saved.",
- "Komputerowi zabrakło pamięci. Zamknij inne programy i ponów wiadomość; dotychczasowa praca jest zapisana.": "The computer has run out of memory. Close other programs and send the message again; the work so far is saved."
+ "Komputerowi zabrakło pamięci. Zamknij inne programy i ponów wiadomość; dotychczasowa praca jest zapisana.": "The computer has run out of memory. Close other programs and send the message again; the work so far is saved.",
+ "w naszych próbach ok. {minutes} min i {tokens} tokenów": "about {minutes} min and {tokens} tokens in our trials",
+ "Całe pismo zajmuje w naszych próbach od ok. 40 minut i 18 mln tokenów (mała sprawa) do ok. 80 minut i 40 mln tokenów (duża).": "In our trials a whole pleading takes from about 40 minutes and 18 million tokens (a small case) to about 80 minutes and 40 million tokens (a large one).",
+ "Całe pismo to kilkadziesiąt kroków modelu: zwykle od 40 minut wzwyż.": "A whole pleading is dozens of model steps: usually 40 minutes or more."
 }

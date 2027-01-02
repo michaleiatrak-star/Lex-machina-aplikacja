@@ -49,7 +49,7 @@ import { CaseContactsCard } from "../cases/CaseContactsCard.js";
 import { ProvisionPreview } from "../library/ProvisionPreview.js";
 import { CaseLawPreview, attributedSentence, caseLawDocument, caseLawReferences, isCaseLawSource } from "../library/CaseLawPreview.js";
 import { MandatoryPathDetails } from "./MandatoryPathDetails.js";
-import { AnswerScopeField, loadScopeChoice, saveScopeChoice, type ScopeChoice } from "./AnswerScopeField.js";
+import { AnswerScopeField, loadScopeChoice, pleadingEstimate, saveScopeChoice, type ScopeChoice } from "./AnswerScopeField.js";
 import { ComposerFoldButton, useComposerFold } from "./ComposerFold.js";
 import { hasNewFile, ReadyFiles, readyFiles } from "./ReadyFiles.js";
 import { latestPath, pagesSentLabel, PathStepRegister } from "./PathStepRegister.js";
@@ -8127,6 +8127,7 @@ export default function MatterChatApp({
                             : t("Etapy: rama, projekt, weryfikacja. Plik .docx powstaje sam (szkic po projekcie, gotowe pismo po weryfikacji); dokumenty sprawy i materiały kancelarii są dostępne w każdym etapie.")}
                         </InfoTip>
                       </strong>
+                      <small>{pleadingEstimate(runtimeProvider)}</small>
                       <div className="chat-contract-mode-options">
                         {workflowRecoveryRequest.recovery.acceptOnly ? (
                           <Button variant="primary"
