@@ -1763,6 +1763,10 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/api/rag-location/pending/caseLaw" | "/api/rag-location/pending/coreLaw" => method == "DELETE",
         // Choosing the new place of the RAG: directories listed by the runtime (no system dialog).
         "/api/rag-location/browse" => method == "POST",
+        // Kopia zapasowa danych kancelarii: folder i hasło, kopia teraz, odtworzenie przy następnym uruchomieniu.
+        "/api/backup" => matches!(method, "GET" | "PUT"),
+        "/api/backup/run" | "/api/backup/files" => method == "POST",
+        "/api/backup/restore" => matches!(method, "POST" | "DELETE"),
         // Deleting the old directory after a copy, once checked against the place in use.
         "/api/rag-location/remove-old" => method == "POST",
         "/api/case-law/semantic" => method == "GET",
@@ -1993,7 +1997,7 @@ fn proxy_read_timeout(request: &Request<Vec<u8>>) -> Duration {
     // are compressed before the first byte, longer than the default 120 s; loading one is as long.
     if (method == "GET" && path == "/api/case-law/export")
         || (method == "POST"
-            && matches!(path, "/api/case-law/export-to-file" | "/api/case-law/import" | "/api/downloads/save-as"))
+            && matches!(path, "/api/case-law/export-to-file" | "/api/case-law/import" | "/api/downloads/save-as" | "/api/backup/run" | "/api/backup/restore"))
     {
         return Duration::from_secs(CASE_LAW_PACKAGE_PROXY_READ_TIMEOUT_SECS);
     }
@@ -2570,6 +2574,10 @@ mod tests {
         assert!(route_allowed("POST", "/api/rag-location/browse"));
         assert!(!route_allowed("GET", "/api/rag-location/browse"));
         assert!(route_allowed("POST", "/api/rag-location/remove-old"));
+        assert!(route_allowed("PUT", "/api/backup"));
+        assert!(route_allowed("POST", "/api/backup/run"));
+        assert!(route_allowed("DELETE", "/api/backup/restore"));
+        assert!(!route_allowed("DELETE", "/api/backup"));
         assert!(!route_allowed("DELETE", "/api/rag-location/remove-old"));
         assert!(route_allowed("GET", "/api/developer/bielik-training"));
         assert!(route_allowed("GET", "/api/developer/bielik-training/weights"));

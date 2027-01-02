@@ -749,3 +749,17 @@ li.anomaly-error > strong {
 .letter-sender-template {
   margin: 6px 0;
 }
+
+.backup-files {
+  display: grid;
+  gap: var(--lx-space-1);
+  max-height: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.backup-files small {
+  color: var(--lm-t3);
+}

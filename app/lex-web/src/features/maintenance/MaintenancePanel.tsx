@@ -37,6 +37,7 @@ import { JurisdictionSection } from "../settings/JurisdictionSection.js";
 import { LegiIndexSection } from "../settings/LegiIndexSection.js";
 import { CoreLawUpdatesSection } from "../settings/CoreLawUpdatesSection.js";
 import { RagLocationSection } from "../settings/RagLocationSection.js";
+import { BackupSection } from "../settings/BackupSection.js";
 import { DedupSection } from "../settings/DedupSection.js";
 import { BielikTrainingSection } from "../settings/BielikTrainingSection.js";
 import { RoutingModeSection } from "../settings/RoutingModeSection.js";
@@ -261,7 +262,8 @@ export function MaintenancePanel({
   // Przeglądarka (także dostęp do serwera): bez aktualizacji programu; administrator
   // zarządza tu bazą orzeczeń i wyszukiwarką, które działają po stronie serwera.
   // The case-law library and the web search are in Ustawienia > Integracje i konektory.
-  if (!desktop) return null;
+  // In the browser (server mode) the application is maintained on the server; the copy of its data is set here as well.
+  if (!desktop) return user.appRole === "ADMIN" ? <div className="maintenance-panel maintenance-panel-embedded"><BackupSection /></div> : null;
 
   if (minimized && !embedded) {
     return (
@@ -489,6 +491,7 @@ export function MaintenancePanel({
         <Fragment key={sectionsEpoch}>
         <CoreLawUpdatesSection user={user} />
 
+        {user.appRole === "ADMIN" ? <BackupSection /> : null}
         {user.appRole === "ADMIN" ? <RagLocationSection developer={developer} /> : null}
         <DedupSection admin={user.appRole === "ADMIN"} />
         {user.appRole === "ADMIN" ? <RoutingModeSection /> : null}

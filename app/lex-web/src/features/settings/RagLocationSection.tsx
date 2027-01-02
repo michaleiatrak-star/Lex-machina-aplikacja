@@ -41,7 +41,7 @@ function errorText(failure: unknown): string {
   return ERRORS[name!] ? t(ERRORS[name!]!, { file: detail }) : code;
 }
 
-function size(bytes: number): string {
+export function size(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
   return `${Math.round(bytes / 1024)} KB`;
@@ -56,7 +56,7 @@ function joinPath(dir: string, name: string): string {
  * Folders on the computer that runs the runtime (the server's, in server mode): the app has no
  * system folder dialog, so the user walks the directories here and picks one.
  */
-function FolderPicker({ start, onPick, onClose }: { start: string; onPick: (path: string) => void; onClose: () => void }) {
+export function FolderPicker({ start, onPick, onClose }: { start: string; onPick: (path: string) => void; onClose: () => void }) {
   const [listing, setListing] = useState<RagDirectoryListing | null>(null);
   const [failure, setFailure] = useState("");
   const open = (dir: string | null) => browseRagDirectories(dir).then((next) => { setListing(next); setFailure(""); }).catch((error) => setFailure(errorText(error)));

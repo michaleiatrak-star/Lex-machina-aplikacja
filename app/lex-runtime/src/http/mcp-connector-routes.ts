@@ -70,7 +70,7 @@ import { nationalLawStore } from "../national-rag/index.js";
 import { activeCountry, activeJurisdictionPack, COMPONENT_LABELS, jurisdictionStatus, listJurisdictions, setActiveCountry, setActiveJurisdictionPack } from "../jurisdiction.js";
 import { ELI_COUNTRIES, LEGAL_FAMILY_LABELS } from "../eli/eli-countries.js";
 
-function requireAdmin(
+export function requireAdmin(
   req: Request,
   res: Response,
   authService: AuthService

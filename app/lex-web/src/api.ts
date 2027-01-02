@@ -5694,6 +5694,22 @@ export type RagLocationStatus = {
   training?: RagPlace;
   lastResult: { at: string; kind: RagKind; ok: boolean; detail: string } | null;
 };
+export type BackupStatus = {
+  configured: boolean; folder: string; daily: boolean; keep: number;
+  lastAt: string | null; lastSize: number; lastFiles: number; lastError: string | null;
+  running: boolean; restoreReady: boolean;
+};
+export type BackupFile = { file: string; name: string; size: number; createdAt: string; version: string };
+
+export const getBackupStatus = (): Promise<BackupStatus> => json("/api/backup");
+export const saveBackupSettings = (input: { folder: string; password?: string; daily: boolean; keep: number }): Promise<BackupStatus> =>
+  json("/api/backup", { method: "PUT", body: JSON.stringify(input) });
+export const runBackup = (): Promise<BackupStatus> => json("/api/backup/run", { method: "POST" });
+export const listBackupFiles = (folder: string): Promise<{ files: BackupFile[] }> => json("/api/backup/files", { method: "POST", body: JSON.stringify({ folder }) });
+export const prepareBackupRestore = (file: string, password: string): Promise<{ createdAt: string; files: number; status: BackupStatus }> =>
+  json("/api/backup/restore", { method: "POST", body: JSON.stringify({ file, password }) });
+export const cancelBackupRestore = (): Promise<BackupStatus> => json("/api/backup/restore", { method: "DELETE" });
+
 export function getRagLocation(): Promise<RagLocationStatus> {
   return json("/api/rag-location");
 }

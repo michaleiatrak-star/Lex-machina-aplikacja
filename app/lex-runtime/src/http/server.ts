@@ -59,6 +59,8 @@ import { AnomalyJournal, withAnomalyJournal } from "../anomaly-journal.js";
 import { registerCoreLawRoutes } from "./core-law-routes.js";
 import { LawHistory, lawHistory, setLawHistory } from "../law-history.js";
 import { registerMcpConnectorRoutes } from "./mcp-connector-routes.js";
+import { registerBackupRoutes } from "./backup-routes.js";
+import { applyPendingRestore, DataBackupService } from "../data-backup.js";
 import { registerInvoiceRoutes } from "./invoice-routes.js";
 import { registerWidgetRoutes } from "./widget-routes.js";
 import { WidgetFrameStore } from "../widget-runtime.js";
@@ -479,6 +481,9 @@ export async function startLocalServer(options?: {
 
   const caseFileStore =
     new LocalCaseFileStore();
+  // A copy chosen in Settings takes the data's place here, before any store opens it.
+  const replacedData = applyPendingRestore(caseFileStore.rootDir);
+  if (replacedData) console.log(`DATA_RESTORED:previous=${replacedData}`);
   // Decisions downloaded once (verification, preview): quotes are marked on this copy.
   configureCaseLawStore(path.join(caseFileStore.rootDir, "case-law"));
   configurePdfTextCache(path.join(caseFileStore.rootDir, "eli-pdf-text"));
@@ -1293,6 +1298,9 @@ export async function startLocalServer(options?: {
         )
     }
   );
+  const dataBackup = new DataBackupService(caseFileStore.rootDir);
+  dataBackup.start();
+  registerBackupRoutes(app, { authService, backup: dataBackup, root: caseFileStore.rootDir });
   registerWidgetRoutes(app, { authService, frames: new WidgetFrameStore() });
   registerInvoiceRoutes(app, {
     authService,
