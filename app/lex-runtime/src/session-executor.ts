@@ -18,6 +18,7 @@ import { ChatTurnJournal, errorCode, modelKindOf, PhaseClock, type ChatTurnRecor
 import type { LlmImage } from "./providers/types.js";
 import { directImageNote, type DirectImage } from "./direct-images.js";
 import { todayWarsaw, withToday } from "./warsaw-date.js";
+import { workflowMatterDomain } from "./workflow-domain.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
 import { detectHealthData } from "./privacy/health-data.js";
 import { NON_BLOCKING_QUESTION, WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
@@ -4511,7 +4512,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       // to the act the question cites, then to a routing phrase. A domain the user picked
       // (a DR in the selection, or the domain allow-list) stays.
       const mechanical = mechanicalTurn(request) && !mechanicalEnvelope.manualSkills.some((name) => isDomainSkill(name));
-      if (!mechanical && (!request.modelSelectsSkills || !workflowContext)) return request.primarySkill;
+      // A domain the user picked stays; the chat's own guess does not name the matter of a workflow either.
+      const picked = mechanicalEnvelope.manualSkills.some((name) => isDomainSkill(name)) || mechanicalEnvelope.domainRestrictionActive;
+      if (!mechanical && (!workflowContext || (!request.modelSelectsSkills && picked))) return request.primarySkill;
       // An act the matter cites ("art. 233 k.p.c." in the appeal), then a routing phrase of
       // the matter or of its thread; two shared words of an act-map row ("wyrok", "apelacja")
       // do not name the domain of a whole workflow.
@@ -4575,7 +4578,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           request.primarySkill
         );
       }
-      return cited ?? phrased(caseText) ?? phrased(threadUserText(request.query)) ?? (headings ? phrased(headings) : undefined) ?? citedInDocuments ?? procedural ?? request.primarySkill;
+      return cited ?? workflowMatterDomain(this.registry, this.flashRoutes(), questionText, headings) ?? citedInDocuments ?? phrased(caseText) ?? procedural ?? request.primarySkill;
     };
     // MAPA-AKTOW resolved mechanically (Dz.U. number, article of a code, act or scope
     // named): those modules are loaded and required; the hint below covers the rest.

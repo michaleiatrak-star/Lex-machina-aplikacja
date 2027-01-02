@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { claudeCachedInput, resetCaseSections } from "../src/providers/account-session.js";
+import { asAlreadySent, claudeCachedInput, claudeStableSystem, resetCaseSections } from "../src/providers/account-session.js";
 
 const rules = `# SKILLE SPRAWY\n${"zasada ".repeat(700)}`;
 const module = `# MODUŁ KC\n${"art. 647 KC ".repeat(80)}`;
@@ -58,7 +58,7 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
   it("wcześniejsza odpowiedź z nowym symbolem nazwy nie przenosi działu na koniec rozmowy", () => {
     const answer = (town: string) => [`Użytkownik: pozew`, `Asystent: projekt\n${"teza\n".repeat(20)}siedziba w ${town}\n${"dowód\n".repeat(20)}`];
     blocks(turn(1), [module]);
-    blocks([...turn(1), ...answer("Poznaniu")], [module]);
+    blocks([...turn(1), ...answer("ul. Długiej 5")], [module]);
     // The town got its symbol after the step: the turn is the same one, so the module stays behind it.
     const next = blocks([...turn(1), ...answer("[PII:ADDRESS:0004]"), ...turn(3)], [module]);
     const at = next.findIndex((item) => item.text.includes("# MODUŁ KC"));
@@ -175,5 +175,31 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
     expect(at).toBeGreaterThanOrEqual(0);
     expect(at).toBeLessThan(texts(second.stdin).findIndex((text) => text.includes("Asystent: plan")));
     expect(later("", "Sprawdź termin apelacji.").system).toContain("# SKILL: b");
+  });
+
+  it("nowe ustalenie dopisane do listy nie zmienia wcześniejszych", () => {
+    const report = (n: number) => `## CP-${n} (etap W3)\n${`wniosek ${n} `.repeat(200)}`;
+    const ask = (reports: string[]) =>
+      JSON.parse(claudeCachedInput(prompt(["# STAN\nkrok"]), [], `INSTRUKCJE\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n# USTALENIA\n\n${reports.join("\n\n")}\n[/LEX_CASE_FINDINGS]`, "sprawa-5").stdin).message.content as Array<{ text: string; cache_control?: unknown }>;
+    const first = ask([report(1)]);
+    const second = ask([report(1), report(2)]);
+    const marked = first.findIndex((item) => item.cache_control);
+    expect(first[marked]!.text).toContain("wniosek 1");
+    expect(second.slice(0, marked + 1).map((item) => item.text)).toEqual(first.slice(0, marked + 1).map((item) => item.text));
+    expect(second.map((item) => item.text).join("\n").match(/\[\/LEX_CASE_FINDINGS\]/gu)).toHaveLength(1);
+  });
+
+  it("rozmowa po streszczeniu idzie turami, nie w treści pytania", () => {
+    const query = "[Streszczenie wcześniejszej części rozmowy (10 wiadomości), zapisane w sprawie:]\n## Fakty\n- fakt\n\nUżytkownik: tak\n\nAsystent: projekt pozwu\n\nUżytkownik: dalej";
+    const split = claudeStableSystem({ model: "m", systemPrompt: "x".repeat(5_000) + "krok", systemPromptCachePrefix: 5_000, messages: [{ role: "user", content: query }] } as never);
+    expect(split.stable).toContain("projekt pozwu");
+    expect(split.params.messages.at(-1)!.content).toBe("Użytkownik: dalej");
+  });
+
+  it("samo miasto uznane później za adres nie zmienia wysłanej już tury; ulica, numer i nazwisko zmieniają", () => {
+    const now = "Asystent: sąd okręgowy, [PII:ADDRESS:0001]. Powód [PII:PERSON:0002] mieszka w [PII:ADDRESS:0001|LOC].";
+    const sent = "Asystent: sąd okręgowy, Elbląg. Powód [PII:PERSON:0002] mieszka w Nowym Targu.";
+    expect(asAlreadySent(now, sent)).toBe(sent);
+    for (const other of [sent.replace("Elbląg", "ul. Długa 5"), sent.replace("[PII:PERSON:0002]", "Jan Nowak"), sent.replace("okręgowy", "rejonowy"), undefined]) expect(asAlreadySent(now, other)).toBe(now);
   });
 });

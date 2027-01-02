@@ -36,9 +36,10 @@ function byUse(a: KnowledgeMapAct, b: KnowledgeMapAct): number {
 
 // The list stands before the conversation in the cached prompt, and on a new installation acts arrive in the
 // background for hours: each one changed the list and the follow-up wrote everything after it anew (26 thousand
-// tokens, live 2026-12-29). Held while messages keep coming within the cache's life, an hour at most.
-const HELD_IDLE_MS = 6 * 60_000;
-const HELD_MOST_MS = 60 * 60_000;
+// tokens, live 2026-12-29). Held while messages keep coming within the life of a long work's cache (an hour: a step
+// that wrote for seven minutes lost the list, 2027-01-01), a working day at most.
+const HELD_IDLE_MS = 60 * 60_000;
+const HELD_MOST_MS = 12 * 60 * 60_000;
 const held = new Map<string, { lines: string[]; since: number; used: number }>();
 export function heldLines(key: string, lines: string[], now = Date.now()): string[] {
   const before = held.get(key);

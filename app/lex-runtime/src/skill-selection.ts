@@ -828,10 +828,13 @@ export function resolveAdditionalSkills(
     );
     // A correction of the letter adds no domain of its own: the message it corrects names it.
     const matterTurn = amendsDocument(currentTurn) ? earlierUserTurns(query).find((earlier, index, all) => index === all.length - 1 || !amendsDocument(earlier)) ?? currentTurn : currentTurn;
-    const flashDomains = flashRows.length
-      ? rankDomains(registry, flashRows, matterTurn).map((domain) => domain.skill)
-      : [];
-    const rankedDomains = flashDomains.length
+    const flashRanked = flashRows.length ? rankDomains(registry, flashRows, matterTurn) : [];
+    // An instruction to an execution skill ("przygotuj plik, pozwu nie podpisuje pełnomocnik") shares words with rows
+    // of the act maps (accounting, poaching): those name no second matter of the work (two suits, 2027-01-01).
+    const flashDomains = flashRanked
+      .filter((domain) => !executionSkills.size || domain.strong || !domain.matched.every((phrase) => phrase.startsWith("mapa aktów:")))
+      .map((domain) => domain.skill);
+    const rankedDomains = flashRanked.length
       ? flashDomains
           .filter((name) => name !== primarySkill && domainAllowed(name))
           .slice(0, 3)
