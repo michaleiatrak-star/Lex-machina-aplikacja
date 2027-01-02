@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { personPart } from "../src/privacy/generic-words.js";
 import { wholeFirmName } from "../src/privacy/firm-names.js";
 import { LocalPolishPseudonymizer, PseudonymizationVault } from "../src/privacy/pseudonymizer.js";
 
@@ -15,5 +16,16 @@ describe("a firm's name with the trade it begins with", () => {
     expect(whole && text.slice(whole.start, whole.end)).toBe("Poradni Zdrowia Psychicznego Spokojny Dąb");
     const office = "w Ośrodku Pomocy Społecznej Wrzos";
     expect(wholeFirmName(office, { start: office.indexOf("Wrzos"), end: office.length })).toBeUndefined();
+  });
+});
+
+describe("the official journal is no person", () => {
+  it("also where the recognizer takes its abbreviation for a name", () => {
+    for (const text of ["w sześciu miejscach skrót Dz. U. stał osobno", "(Dz. U. z 2025 r. poz. 1228)"]) {
+      const start = text.indexOf("Dz.");
+      expect(personPart(text, { start, end: start + 6, value: "Dz. U." })).toBeNull();
+    }
+    expect(personPart("M. P. z 2025 r. poz. 55", { start: 0, end: 5, value: "M. P." })).toBeNull();
+    expect(personPart("świadek M. P. zeznał", { start: 8, end: 13, value: "M. P." })).not.toBeNull();
   });
 });

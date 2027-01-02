@@ -133,6 +133,8 @@ function isLetteredHeading(text: string, span: { start: number; value: string })
  * Kowalski") is cut off: the span of the name. Otherwise the span unchanged.
  */
 export function personPart<T extends { start: number; end: number; value: string }>(text: string, span: T): T | null {
+  // "Dz." is no initial: the journal's name taken for a person once was masked in every publication of the letter.
+  if (/^\(?Dz\.?\s*U(?:rz)?\.?$/u.test(span.value.trim()) || (/^M\.\s*P\.?$/u.test(span.value.trim()) && /^\s*(?:z\s*(?:\d{4}|dnia)|\d{4}|Nr|poz)/iu.test(text.slice(span.end, span.end + 12)))) return null;
   if (isNumberedUnit(span.value) || /^(?:S\.\s?A|S\.\s?K\.\s?A|P\.\s?S\.\s?A)\.?$/u.test(span.value.trim()) || isLetteredHeading(text, span)) return null;
   const words = genericWords();
   const tokens = [...span.value.matchAll(WORD)];
