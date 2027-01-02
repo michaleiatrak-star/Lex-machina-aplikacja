@@ -80,6 +80,38 @@ export function isNumberedHeading(text: string, span: { start: number; value: st
 }
 
 /**
+ * "Szkoda nr SPT/2024/90311", a heading "ZGŁOSZENIE SZKODY I DECYZJA": a word this text also writes with a
+ * small letter, with its number or in a heading in capitals, and never after a given name or "pan".
+ * Trial of 2027-01-02: every "Szkoda" of an insurer's letters was a person.
+ */
+function isCommonNounHere(text: string, span: { start: number; end: number; value: string }): boolean {
+  if (!/^\p{Lu}[\p{L}]{3,}$/u.test(span.value)) return false;
+  const numbered = /^\s+(?:nr|numer)\.?\s*:?\s*(?=\S*\d)[\p{Lu}\d]/iu.test(text.slice(span.end, span.end + 40));
+  const line = text.slice(text.lastIndexOf("\n", span.start - 1) + 1, (text.indexOf("\n", span.end) + 1 || text.length + 1) - 1);
+  const heading = !/\p{Ll}/u.test(line) && (line.match(/\p{L}{2,}/gu) ?? []).length >= 2;
+  if (!numbered && !heading) return false;
+  const stem = span.value.toLocaleLowerCase("pl").replace(/[aeiouyąęó]$/u, "");
+  const ending = "(?:a|y|i|ie|zie|ę|ą|o|u|em|om|ami|ach)?(?![\\p{L}])";
+  const capital = `${stem[0]!.toLocaleUpperCase("pl")}${stem.slice(1)}`;
+  if (!new RegExp(`(?<![\\p{L}])${stem}${ending}`, "u").test(text)) return false;
+  return !new RegExp(`(?:\\p{Lu}\\p{Ll}+|\\p{Lu}\\.|(?<!\\p{L})(?:p\\.|pan\\p{L}{0,2}))[^\\S\\n]+${capital}${ending}`, "u").test(text);
+}
+
+/**
+ * "Towarzystwo Ubezpieczeń S.A.⏎Szkoda nr ...", "... S.A.⏎Szczecin, piątek 10 stycznia": the legal form of the
+ * line above is not a person's two initials. The word below alone, or null for a thing with its number and for
+ * the place of a date line (trial of 2027-01-02).
+ */
+export function belowLegalForm<T extends { start: number; end: number; value: string }>(text: string, span: T): T | null {
+  const form = /^S\.\s?A\.\s*\n\s*/u.exec(span.value)?.[0];
+  if (!form || !/\p{L}[”"]?[^\S\n]+$/u.test(text.slice(Math.max(0, span.start - 4), span.start))) return span;
+  const rest = { ...span, start: span.start + form.length, value: span.value.slice(form.length) };
+  const alone = !/\s/u.test(rest.value.trim());
+  const after = text.slice(span.end, span.end + 30);
+  return alone && (/^\s*,\s+(?:dnia\s+|\p{Ll}+\s+)?\d{1,2}[.\s]/u.test(after) || /^\s+(?:nr|numer)\.?\s*:?\s*\S*\d/iu.test(after)) ? null : rest;
+}
+
+/**
  * A detected "person" that starts with an institution noun ("Bank", "Bank
  * Pekao", "Rada Gminy") is not a person, unless a person-only word stands
  * right before it ("pani Rada"): null. A leading party role ("Najemca Jan
@@ -94,7 +126,7 @@ export function personPart<T extends { start: number; end: number; value: string
   const before = text.slice(Math.max(0, span.start - 40), span.start).match(WORD);
   const previous = before?.[before.length - 1]?.toLowerCase();
   if (previous && words.personOnlyTriggers.has(previous)) return span;
-  if (isNumberedHeading(text, span, words.generic)) return null;
+  if (isNumberedHeading(text, span, words.generic) || isCommonNounHere(text, span)) return null;
   // "M. Kozłowska", "S. Nowak": a capital with a dot before a name is an initial, not
   // "m." (miasto) or a role abbreviation.
   if (/^\p{Lu}\.\s*\p{Lu}/u.test(span.value)) return span;

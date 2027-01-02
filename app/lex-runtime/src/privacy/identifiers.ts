@@ -139,6 +139,8 @@ function validCoordinates(value: string): boolean {
   const numbers = [...value.matchAll(/-?\d+(?:[.,]\d+)?/gu)].map((match) => Number(match[0].replace(",", ".")));
   if (numbers.length < 2) return false;
   if (/°/u.test(value)) return true;
+  // "12.2024, 02.2025": months of a table, not a place.
+  if ([...value.matchAll(/(\d{1,2})\.((?:19|20)\d\d)(?!\d)/gu)].filter((match) => Number(match[1]) >= 1 && Number(match[1]) <= 12).length >= 2) return false;
   const [lat, lon] = numbers;
   return Math.abs(lat!) <= 90 && Math.abs(lon!) <= 180;
 }
@@ -325,10 +327,12 @@ const DETECTORS: Detector[] = [
   },
   { kind: "VIN", regex: /(?<![\p{L}\d])[A-HJ-NPR-Z0-9]{13}\d{4}(?![\p{L}\d])/gu, validate: validVin },
   { kind: "VIN", regex: /(?:\bVIN\b|\b(?:nr|numer\p{L}*)\s+(?:nadwozia|podwozia|ramy))(?:\s+(?:nr|numer)\.?)?\s*[:–-]?\s*((?=[\p{L}\d]*\d)[A-Z0-9]{10,17})(?![\p{L}\d])/giu, group: 1 },
+  // A bicycle's or a trailer's frame: shorter than a VIN, with a hyphen ("nr ramy WT5-20931").
+  { kind: "VIN", regex: /(?<!\p{L})(?:nr|numer\p{L}*)\s+(?:nadwozia|podwozia|ramy)\s*:?\s*((?=(?:[A-Z\d-]*\d){3})[A-Z\d][A-Z\d-]{4,19})(?![\p{L}\d-])/giu, group: 1 },
   // "polisa OC nr 123456789", "nr polisy: AB-1234567/22", "szkoda nr PL2026/123456".
   {
     kind: "POLICY_NUMBER",
-    regex: /(?<!\p{L})(?:polis\p{L}*|szkod\p{L}*)(?:[^\n\d;.]{0,40}?(?<!\p{L})(?:nr|numer\p{L}*|seri\p{L}*)\.?)?\s*:?\s*((?:[A-Z]{1,6}[ /-]?)?\d(?=(?:[A-Z0-9/-]*\d){4})[A-Z0-9/-]*[A-Z0-9])(?![\p{L}\d]|\s*(?:zł|PLN|EUR|euro))/giu,
+    regex: /(?<!\p{L})(?:polis\p{L}*|szkod\p{L}*)(?:[^\n\d;.]{0,40}?(?<!\p{L})(?:nr|numer\p{L}*|seri\p{L}*)\.?)?\s*:?\s*((?:[A-Z]{1,6}[ /-]?){0,3}\d(?=(?:[A-Z0-9/-]*\d){4})[A-Z0-9/-]*[A-Z0-9])(?![\p{L}\d]|\s*(?:zł|PLN|EUR|euro))/giu,
     // A number written in capitals; "szkody z 2026-05-12" is a date.
     validate: (value) => !/[a-ząćęłńóśźż]/u.test(value) && !/^(?:19|20)\d{2}[-/]\d{1,2}[-/]\d{1,2}$/u.test(value),
     group: 1

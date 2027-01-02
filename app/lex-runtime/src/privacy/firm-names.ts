@@ -298,6 +298,35 @@ function soleTrader(text: string, name: { start: number; value: string }): { sta
   return { start: name.start + from, value: name.value.slice(from) };
 }
 
+// A business of one trade before its own name, without a legal form: "Gabinet Fizjoterapii Ruchome Kolano",
+// "Szkółka Wspinaczki Nadrzeczna Ściana", "Fundacja Dawnego Druku". Two capitalized words or more: "Salon
+// Kosmetyczny" alone names nobody. Trial of 43 documents, 2027-01-02: six such names were left in clear.
+const BUSINESS_HEAD =
+  /(?<![\p{L}])(?:Serwis(?:u|em|ie)?|Gabine(?:t|tu|tem|cie)|Szkółk(?:a|i|ę|ą)|Szkółce|Salon(?:u|em|ie)?|Pracowni(?:a|ę|ą)?|Studi(?:o|a|u|em)|Warsztat(?:u|em)?|Restauracj(?:a|i|ę|ą)|Kawiarni(?:a|ę|ą)?|Pensjonat(?:u|em)?|Klinik(?:a|i|ę|ą)|Fundacj(?:a|i|ę|ą)|FUNDACJ(?:A|I|Ę|Ą)|Stowarzyszeni(?:e|a|u|em)|STOWARZYSZENI(?:E|A|U|EM))[^\S\n]+(?=[„"»]?\p{Lu}[\p{L}-]*[^\S\n]+(?:(?:i|nad|pod|przy)[^\S\n]+)?\p{Lu})/gu;
+const GENITIVE_HEAD = /^(?:Serwis|Gabine|Szkółk|Szkółce|Fundacj|FUNDACJ|Stowarzyszeni|STOWARZYSZENI)/u;
+const PUBLIC_OFFICE = /^[„"»]?(?:Prez|Minist|Polity|Marsz|Wojew|Rektor|Dyrektor|PREZ|MINIST)/u;
+// "Szprycha i Prąd – serwis rowerów": a line that opens with a name and says after a dash what the business is.
+const BRAND_LINE =
+  /^[^\S\n]*([„"»]?\p{Lu}[\p{L}\d'’-]*(?:[^\S\n]+(?:i|&|\p{Lu}[\p{L}\d'’-]*)){0,4}[”"«]?)[^\S\n]+[–—-][^\S\n]+(?:serwis|sklep|zakład|usługi|pracownia|warsztat|gabinet|biuro|salon|hurtownia|studio|kawiarnia|restauracja|szkółka)(?!\p{L})/gmu;
+// "Sprzedawca: Bramy i Automatyka Lutosława Gąsienik": in a party's line, the words before the trader's given name.
+const PARTY_LINE =
+  /(?<![\p{L}])(?:Sprzedawca|Nabywca|Wystawca|Usługodawca|Wykonawca|Zleceniodawca|Zleceniobiorca|Zamawiający|Dostawca|Odbiorca|Wynajmujący|Najemca)[^\S\n]*:[^\S\n]*([^\n,;:([]{5,100})/gu;
+const TITLE = /^(?:pan\p{L}{0,2}|państw\p{L}*|adwoka\p{L}*|radc\p{L}*|prawn\p{L}*|dokto\p{L}*|profeso\p{L}*|inżynie\p{L}*|preze\p{L}*|zarząd\p{L}*|dyrekto\p{L}*|członk\p{L}*|człone\p{L}*|komorni\p{L}*|notariusz\p{L}*|sądow\p{L}*|właścicie\p{L}*|pełnomocni\p{L}*|dr|mgr|inż|prof|adw|hab)\.?$/iu;
+
+/** The words before a person's given name and surname in a party's line, two at least, none a title. */
+function brandBeforeTrader(line: string): string | null {
+  const words = [...line.matchAll(/\S+/gu)];
+  for (let at = 2; at + 1 < words.length && at <= 8; at += 1) {
+    const given = cleanWord(words[at]![0]);
+    if (!/^\p{Lu}\p{Ll}/u.test(given) || !/^\p{Lu}\p{Ll}/u.test(words[at + 1]![0]) || !peselNameKind(given).given) continue;
+    const brand = words.slice(0, at).map((word) => word[0]);
+    if (!brand.every((word) => /^(?:i|&)$/u.test(word) || (/^[„"»]?\p{Lu}/u.test(word) && !TITLE.test(cleanWord(word)) && !notAName(cleanWord(word).toLocaleLowerCase("pl"))))) return null;
+    if (/^(?:i|&)$/u.test(brand.at(-1)!) || brand.some((word) => genericWords().institutions.has(cleanWord(word).toLocaleLowerCase("pl")))) return null;
+    return line.slice(words[0]!.index!, words[at - 1]!.index! + words[at - 1]![0].length);
+  }
+  return null;
+}
+
 export function detectFirmNames(text: string): FirmSpan[] {
   const names = new Map<string, string | undefined>();
   const spans: FirmSpan[] = [];
@@ -327,6 +356,35 @@ export function detectFirmNames(text: string): FirmSpan[] {
     after(end, false, /^[PF]\.?\s?/u.test(match[0]) && !/^[Ff]irm|^Przeds/u.test(match[0]));
   }
   for (const match of text.matchAll(TRADE_NOUN)) after(match.index! + match[0].length, true);
+  const own = (start: number, value: string) => {
+    if (names.has(value) || spans.some((span) => span.start < start + value.length && start < span.end)) return;
+    names.set(value, undefined);
+    spans.push({ start, end: start + value.length, kind: "PERSON", value, confidence: 0.9, source: "AUTO" });
+  };
+  for (const match of text.matchAll(BRAND_LINE)) {
+    const value = match[1]!.replace(/^[„"»]|[”"«]$/gu, "");
+    if (value.split(/\s+/u).some((word) => notAName(word.toLocaleLowerCase("pl")) && !/^(?:i|&)$/u.test(word)) || TRADE_WORD.test(value.split(/\s+/u)[0]!)) continue;
+    own(match.index! + match[0].indexOf(value), value);
+  }
+  for (const match of text.matchAll(PARTY_LINE)) {
+    const value = peselRegistersAvailable() ? brandBeforeTrader(match[1]!) : null;
+    if (value) own(match.index! + match[0].length - match[1]!.length + match[1]!.indexOf(value), value);
+  }
+  for (const match of text.matchAll(BUSINESS_HEAD)) {
+    const end = match.index! + match[0].length;
+    if (PUBLIC_OFFICE.test(text.slice(end, end + 12))) continue;
+    const lineEnd = text.indexOf("\n", end);
+    const name = nameAfter(lineEnd < 0 ? text : text.slice(0, lineEnd), end, false, true);
+    if (!name) continue;
+    // The trader's own name after the business's ("... Ruchome Kolano Tymon Wrzos") is a person's.
+    const words = [...text.slice(name.start, lineEnd < 0 ? undefined : lineEnd).matchAll(/\S+/gu)];
+    const person = words.findIndex((word, at) => at > 0 && word.index! < name.value.length && /^\p{Lu}\p{Ll}/u.test(words[at + 1]?.[0] ?? "") && peselNameKind(cleanWord(word[0])).given);
+    const value = person > 0 ? name.value.slice(0, words[person - 1]!.index! + words[person - 1]![0].length) : name.value;
+    // "Fundację Dawnego Druku", "Serwis Maszyn ...": words in the genitive decline with their head only
+    // (without it the name came back as "Fundacja Dawny Druk").
+    const head = GENITIVE_HEAD.test(match[0]) ? match.index! : name.start;
+    own(head, text.slice(head, name.start + value.length).replace(/[.,:;!?)”"«]+$/u, ""));
+  }
   // Brands of law offices, and their mentions in any letter case and OCR spelling.
   const brands = new Set<string>();
   for (const match of text.matchAll(OFFICE)) {

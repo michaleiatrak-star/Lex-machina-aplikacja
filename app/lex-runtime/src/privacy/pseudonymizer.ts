@@ -6,7 +6,7 @@ import { detectSpacedNames } from "./spaced-names.js";
 import { detectStreetAddresses } from "./street-addresses.js";
 import { detectForeignAddresses } from "./foreign-addresses.js";
 import { detectFirmNames, isKindOfFirm, wholeFirmName, type FirmSpan } from "./firm-names.js";
-import { genericWords, personPart } from "./generic-words.js";
+import { genericWords, belowLegalForm, personPart } from "./generic-words.js";
 import { joinLines, originalRange, spansAcrossLines } from "./line-joins.js";
 import { detectRwandanData } from "./rwandan-persons.js";
 import { detectIdentifiers } from "./identifiers.js";
@@ -1435,7 +1435,9 @@ export class LocalPolishPseudonymizer {
           }
         }
       }
-      for (const recognized of named) {
+      for (const read of named) {
+        const recognized = read.kind === "PERSON" ? belowLegalForm(text, read) : read;
+        if (!recognized) continue;
         // A name never runs over a line: "Paweł Kania⏎os. Kosmonautów 86/9" (a heading
         // and the address under it) is the name; the address is found on its own.
         const lineEnd = recognized.kind === "PERSON" ? recognized.value.indexOf("\n") : -1;
