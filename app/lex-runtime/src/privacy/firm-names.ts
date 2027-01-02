@@ -79,6 +79,17 @@ function nameBefore(text: string, end: number): { start: number; value: string }
     // for one firm and the role word gone from the request).
     if (/^[(\[]/u.test(word)) break;
   }
+  // The word a trade name begins with, left out as a common word or past the four ("Centrum | Opieki Domowej Ciepły Kąt s.c.").
+  if (picked.length >= 2) {
+    const first = words.length - picked.length;
+    for (let index = first - 1; index >= Math.max(0, first - 3); index -= 1) {
+      const word = words[index]![0];
+      if (!/^[„"»]?\p{Lu}[\p{L}-]+$/u.test(word) || /\n/u.test(line.slice(words[index]!.index!, words[index + 1]!.index!))) break;
+      if (!TRADE_HEAD.test(`${cleanWord(word)} `) && !CHAIN_HEAD.test(`${cleanWord(word)} `)) continue;
+      picked.unshift(...words.slice(index, first));
+      break;
+    }
+  }
   // "w Katowicach i Lumen Park sp. z o.o.": a place after "w" is not the first firm's name.
   const before = words[words.length - picked.length - 1]?.[0];
   const joinerAt = picked.findIndex((word) => /^(?:i|&)$/u.test(word[0]));
@@ -454,6 +465,11 @@ export function detectFirmNames(text: string): FirmSpan[] {
 // the analysis needs it. A public body ("Zakład Ubezpieczeń Społecznych", "Zakład Karny") stays.
 const CHAIN_HEAD =
   /(?<![\p{L}])(?:Zakład(?:u|em|zie|y|ów)?|Przedsiębiorstw(?:o|a|u|em|ie)|Firm(?:a|y|ie|ę|ą)|Biur(?:o|a|em|ze)|Wytwórni(?:a)?|Fabryk(?:a|i|ę|ą|ce)|Huty|Huta|Hucie|Kopalni(?:a)?)\s+$/u;
+// Other trades a name begins with ("Centrum Opieki Domowej Ciepły Kąt s.c.": masked without its first word, the rest was
+// declined as a name of its own, "z cennika Centrum Opieka Domowa..."). Their common words alone stay as found.
+const TRADE_HEAD =
+  /(?<![\p{L}])(?:Centr(?:um|a)|(?:Przychodni|Poradni|Hurtowni|Stolarni|Pracowni|Księgarni|Cukierni|Piekarni|Drukarni|Restauracj|Agencj|Kancelari|Klini|Aptek|Szkoł)\p{L}{0,3}|(?:Gabinet|Salon|Warsztat|Sklep|Serwis|Klub|Ośrodek|Ośrodk|Instytut|Dom)(?:u|em|ie|owi|iem)?|Studi(?:o|a|u|em|um)|(?:Przedszkol|Gospodarstw)(?:e|o|a|u|em|ie))\s+$/u;
+const PUBLIC_TRADE = /^(?:Centr\p{L}+\s+(?:Pomocy|Usług\s+Społecznych|Zarządzania\s+Kryzysowego)|Ośrod\p{L}+\s+Pomocy|Dom\p{L}*\s+Pomocy|Szkoł\p{L}+\s+(?:Podstawow|Policj|Główn))/u;
 const PUBLIC_CHAIN = /^(?:Zakład\p{L}*\s+(?:Ubezpieczeń|Karn|Poprawcz|Opiekuńcz|Leczniczo|Medycyny|Higieny|Emerytaln|Unieszkodliwiania)|Przedsiębiorstw\p{L}*\s+Państwow)/u;
 const COMMON_ENDING = /(?:ej|ych|ich|ego|emu|ymi|imi|ów|ami|ach|om|owy|owa|owe|ny|na|ne|ki|ka|ko|ą|ę|i|y|a|u|e|o)$/u;
 const ownNameWord = (word: string) => /\d|-|^[„"»]/u.test(word) || (/^\p{Lu}{2,}$/u.test(word) && word.length >= 3) || !COMMON_ENDING.test(word.toLocaleLowerCase("pl"));
@@ -473,9 +489,15 @@ export function wholeFirmName(
   // Back over capitalized words to the chain's head.
   const words = [...before.matchAll(/\S+\s+/gu)];
   let head = -1;
+  let trade = false;
   for (let index = words.length - 1; index >= 0; index -= 1) {
     if (CHAIN_HEAD.test(words[index]![0])) {
       head = index;
+      break;
+    }
+    if (TRADE_HEAD.test(words[index]![0])) {
+      head = index;
+      trade = true;
       break;
     }
     if (!/^\p{Lu}/u.test(words[index]![0])) break;
@@ -492,6 +514,8 @@ export function wholeFirmName(
   end = start + text.slice(start, end).replace(/[\s,.;:)]+$/u, "").length;
   const chain = text.slice(start, end);
   const chainWords = chain.split(/\s+/u);
+  // "Kancelaria Jan Kowalski": the person stays a person, with the person's symbol.
+  if (trade) return !mayBePerson(chainWords[1]?.replace(/[^\p{L}-]/gu, "") ?? "") && chainWords.length <= 7 && !PUBLIC_TRADE.test(chain) && chainWords.slice(1).some(ownNameWord) ? { start, end } : undefined;
   if (chainWords.length > 7 || PUBLIC_CHAIN.test(chain)) return chainWords.length > 7 ? undefined : null;
   if (chainWords.slice(1).some(ownNameWord)) return { start, end };
   return chainWords.slice(1).some((word) => mayBePerson(word.replace(/[^\p{L}-]/gu, ""))) ? { start, end } : null;
