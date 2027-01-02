@@ -453,6 +453,7 @@ describe("EUREKA and UODO: the document's fate (jamarpl21/prawo-pl-eli)", () => 
       }
     });
     expect(text).not.toMatch(/uchylona/u);
+    expect(eurekaStatus({}, ["Aktualna"])).toEqual(["status: Aktualna"]);
     expect(eurekaStatus(fields, ["29"])).toEqual(["status: nieaktualna / zmieniona / wygaszona", expect.stringMatching(/uchylona wyrokiem .* I SA\/Po 763\/26$/u)]);
   });
 

@@ -1048,7 +1048,9 @@ const EUREKA_STATUS: Record<string, string> = { "27": "aktualna", "29": "nieaktu
 export function eurekaStatus(fields: Record<string, string>, status: unknown): string[] {
   const code = Array.isArray(status) ? String(status[0] ?? "") : status != null ? String(status) : fields.STATUS_INFORMACJI ?? "";
   const note = fields.KOM_BIP_OPIS ? squeeze(plainText(fields.KOM_BIP_OPIS)) : "";
-  return [EUREKA_STATUS[code] ? `status: ${EUREKA_STATUS[code]}` : "", note].filter(Boolean);
+  // The search gives the state in words (["Aktualna"]), the document its code: without the words 1,356 cards had no state.
+  const state = EUREKA_STATUS[code] ?? (/\p{L}/u.test(code) ? squeeze(code) : "");
+  return [state ? `status: ${state}` : "", note].filter(Boolean);
 }
 
 /** The search of a period of issue dates, one page (sorted by the document's number). */
