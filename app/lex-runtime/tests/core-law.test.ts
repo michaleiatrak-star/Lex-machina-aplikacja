@@ -7,7 +7,8 @@ import {
   coreLawEliCaution,
   extractCoreActs,
   htmlToText,
-  splitArticles
+  splitArticles,
+  needsAnchorUpgrade
 } from "../src/core-law-index.js";
 import { CoreLawToolRuntime, coreLawRetrievalPrompt } from "../src/core-law-tool-runtime.js";
 
@@ -484,6 +485,38 @@ describe("core law index", () => {
       text: expect.stringContaining("w nowym brzmieniu"),
       amendmentsAfter: []
     });
+  });
+
+  it("a newer consolidated text listed before its file does not replace the text held, and is read once the file is there", async () => {
+    const eli = fakeEli({
+      references: {
+        "DU/2025/383": { "Tekst jednolity dla aktu": [{ act: { ELI: "DU/1997/553", title: "Kodeks karny", year: 1997, pos: 553 } }] },
+        "DU/1997/553": { "Inf. o tekście jednolitym": [{ act: { ELI: "DU/2026/1500", title: "Nowszy t.j.", year: 2026, pos: 1500, status: "obowiązujący" } }] }
+      }
+    });
+    let file = false;
+    const fetcher = async (input: unknown) =>
+      !file && String(input).endsWith("/DU/2026/1500")
+        ? Response.json({ title: "Obwieszczenie — Kodeks karny (nowszy t.j.)", type: "Obwieszczenie", promulgation: new Date().toISOString().slice(0, 10), textHTML: false, textPDF: false })
+        : eli.fetcher(input as never);
+    const index = new CoreLawIndex(tempDir("lex-core-awaited-"), fetcher as never, eli.pdf as never, undefined, 0);
+    index.load(corpus());
+    await index.refresh({ force: true, only: ["DU/2025/383"] });
+    await index.refresh({ force: true, only: ["DU/2025/383"] });
+    expect(index.record("DU/2026/1500")).toBeNull();
+    const act = () => index.summaries().find((item) => item.eli === "DU/2025/383")!;
+    expect([act().currentEli, act().pendingConsolidated?.eli, act().lastError]).toEqual(["DU/2025/383", "DU/2026/1500", null]);
+    expect(index.record("DU/2025/383")?.articles["148"]).toBeTruthy();
+    file = true;
+    await index.refresh({ force: true, only: ["DU/2025/383"] });
+    expect([act().currentEli, act().pendingConsolidated]).toEqual(["DU/2026/1500", null]);
+  });
+
+  it("a copy held with no text since a day its file was not there is read again, one that never got a file is not", () => {
+    const held = { extraction: 5, textSource: "none", articleOrder: [], text: "", promulgation: "2026-12-22", fetchedAt: "2026-12-23T11:02:30Z" } as const;
+    expect(needsAnchorUpgrade({ ...held, articleOrder: [] })).toBe(true);
+    expect(needsAnchorUpgrade({ ...held, articleOrder: [], fetchedAt: "2027-06-01T00:00:00Z" })).toBe(false);
+    expect(needsAnchorUpgrade({ ...held, articleOrder: [], promulgation: null })).toBe(false);
   });
 
   it("leaves out numbers a map names only to set them aside", () => {

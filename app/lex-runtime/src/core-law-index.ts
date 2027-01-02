@@ -221,8 +221,13 @@ export function sharedPagesUnchecked(record: Partial<Pick<CoreActRecord, "eli" |
   return record.textSource === "pdf" && !record.ownPages && Number(/^(?:DU|MP)\/(\d{4})\//u.exec(record.eli ?? "")?.[1] ?? 9999) <= 2011;
 }
 
-export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked" | "eli" | "ownPages" | "gapsChecked" | "extractionCheck">>): boolean {
+const FILE_COMES_WITHIN_MS = 60 * 24 * 60 * 60 * 1000;
+/** ELI lists an act some hours or days before its file (DU/2026/1761): read then, the copy held it with no text for good. */
+const fileMayCome = (promulgation: string | null | undefined, at: number): boolean => at - Date.parse(promulgation ?? "") <= FILE_COMES_WITHIN_MS;
+
+export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked" | "eli" | "ownPages" | "gapsChecked" | "extractionCheck" | "text" | "promulgation" | "fetchedAt">>): boolean {
   if (sharedPagesUnchecked(record) || gapsUnchecked(record)) return true;
+  if (record.textSource === "none") return !record.text && fileMayCome(record.promulgation, Date.parse(record.fetchedAt ?? ""));
   if (record.textSource === "ocr") return !record.ocrColumns;
   if (record.title && treatyWithoutText({ ...record, title: record.title, type: record.type ?? null })) return record.mszChecked !== MSZ_SEARCH;
   return (
@@ -1220,6 +1225,13 @@ class CoreLawPermanentError extends Error {
   // scan: the file is a picture and its pages are not read (SHA-256 of the file).
   constructor(message: string, readonly noText = false, readonly scan?: string) {
     super(message);
+  }
+}
+
+/** ELI lists the act, its file is not there yet. */
+class CoreLawFileAwaitedError extends CoreLawPermanentError {
+  constructor(eli: string) {
+    super(`ELI ogłosiło akt ${eli}, ale nie ma jeszcze pliku z jego tekstem.`, true);
   }
 }
 
@@ -2512,7 +2524,17 @@ export class CoreLawIndex {
     } else if (newer) {
       // A newer t.j. replaces the text; amendments before it are part of it.
       await this.pause();
-      const record = await this.store(newer.eli);
+      const record = await this.store(newer.eli).catch((error) => {
+        if (error instanceof CoreLawFileAwaitedError) return null;
+        throw error;
+      });
+      if (!record) {
+        // The text held stays, marked as outdated, and the next check asks for the file again.
+        state.pendingConsolidated = newer;
+        state.pendingAmendments = newAmendments;
+        state.checkedAt = state.relationsCheckedAt = new Date(this.now()).toISOString();
+        return;
+      }
       state.currentEli = newer.eli;
       state.amendmentsAfter = [];
       state.title = record.title;
@@ -2529,16 +2551,24 @@ export class CoreLawIndex {
       return;
     } else {
       // A new amendment is added to RAG as its own document.
+      const awaited: typeof newAmendments = [];
       for (const amendment of newAmendments) {
         await this.pause();
         if (!this.record(amendment.eli)) {
-          await this.store(amendment.eli);
+          const added = await this.store(amendment.eli).catch((error) => {
+            if (error instanceof CoreLawFileAwaitedError) return null;
+            throw error;
+          });
+          if (!added) {
+            awaited.push(amendment);
+            continue;
+          }
         }
         state.amendmentsAfter = [...(state.amendmentsAfter ?? []), amendment];
         this.logChange({ kind: "AMENDMENT", actEli: ref.eli, eli: amendment.eli, title: amendment.title });
       }
       state.pendingConsolidated = null;
-      state.pendingAmendments = [];
+      state.pendingAmendments = awaited;
     }
     state.checkedAt = new Date(this.now()).toISOString();
     state.relationsCheckedAt = state.checkedAt;
@@ -3009,6 +3039,7 @@ export class CoreLawIndex {
         pageTexts = own;
       }
     }
+    if (textSource === "none" && !body && fileMayCome(text(meta.promulgation), this.now())) throw new CoreLawFileAwaitedError(eli);
     // Obwieszczenie t.j.: przed „Załącznik do obwieszczenia” są przytoczone przepisy ustaw
     // zmieniających („Art. 6. Uprawnienia pracownicze…”), które jako pierwsze wystąpienie numeru
     // zastępowały artykuły samego aktu. Artykuły są tylko w załączniku.
