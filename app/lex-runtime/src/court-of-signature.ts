@@ -1,3 +1,4 @@
+import { signatureKey } from "./signature-key.js";
 /**
  * The court a case signature belongs to, read from its repertory: a signature
  * is looked up only where that court publishes (II CSKP 89/26 is SN, never
@@ -191,6 +192,31 @@ export function officialCaseLawCall(call: { name: string; input?: unknown }): bo
     }
   }
   return false;
+}
+
+export type PortalRuling = { signature: string; court: string; date: string | null; url: string };
+
+/**
+ * A common court's ruling read from the official portal (sp_pobierz): its signature stands in the text itself, and the
+ * address is the portal's. Read by the application for an issue it was VERIFIED, read by the model it stayed
+ * "unverified" though the same page was open (live tenancy answer 2027-01-02).
+ */
+export function portalRuling(content: string): PortalRuling | null {
+  let parsed: { status?: unknown; result?: Record<string, unknown> };
+  try {
+    parsed = JSON.parse(content) as typeof parsed;
+  } catch {
+    return null;
+  }
+  const result = parsed.result;
+  if (parsed.status !== "FOUND" || !result) return null;
+  const text = (name: string): string => (typeof result[name] === "string" ? (result[name] as string) : "");
+  const [signature, url] = [text("sygnatura"), text("url_orzeczenia")];
+  if (!signature || !/^https:\/\/orzeczenia\.(?:ms|[\p{L}-]+\.(?:so|sr|sa))\.gov\.pl\//u.test(url)) return null;
+  const spaceless = (value: string) => signatureKey(value).replace(/\s+/gu, "");
+  // A later portion of a long ruling has no heading: the address carries the signature the portal gave it.
+  if (!Number(result.tresc_offset) && !spaceless(text("tresc").slice(0, 3_000)).includes(spaceless(signature))) return null;
+  return text("tresc").length < 200 ? null : { signature, court: text("sad"), date: text("data") || null, url };
 }
 
 /**

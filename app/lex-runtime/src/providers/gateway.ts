@@ -71,6 +71,11 @@ export interface ModelCallGuard {
   afterCall(providerId: ProviderId, model: string, usage: ProviderStreamResult["usage"] | null): void;
 }
 
+const failureCode = (error: unknown): string => {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  return typeof code === "string" ? code : /^[A-Z][A-Z0-9_]{3,}/u.exec(String(message ?? ""))?.[0] ?? "UNCODED";
+};
+
 export class ProviderGateway {
   constructor(
     private readonly registry: ProviderRegistry,
@@ -161,7 +166,7 @@ export class ProviderGateway {
         try {
           return await provider.stream(attempt);
         } catch (error) {
-          recordModelCall({ site, model: params.model, ms: Date.now() - started, ...sizes, failed: true });
+          recordModelCall({ site, model: params.model, ms: Date.now() - started, ...sizes, failed: true, reason: failureCode(error) });
           throw error;
         }
       });

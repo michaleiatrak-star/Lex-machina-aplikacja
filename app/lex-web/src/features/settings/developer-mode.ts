@@ -599,7 +599,15 @@ export function limitRenewal(technical: string, now = Date.now()): string | null
   return new Date(now + wait).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** The computer's own refusal, by its system code: a full disk stopped a pleading mid-way as "no answer" (2027-01-02). */
+const COMPUTER_ERRORS: Array<[RegExp, string]> = [
+  [/\b(?:ENOSPC|EDQUOT)\b|no space left|database or disk is full/iu, "Na dysku komputera zabrakło miejsca. Zwolnij kilka gigabajtów i ponów wiadomość; dotychczasowa praca jest zapisana."],
+  [/\b(?:ENOMEM|EMFILE)\b/u, "Komputerowi zabrakło pamięci. Zamknij inne programy i ponów wiadomość; dotychczasowa praca jest zapisana."]
+];
+
 export function plainErrorMessage(code: string, technical: string, reason?: string): string {
+  const computer = COMPUTER_ERRORS.find(([pattern]) => pattern.test(`${code} ${reason ?? ""} ${technical}`));
+  if (computer) return computer[1];
   const mapped = PLAIN_ERRORS[code];
   if (mapped) return mapped;
   if (/^(?:PROCESS_PLEADING_|COURT_ANALYSIS_|ORDERED_WORKFLOW_|LEGAL_WORKFLOW_)/.test(code)) {

@@ -4300,5 +4300,7 @@
  "Zrób kopię teraz": "Back up now",
  "Zmień ustawienia": "Change settings",
  "Włącz kopię": "Turn backups on",
- "Odtwórz z kopii": "Restore from a backup"
+ "Odtwórz z kopii": "Restore from a backup",
+ "Na dysku komputera zabrakło miejsca. Zwolnij kilka gigabajtów i ponów wiadomość; dotychczasowa praca jest zapisana.": "The computer has run out of disk space. Free a few gigabytes and send the message again; the work so far is saved.",
+ "Komputerowi zabrakło pamięci. Zamknij inne programy i ponów wiadomość; dotychczasowa praca jest zapisana.": "The computer has run out of memory. Close other programs and send the message again; the work so far is saved."
 }

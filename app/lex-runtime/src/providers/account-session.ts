@@ -4097,7 +4097,7 @@ function heldSystem(caseKey: string, turns: readonly string[], own: string, syst
 }
 const sentTurns = new Map<string, string[]>();
 const ADDRESS_SYMBOL = /(\[(?:LMPII:D\d{2}|PII):ADDRESS:\d{4}(?:\\?\|[A-Z]{2,4})?\])/u;
-const TOWN_WORDS = "\\p{Lu}[\\p{L}-]{2,}(?: \\p{Lu}[\\p{L}-]{2,}){0,2}";
+const TOWN = /^\p{Lu}[\p{L}-]{2,}(?: \p{Lu}[\p{L}-]{2,}){0,2}/u;
 /**
  * An earlier turn goes as the model has already read it when the only difference is a town alone that a later answer
  * made somebody's address: the whole conversation after it was written anew for that one word (a suit, 2027-01-01:
@@ -4106,9 +4106,21 @@ const TOWN_WORDS = "\\p{Lu}[\\p{L}-]{2,}(?: \\p{Lu}[\\p{L}-]{2,}){0,2}";
  */
 export function asAlreadySent(turn: string, before: string | undefined): string {
   if (before === undefined || before === turn || !turn.includes(":ADDRESS:")) return turn;
-  const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const pattern = turn.split(ADDRESS_SYMBOL).map((part, index) => (index % 2 ? `(?:${literal(part)}|${TOWN_WORDS})` : literal(part))).join("");
-  return new RegExp(`^${pattern}$`, "u").test(before) ? before : turn;
+  // Part by part, not one pattern of the whole turn: a large pleading made it "too large" and no further step of the
+  // suit could be sent (2027-01-02).
+  const parts = turn.split(ADDRESS_SYMBOL);
+  if (!before.startsWith(parts[0]!)) return turn;
+  let at = parts[0]!.length;
+  for (let index = 1; index < parts.length; index += 2) {
+    const following = parts[index + 1]!;
+    const last = index + 2 === parts.length;
+    const words = TOWN.exec(before.slice(at, at + 200))?.[0].split(" ") ?? [];
+    const stood = [parts[index]!, ...words.map((_, dropped) => words.slice(0, words.length - dropped).join(" "))]
+      .find((text) => before.startsWith(text, at) && (last ? before.slice(at + text.length) === following : before.startsWith(following, at + text.length)));
+    if (stood === undefined) return turn;
+    at += stood.length + following.length;
+  }
+  return at === before.length ? before : turn;
 }
 function turnsAsSent(caseKey: string, turns: readonly string[], own: string): string[] {
   const key = `${caseKey}\n${threadQuestion(turns, own)}`;

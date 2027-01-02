@@ -264,7 +264,7 @@ import {
   evaluateModelTaskOwnershipGate,
   resolveReferencePreflightOwnership
 } from "./model-task-ownership.js";
-import { citedAsCaseLaw, officialCaseLawCall, signaturesIn } from "./court-of-signature.js";
+import { citedAsCaseLaw, officialCaseLawCall, portalRuling, signaturesIn } from "./court-of-signature.js";
 import { findWsdRuling, wsdNumber, wsdPrefetchPrompt } from "./courts/wsd-portal.js";
 import { wsdRulingsByIssue, wsdSecondRound, wsdTopicPrompt } from "./courts/wsd-topics.js";
 import { commonCourtIssuePrompt, commonCourtRulingsByIssue } from "./courts/common-court-issue.js";
@@ -5797,6 +5797,22 @@ export class SafeSessionExecutor implements SessionExecutor {
           const call = federationCalls.find((item) => item.id === result.tool_use_id);
           if (failedSourceResult(result.content)) continue;
           (call && officialCaseLawCall(call) ? officialCaseLawTexts : leadCaseLawTexts).push(result.content);
+          const ruling = portalRuling(result.content);
+          if (!ruling) continue;
+          ledger.add({
+            claim: ruling.signature,
+            kind: "case",
+            status: "VERIFIED",
+            sourceUrl: ruling.url,
+            sourceTier: "R2A",
+            fetchedAt: new Date().toISOString(),
+            verificationMethod: "mcp_call",
+            sourceFormat: "TEXT",
+            caseScope: "FULL_TEXT",
+            caseSignature: ruling.signature,
+            evidence: ["Portal Orzeczeń Sądów Powszechnych", ruling.court, ruling.date, ruling.signature].filter(Boolean).join(" · ")
+          });
+          result.content += `\n\nPOTWIERDZONE (aplikacja): sygn. ${ruling.signature} odczytana w Portalu Orzeczeń${ruling.court ? `, ${ruling.court}` : ""}${ruling.date ? `, orzeczenie z ${ruling.date}` : ""}. Status sygnatury: ✅ [VER: sygn. ${ruling.signature}, ${new Date().toISOString().slice(0, 10)}]. Prawomocności portal nie podaje. Treść przypisuj tylko z tego tekstu.`;
         }
         for (
           const result

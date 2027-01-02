@@ -9,4 +9,8 @@ describe("a provider failure in plain words", () => {
     expect(plainErrorMessage("PROVIDER_EXECUTION_FAILED", "Szczegóły: socket hang up", "PROVIDER_UNCODED_FAILURE")).toMatch(/przerwane/u);
     expect(plainErrorMessage("PROVIDER_EXECUTION_FAILED", "Szczegóły: something else", "PROVIDER_UNCODED_FAILURE")).toBe("Nie udało się przygotować odpowiedzi. Spróbuj ponownie. Jeśli problem się powtórzy, skontaktuj się z administratorem.");
   });
+
+  it("names a full disk instead of a bare failure", () => {
+    expect(plainErrorMessage("PROVIDER_EXECUTION_FAILED", "Szczegóły: ENOSPC: no space left on device, write", "ENOSPC")).toMatch(/zabrakło miejsca/u);
+  });
 });

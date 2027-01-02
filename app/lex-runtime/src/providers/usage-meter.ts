@@ -33,6 +33,8 @@ export type ModelCallRecord = {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   failed?: boolean;
+  /** The failure's code alone (ENOSPC, ACCOUNT_SESSION_CAPACITY): its text may quote the case. */
+  reason?: string;
 };
 
 /** file:line of the first stack frame outside the provider layer. */

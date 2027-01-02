@@ -74,7 +74,11 @@ const NON_TOPIC = [
   // The user's own case and task ("Porównaj odpowiedzi pozwanych… dowody… wspierają stanowisko
   // powoda", live CLI test 2026-12-17): words of the documents analysed, not of a ruling's topic.
   "pozwan", "powod", "odpowi", "dowod", "sprzec", "porown", "przepi", "wspier", "stanow", "analiz", "dokume", "zlozon",
-  "przygo", "napisz", "pisma", "pismo", "klient", "uczest"
+  "przygo", "napisz", "pisma", "pismo", "klient", "uczest",
+  // The user's own people ("cały spadek dostała moja siostra", live 2027-01-02): who is who in this case, not what a ruling decided.
+  "siostr", "braci", "brata", "bratu", "bratem", "bratow", "szwagi", "ojcie", "ojcow", "ojczym", "matka", "matki", "matce", "macoch",
+  "corka", "corki", "corce", "synow", "dzieci", "dzieck", "wnuk", "wnucz", "babci", "babka", "dziadk", "dziade", "ciotk", "kuzyn", "tescio", "tesci", "zieci",
+  "sasiad", "partne", "narzec", "kolega", "koleza", "znajom"
 ];
 const COURT_ACRONYMS = new Set(["SN", "NSA", "WSA", "TK", "SA", "SR", "SO", "TSUE", "ETPC", "ETPCZ", "KIO", "UODO", "KC", "KPC", "KK", "KPK", "KPA", "PPSA", "RP", "UE", "OK"]);
 const NEGATION = /(?<![\p{L}])(?:nie|brak\p{L}*|żadn\p{L}*|zadn\p{L}*|bez)(?![\p{L}])/iu;
@@ -128,6 +132,20 @@ function claimWindow(paragraphs: string[], index: number): string {
 }
 
 /**
+ * A paragraph that gives each of several rulings a line of its own: what it says of one is its line and the lines
+ * below it, up to the next ruling ("Do zachowku regułę zastosował SO…" was given to the Supreme Court's resolution on
+ * the line above, live 2027-01-02). Null where one line or one ruling makes the paragraph.
+ */
+function ownLines(paragraph: string, at: number, key: string): string | null {
+  const lines = paragraph.split("\n");
+  const names = lines.map((line) => [...line.matchAll(SIGNATURE)].map((match) => signatureKey(match[0])));
+  const own = paragraph.slice(0, at).split("\n").length - 1;
+  if (!names.some((found) => found.length && !found.includes(key))) return null;
+  const next = names.findIndex((found, index) => index > own && found.length > 0);
+  return next < 0 ? null : lines.slice(own, next).join("\n");
+}
+
+/**
  * The quote belongs to another ruling named beside it, and is in that ruling's text word for word: the nearest
  * signature before the quote, or the first one after it in the same sentence ("„…” (wyrok I CSK 748/12)").
  * Two rulings in one paragraph: the words of one were reported as missing from the other (live 2026-12-25).
@@ -136,7 +154,7 @@ function quotedFromNeighbour(window: string, quote: string, key: string, sources
   const at = window.indexOf(quote);
   if (at < 0) return false;
   const before = [...window.slice(0, at).matchAll(SIGNATURE)].at(-1);
-  const after = [...(window.slice(at + quote.length).split(/(?<=\p{L}{4}[”"»)]?\.)\s/u)[0] ?? "").matchAll(SIGNATURE)][0];
+  const after = [...(window.slice(at + quote.length).split(/(?<=\p{L}{4}[”"»)]?\.)(?<!sygn\.)\s/iu)[0] ?? "").matchAll(SIGNATURE)][0];
   return [before, after].some((match) => {
     const owner = match ? signatureKey(match[0]) : key;
     if (owner === key) return false;
@@ -510,7 +528,7 @@ export function caseContentFindings(answer: string, sources: string[], topicText
       const key = signatureKey(signature);
       const text = sourceTextFor(key, sources);
       if (!text) continue;
-      const window = fold(assertedSentences(claimWindow(paragraphs, index)));
+      const window = fold(assertedSentences(ownLines(paragraph, match.index, key) ?? claimWindow(paragraphs, index)));
       const foldedText = fold(text);
       const missing = [
         ...terms.filter((term) => contains(window, term) && !contains(foldedText, term)).map((term) => term.word),

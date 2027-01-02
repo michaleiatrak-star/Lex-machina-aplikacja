@@ -202,4 +202,13 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
     expect(asAlreadySent(now, sent)).toBe(sent);
     for (const other of [sent.replace("Elbląg", "ul. Długa 5"), sent.replace("[PII:PERSON:0002]", "Jan Nowak"), sent.replace("okręgowy", "rejonowy"), undefined]) expect(asAlreadySent(now, other)).toBe(now);
   });
+
+  it("compares a whole large pleading with many addresses, and never fails on its size", () => {
+    const passage = `${"Powód żąda zapłaty (art. 444 § 1 k.c.) [[LEXDOC:doc_1:1]] kwoty 122 181,12 zł. ".repeat(40)}Sąd w `;
+    const now = `Asystent: ${`${passage}[PII:ADDRESS:0001], `.repeat(150)}koniec`;
+    const sent = now.replaceAll("[PII:ADDRESS:0001]", "Elbląg");
+    expect(now.length).toBeGreaterThan(400_000);
+    expect(asAlreadySent(now, sent)).toBe(sent);
+    expect(asAlreadySent(now, `${sent}!`)).toBe(now);
+  });
 });
