@@ -1090,8 +1090,18 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--lx-space-2);
+  min-width: 0;
   color: var(--lm-t3);
-  font-size: var(--lx-text-micro);
+  font-size: var(--lx-text-caption);
+}
+
+.chat-answer-scope select {
+  width: auto;
+}
+
+.chat-answer-scope small {
+  flex: 1 1 14rem;
+  font-size: inherit;
 }
 
 .chat-composer-spacer {
