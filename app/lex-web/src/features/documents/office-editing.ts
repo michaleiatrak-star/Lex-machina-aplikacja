@@ -198,6 +198,10 @@ export function trimRows(rows: string[][]): string[][] {
   return trimmed.slice(0, last);
 }
 
+/** The text of a draft file without its notice page (the runtime's draftCover). */
+export const withoutDraftCover = (text: string): string =>
+  text.replace(/^PROJEKT – NIE SKŁADAĆ[^\n]*\n+(?:Ta strona nie należy do pisma[^\n]*\n+)?/u, "");
+
 /** What the user is told about the layout of a saved DOCX (the runtime's DocxLayout); "" when there is nothing to tell. */
 export function layoutNote(layout: readonly string[]): string {
   if (!layout.length) return "";

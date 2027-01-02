@@ -8072,7 +8072,7 @@ export default function MatterChatApp({
                       {t("Nie zapisuj")}
                     </Button>
                   </div>
-                  <small>{t("Plik dostanie nagłówek „PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI” z listą niezweryfikowanych powołań.")}</small>
+                  <small>{t("Plik dostanie osobną pierwszą stronę „PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI” z listą niezweryfikowanych powołań.")}</small>
                 </div>
               ) : null}
               {pleadingDecisionOffer && pleadingDecisionOffer.caseId === caseId && !executing ? (

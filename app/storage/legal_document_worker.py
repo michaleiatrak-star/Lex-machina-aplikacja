@@ -974,6 +974,7 @@ def template_letterhead(data, ast=None, today=None, extra=None, styles=None):
     """Headers, footers (with their images) and the page setup of the template's last
     section: what a firm's letterhead is. Fails closed (ValueError) on anything that would
     have to be copied blindly: an external link, a non-image relationship, a missing part."""
+    ast = split_cover(ast)[1]
     entries = read_template_entries(data)
     if "word/document.xml" not in entries:
         raise ValueError("TEMPLATE_NOT_DOCX")
@@ -1294,6 +1295,7 @@ def layout_units(ast, skip=()):
 def layout_outline(ast, template, letterhead):
     """What the model gets to write the layout: the template's styles and sample paragraphs and the
     document's parts, with no word of either beyond the generic ones."""
+    ast = split_cover(ast)[1]
     styles = TemplateStyles(template)
     body = ET.fromstring(template["word/document.xml"]).find("{%s}body" % W_NS)
     sample, used = [], []
@@ -1492,6 +1494,25 @@ def letterhead_skip(ast, letterhead):
             skip.add(index)
     return skip
 
+DRAFT_NOTICE = "PROJEKT – NIE SKŁADAĆ"
+
+def split_cover(ast):
+    """The draft's notice page (draftCover in the runtime) and the letter without it: the letter keeps its own first
+    page, with its letterhead and page number 1, and is laid out as if the notice were not there."""
+    blocks = ast.get("blocks") or [] if isinstance(ast, dict) else []
+    end = next((index for index, block in enumerate(blocks[:4]) if isinstance(block, dict) and block.get("type") == "page_break"), None)
+    if end is None or not safe_inline_text(blocks[0].get("content")).startswith(DRAFT_NOTICE):
+        return [], ast
+    return blocks[:end], {**ast, "blocks": blocks[end + 1:]}
+
+def docx_cover(blocks, sect):
+    """A section of its own, without headers and footers; the letter's section counts its pages from 1."""
+    if not blocks:
+        return "", sect
+    page = re.sub(r"<w:(?:header|footer)Reference\b[^>]*/>|<w:titlePg/>", "", sect)
+    parts = [docx_paragraph(block.get("content")) for block in blocks]
+    return "".join(parts) + "<w:p><w:pPr>%s</w:pPr></w:p>" % page, re.sub(r"(<w:pgMar\b[^>]*/>)", r'\1<w:pgNumType w:start="1"/>', sect, count=1)
+
 def render_docx(ast, letterhead=None, sender_extra=None):
     global DOCX_FOOTNOTES, DOCX_TOC, DOCX_COMMENTS
     DOCX_FOOTNOTES = []
@@ -1509,6 +1530,7 @@ def render_docx(ast, letterhead=None, sender_extra=None):
         DOCX_TOC = None
 
 def render_docx_parts(ast, letterhead=None, sender_extra=None):
+    cover, ast = split_cover(ast)
     body = []
     if ast.get("title"):
         body.append(docx_paragraph(ast.get("title"), "Title"))
@@ -1605,9 +1627,10 @@ def render_docx_parts(ast, letterhead=None, sender_extra=None):
                 content_types = content_types.replace("<Default ", '<Default Extension="%s" ContentType="%s"/><Default ' % (header_media[2], MEDIA_CONTENT_TYPES[header_media[2]]), 1)
     else:
         extra_parts = []
+    front, sect = docx_cover(cover, sect)
     document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"%s><w:body>%s%s</w:body></w:document>') % (
-            ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"' if DOCX_SIGNATURE_USED[0] else "", "".join(body), sect)
+            ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"' if DOCX_SIGNATURE_USED[0] else "", front + "".join(body), sect)
     settings = DOCX_SETTINGS
     if DOCX_FOOTNOTES:
         # Footnotes: their part, its relationship and content type, the separators in settings.
@@ -1807,8 +1830,9 @@ def render_odt(ast):
     ODT_ANNOTATIONS[0] = 0
     del ODT_CHANGES[:]
     ODT_SIGNATURE_USED[0] = False if SIGNATURE_IMAGE[0] and ast.get("documentType") in SIGNATURE_TYPES else None
+    cover, ast = split_cover(ast)
     ODT_AST[0] = ast
-    body = []
+    body = [odt_block(block) for block in cover] + ([odt_block({"type": "page_break"})] if cover else [])
     if ast.get("title"):
         body.append('<text:p text:style-name="Title">%s</text:p>' % odt_inline(ast.get("title")))
     layout = block_layout(ast)

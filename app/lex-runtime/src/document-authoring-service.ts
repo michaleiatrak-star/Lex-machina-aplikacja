@@ -190,22 +190,26 @@ function unverifiedDraft(
     ast: (ast) => ({
       ...ast,
       blocks: [
-        {
-          type: "paragraph",
-          content: [{
-            type: "text",
-            text:
-              (claims.length
-                ? `PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI. Powołania niezweryfikowane w źródle: ${claims.join("; ")}.`
-                : "PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI.") +
-              (amounts.length ? ` Liczby bez potwierdzonego źródła: ${amounts.join("; ")}.` : "") +
-              (warnings.length ? ` Ostrzeżenia kontroli: ${warnings.join("; ")}.` : "")
-          }]
-        },
+        ...draftCover(
+          (claims.length
+            ? `PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI. Powołania niezweryfikowane w źródle: ${claims.join("; ")}.`
+            : "PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI.") +
+            (amounts.length ? ` Liczby bez potwierdzonego źródła: ${amounts.join("; ")}.` : "") +
+            (warnings.length ? ` Ostrzeżenia kontroli: ${warnings.join("; ")}.` : "")
+        ),
         ...ast.blocks
       ]
     })
   };
+}
+
+/** The draft's notice on a page of its own: the letter starts on a clean one, and filing it takes removing that page. */
+export function draftCover(notice: string): LegalDocumentAst["blocks"] {
+  return [
+    { type: "paragraph", content: [{ type: "text", text: notice }] },
+    { type: "paragraph", content: [{ type: "text", text: "Ta strona nie należy do pisma: usuń ją przed złożeniem." }] },
+    { type: "page_break" }
+  ];
 }
 
 export type TokenizedDocumentResult = {

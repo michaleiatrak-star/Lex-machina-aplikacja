@@ -16,7 +16,7 @@ import { ArtifactRenameForm } from "../documents/ArtifactRenameForm.js";
 import { DocumentEditor } from "../documents/DocumentEditor.js";
 import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
 import { readyFileCardId } from "./ReadyFiles.js";
-import { blocksToText, layoutNote } from "../documents/office-editing.js";
+import { blocksToText, layoutNote, withoutDraftCover } from "../documents/office-editing.js";
 import {
   downloadWorkspaceItem,
   getEditableItem,
@@ -98,7 +98,7 @@ export function ChatDocumentCard(props: {
         t("plik zawiera symbole danych osobowych — popraw tekst w panelu pisma („Edytuj projekt”)")
       );
     }
-    const text = blocksToText(blocks).replace(/^PROJEKT – NIE SKŁADAĆ[^\n]*\n+/u, "");
+    const text = withoutDraftCover(blocksToText(blocks));
     const current = await getProcessPleadingDraft(caseId);
     await saveProcessPleadingDraft(caseId, { text, change, expectedRevision: current.draft?.revision ?? 0 });
     return change === "SUBSTANTIVE"

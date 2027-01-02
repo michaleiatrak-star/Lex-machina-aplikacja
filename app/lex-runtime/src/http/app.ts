@@ -200,6 +200,7 @@ import {
 } from "../auth/reauthorization.js";
 import {
   ExportGateBlockedError,
+  draftCover,
   type LocalDocumentAuthoringService
 } from "../document-authoring-service.js";
 import {
@@ -9614,15 +9615,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         fileNotices.push(...claimFeeNotices(astLines(generated.ast).map((line) => line.text), feeRates(options.registry.root), new Date().toISOString().slice(0, 10)));
         if (processDocumentStatus === "DRAFT") {
           // pisma-procesowe-v3 CP-GATE: a draft file is marked as not for filing.
-          (generated.ast as { blocks: unknown[] }).blocks.unshift({
-            type: "paragraph",
-            content: [
-              {
-                type: "text",
-                text: `PROJEKT – NIE SKŁADAĆ${pleadingSource ? ` (wersja robocza ${pleadingSource.version})` : ""}`
-              }
-            ]
-          });
+          (generated.ast as { blocks: unknown[] }).blocks.unshift(
+            ...draftCover(`PROJEKT – NIE SKŁADAĆ${pleadingSource ? ` (wersja robocza ${pleadingSource.version})` : ""}`)
+          );
         }
 
         // Stopped while the file was prepared: nothing is saved in the case.

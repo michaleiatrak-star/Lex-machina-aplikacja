@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   blocksFromDom,
   columnLabel,
+  layoutNote,
   normalizeRows,
   sheetFormatFor,
   trimRows,
   withExtension,
+  withoutDraftCover,
   type NodeLike
 } from "./office-editing.js";
 
@@ -104,5 +106,20 @@ describe("sheet helpers", () => {
     expect(withExtension("zestawienie (edycja).xlsm", "xlsx")).toBe("zestawienie (edycja).xlsx");
     expect(sheetFormatFor("text/csv", "a.csv")).toBe("csv");
     expect(sheetFormatFor("application/vnd.ms-excel.sheet.macroenabled.12", "a.xlsm")).toBe("xlsx");
+  });
+});
+
+describe("a saved DOCX", () => {
+  it("tells of the layout only what the user needs", () => {
+    expect(layoutNote([])).toBe("");
+    expect(layoutNote(["KEPT"])).toBe("Układ dokumentu został zachowany.");
+    expect(layoutNote(["KEPT", "FIELD"])).toContain("polu Worda");
+    expect(layoutNote(["SIMPLIFIED", "SIMPLIFIED:CHECK_TEXT"])).toContain("układ uproszczony");
+  });
+
+  it("the notice page of a draft is not part of the letter", () => {
+    expect(withoutDraftCover("PROJEKT – NIE SKŁADAĆ (wersja robocza 2)\n\nTa strona nie należy do pisma: usuń ją przed złożeniem.\n\nPozew")).toBe("Pozew");
+    expect(withoutDraftCover("PROJEKT – NIE SKŁADAĆ\n\nPozew")).toBe("Pozew");
+    expect(withoutDraftCover("Pozew")).toBe("Pozew");
   });
 });

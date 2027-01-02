@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { LocalLegalDocumentRenderer } from "../src/legal-document-renderer.js";
 import type { LegalDocumentAst } from "../src/legal-document-ast.js";
+import { draftCover } from "../src/document-authoring-service.js";
 
 // A letter rendered into the firm's template: the body is Lex's (the AST, checked against the
 // file's text), the letterhead is the firm's — its header with the logo, its footer and page
@@ -141,4 +142,30 @@ describe("papier firmowy z polami ({{data}}, {{adresat}}, {{treść}} ...)", () 
     const final = await renderer.deanonymize("docx", framed.data, new Map([["[LMPII:D01:PERSON:0001]", "Jan Kowalski"]]));
     expect(final.text).toContain("Jan Kowalski");
   }, 60_000);
+});
+
+describe("the notice of a draft", () => {
+  const draft: LegalDocumentAst = { ...ast, blocks: [...draftCover("PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI."), ...ast.blocks] };
+
+  it("stands on a page of its own, without the letterhead; the letter starts on page 1 as if it were not there", async () => {
+    for (const template of [undefined, TEMPLATE]) {
+      const renderer = new LocalLegalDocumentRenderer();
+      const xmlOf = async (document: LegalDocumentAst) => zipParts((await renderer.render("docx", document, template)).data)["word/document.xml"]!;
+      const [cover, plain] = [await xmlOf(draft), await xmlOf(ast)];
+      const body = (xml: string) => xml.slice(xml.indexOf("<w:body>") + 8, xml.indexOf("</w:body>"));
+      const end = body(cover).indexOf("</w:sectPr></w:pPr></w:p>") + "</w:sectPr></w:pPr></w:p>".length;
+      const notice = body(cover).slice(0, end);
+      expect(notice).toContain("PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI.");
+      expect(notice).toContain("usuń ją przed złożeniem");
+      expect(notice).not.toMatch(/headerReference|footerReference|titlePg/u);
+      // The letter itself: the same file as without the notice, but for the page count.
+      expect(body(cover).slice(end).replace('<w:pgNumType w:start="1"/>', "")).toBe(body(plain));
+      expect(body(cover).slice(end)).toContain('<w:pgNumType w:start="1"/>');
+    }
+  });
+
+  it("ODT: the notice first, then the title of the letter", async () => {
+    const { text } = await new LocalLegalDocumentRenderer().render("odt", draft);
+    expect(text.indexOf("PROJEKT")).toBeLessThan(text.indexOf("Wezwanie do zapłaty"));
+  });
 });
