@@ -126,7 +126,6 @@ import {
   ProviderGatewayError
 } from "../providers/gateway.js";
 import { accountPolicyResponse } from "../server-mode/service.js";
-import { anthropicAccountModels } from "../providers/account-session.js";
 import { accountModelList } from "../providers/model-families.js";
 import type { ProviderId } from "../providers/types.js";
 import type {
@@ -686,7 +685,6 @@ export type LexHttpAppOptions = {
         | "localContextWindow"
         | "localTokenCharsPerToken"
         | "hostedContextWindow"
-        | "rememberWindows"
       >
     >;
   credentialResolver?: ProviderCredentialResolver;
@@ -7672,13 +7670,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     } catch {
       listed = null;
     }
-    if (!listed?.length && provider === "anthropic") {
-      const account = await anthropicAccountModels();
-      if (account?.length) {
-        options.modelCatalog.rememberWindows?.(provider, account);
-        listed = account.map((model) => ({ provider, id: model.id, displayName: model.displayName, selectable: true, ...(model.createdAt ? { createdAt: model.createdAt } : {}), ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}) }));
-      }
-    }
+    // The Claude account is used only by Anthropic's own client: no request of the application carries its token,
+    // so without an API key the built-in list is shown.
     res.json({ provider, models: accountModelList(provider, listed), source: listed?.length ? "PROVIDER" : "SEED" });
   });
 

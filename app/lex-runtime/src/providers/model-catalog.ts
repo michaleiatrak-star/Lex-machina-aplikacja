@@ -177,13 +177,6 @@ export class DynamicModelCatalog {
       : undefined;
   }
 
-  /** Windows read from a list outside the catalog (the account session's model list). */
-  rememberWindows(provider: ProviderId, models: ReadonlyArray<{ id: string; contextWindow?: number }>): void {
-    for (const model of models) {
-      if (model.contextWindow && model.contextWindow >= 8_192) this.windows.set(`${provider}:${model.id}`, model.contextWindow);
-    }
-  }
-
   /** The hosted model's window: as its provider's list reported it, else as its documentation states. */
   hostedContextWindow(provider: ProviderId, modelId: string): number | undefined {
     const id = modelId.replace(/^account\/[a-z]+\//u, "");

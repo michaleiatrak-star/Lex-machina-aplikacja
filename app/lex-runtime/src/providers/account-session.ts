@@ -6334,30 +6334,3 @@ async function streamAccountSessionText(
   );
 }
 
-/**
- * The Claude account's model list (the Models API with the account's OAuth token); null when the
- * account is not connected or the list is unreachable (the seed is used then).
- */
-export async function anthropicAccountModels(fetcher: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<Array<{ id: string; displayName: string; contextWindow?: number; createdAt?: string }> | null> {
-  const token = currentAnthropicOAuthToken();
-  if (!token) return null;
-  try {
-    const response = await fetcher("https://api.anthropic.com/v1/models?limit=1000", {
-      headers: { Authorization: `Bearer ${token}`, "anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20", Accept: "application/json" }
-    });
-    if (!response.ok) return null;
-    const payload = (await response.json()) as { data?: Array<Record<string, unknown>> };
-    return (payload.data ?? []).flatMap((item) =>
-      typeof item.id === "string"
-        ? [{
-            id: item.id,
-            displayName: typeof item.display_name === "string" ? item.display_name : item.id,
-            ...(typeof item.max_input_tokens === "number" ? { contextWindow: item.max_input_tokens } : {}),
-            ...(typeof item.created_at === "string" ? { createdAt: item.created_at } : {})
-          }]
-        : []
-    );
-  } catch {
-    return null;
-  }
-}
