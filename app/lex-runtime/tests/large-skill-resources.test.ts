@@ -63,6 +63,10 @@ describe("the files the contract and pleading skills read at their steps", () =>
   it("an analysis opens the triage, the opponent's view and the cross-reference check on their signal only", () => {
     expect(names(contractWorkflowResources("ANALYSIS", "AU-F0", "Czy mogę to podpisać?"))).toEqual(["triage-szybki"]);
     expect(names(contractWorkflowResources("ANALYSIS", "AU-D", "Co druga strona może zarzucić?"))).toEqual(["ocena-drugiej-strony"]);
+    const attack = ["atak-na-regulamin", "JUR:umowy-atak-na-regulamin-podstawy"];
+    for (const request of ["Zaatakuj regulamin sklepu.", "Czy ten regulamin się obroni przed UOKiK?", "Red team regulaminu"]) expect(names(contractWorkflowResources("ANALYSIS", "AU-D", request))).toEqual(attack);
+    expect(names(contractWorkflowResources("ANALYSIS", "AU-D", "Co można tu zarzucić?", "# Regulamin sklepu\n§ 1\nCennik."))).toEqual(attack);
+    expect(contractWorkflowResources("ANALYSIS", "AU-D", "Oceń regulamin.")).toEqual([]);
     const long = Array.from({ length: 18 }, (_, index) => `§ ${index + 1}\nTreść postanowienia.`).join("\n");
     expect(names(contractWorkflowResources("ANALYSIS", "AU-D", "Oceń umowę.", long))).toEqual(["weryfikacja-spojnosci-odeslan"]);
     for (const checkpoint of ["AU-F0", "AU-D", "AU-GENBUILD"] as const) expect(contractWorkflowResources("ANALYSIS", checkpoint, "Oceń umowę najmu.", "§ 1\nCzynsz.")).toEqual([]);

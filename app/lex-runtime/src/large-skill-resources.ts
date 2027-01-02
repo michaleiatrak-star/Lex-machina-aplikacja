@@ -64,6 +64,9 @@ const WHOLE = /(?<!\p{L})(?:(?:cał|pełn)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:umow|um�
 const USER_CONTENT = /(?<!\p{L})(?:platform|marketplace|forum|treści\s+użytkowni|UGC|opini\p{L}*\s+użytkowni)/iu;
 const TRIAGE = /(?<!\p{L})(?:(?:czy\s+)?(?:mogę|możemy|można|powin\p{L}*)\s+(?:\p{L}+\s+){0,2}podpisa|szybk\p{L}*\s+(?:rzut|ocen|przegląd)|triage)/iu;
 const OPPONENT_VIEW = /(?<!\p{L})(?:ocen\p{L}*\s+drugiej\s+strony|(?:co|jak)\s+(?:\p{L}+\s+){0,3}(?:mo(?:że|gą|gł\p{L}*)\s+)?(?:zarzuc|podważ|zakwestion)|devil|adwokat\p{L}*\s+diabła|red\s+team|z\s+perspektywy\s+(?:drugiej\s+strony|kontrahent|przeciwnik))/iu;
+// Ready terms of service read as their attackers will (workflows/atak-na-regulamin.md), not one opponent's view.
+const TERMS_ATTACK = /(?<!\p{L})(?:(?:za)?atak\p{L}*|obron[iy]\p{L}*|UOKiK|urz[ąa]d\p{L}*\s+(?:ochrony\s+konkurencji|może|mógł)|przed\s+publikacj|polityk\p{L}*\s+prywatności)/iu;
+const termsText = (request: string, document: string): boolean => contractDocumentKind(request) === "TERMS" || /^\s*(?:#+\s*|\*\*)?(?:regulamin|ogólne\s+warunki)(?!\p{L})/iu.test(document);
 const CROSS_REFERENCES = /(?<!\p{L})(?:odesłani|odwołani\p{L}*\s+wewnętrzn|spójnoś)/iu;
 // workflows/weryfikacja-spojnosci-odeslan.md: over 15 § or over 10 cross-references.
 const manyReferences = (document: string): boolean => (document.match(/^\s*(?:\*\*|#+\s*)?§\s*\d+/gmu)?.length ?? 0) > 15 || (document.match(/(?<!^\s*)(?:w|z|o|na\s+podstawie|zgodnie\s+z)\s+§\s*\d/giu)?.length ?? 0) > 10;
@@ -74,7 +77,11 @@ export function contractWorkflowResources(mode: ContractWorkflowMode, checkpoint
     if (checkpoint === "AU-F0" && TRIAGE.test(request)) return [{ resource: own("workflows/triage-szybki.md") }];
     if (checkpoint === "AU-D")
       return [
-        ...(OPPONENT_VIEW.test(request) ? [{ resource: own("workflows/ocena-drugiej-strony.md") }] : []),
+        ...(termsText(request, document) && (TERMS_ATTACK.test(request) || OPPONENT_VIEW.test(request))
+          ? [{ resource: own("workflows/atak-na-regulamin.md") }, { resource: "JUR:umowy-atak-na-regulamin-podstawy" }]
+          : OPPONENT_VIEW.test(request)
+            ? [{ resource: own("workflows/ocena-drugiej-strony.md") }]
+            : []),
         ...(CROSS_REFERENCES.test(request) || manyReferences(document) ? [{ resource: own("workflows/weryfikacja-spojnosci-odeslan.md") }] : [])
       ];
     return [];
@@ -240,7 +247,7 @@ export function declaredLargeSkillResources(): Array<{ skill: string; resource: 
     ...Object.values(GENERATORS).flatMap((item) => [...(item.workflow ? [{ resource: item.workflow }] : []), ...item.law]),
     ...CONTRACT_AUTOMATIC.map((item) => ({ resource: item.resource })),
     ...(["DRAFT", "REDACTION"] as const).flatMap((mode) => contractWorkflowResources(mode, "AU-GENBUILD", "Popraw § 5 umowy platformy")),
-    ...["triage-szybki", "ocena-drugiej-strony", "weryfikacja-spojnosci-odeslan", "korekta-umowy"].map((name) => ({ resource: own(`workflows/${name}.md`) }))
+    ...["triage-szybki", "ocena-drugiej-strony", "atak-na-regulamin", "weryfikacja-spojnosci-odeslan", "korekta-umowy"].map((name) => ({ resource: own(`workflows/${name}.md`) }))
   ];
   return [
     ...contract.map((item) => ({ skill: "analizator-umow-v1", ...item })),
