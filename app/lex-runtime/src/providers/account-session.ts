@@ -4098,29 +4098,58 @@ function heldSystem(caseKey: string, turns: readonly string[], own: string, syst
 const sentTurns = new Map<string, string[]>();
 const ADDRESS_SYMBOL = /(\[(?:LMPII:D\d{2}|PII):ADDRESS:\d{4}(?:\\?\|[A-Z]{2,4})?\])/u;
 const TOWN = /^\p{Lu}[\p{L}-]{2,}(?: \p{Lu}[\p{L}-]{2,}){0,2}/u;
+/** How much of the earlier text stood where now a plain passage stands: one symbol, the same words after it. */
+function plainForSymbol(before: string, at: number, now: string, own: number): { before: number; now: number } | undefined {
+  const symbol = /^\[(?:LMPII:D\d{2}|PII):[A-Z_]+:\d{4}(?:\\?\|[A-Z]{2,4})?\]/u.exec(before.slice(at, at + 48))?.[0];
+  if (!symbol) return undefined;
+  // Up to the next symbol or possible town: there the two texts may differ again.
+  const rest = before.slice(at + symbol.length, at + symbol.length + 16);
+  for (const size of [16, 8, 4, 2]) {
+    const following = rest.slice(0, size);
+    const passage = now.slice(own, own + 80 + following.length);
+    const length = following ? passage.indexOf(following, 1) : now.length - own;
+    if (length > 0 && length <= 80 && !/[\n[]/u.test(passage.slice(0, length))) return { before: symbol.length, now: length };
+  }
+  return undefined;
+}
 /**
- * An earlier turn goes as the model has already read it when the only difference is a town alone that a later answer
- * made somebody's address: the whole conversation after it was written anew for that one word (a suit, 2027-01-01:
- * 417 thousand tokens). Nothing new leaves: the provider received this very text a step ago. A street, a number, a
- * person's or a firm's name found later is replaced in the earlier turns at once, as before.
+ * An earlier turn goes as the model has already read it when the only differences are a town alone that a later answer
+ * made somebody's address (the whole conversation after it was written anew for that one word: a suit, 2027-01-01,
+ * 417 thousand tokens), or a symbol in the place of words no longer taken for a name ("[PII:PERSON:0013]" for
+ * "szkodę", 353 thousand tokens on 2027-01-02). Nothing new leaves: the provider received this very text a step ago.
+ * A street, a number, a person's or a firm's name found later is replaced in the earlier turns at once, as before.
  */
 export function asAlreadySent(turn: string, before: string | undefined): string {
-  if (before === undefined || before === turn || !turn.includes(":ADDRESS:")) return turn;
-  // Part by part, not one pattern of the whole turn: a large pleading made it "too large" and no further step of the
-  // suit could be sent (2027-01-02).
-  const parts = turn.split(ADDRESS_SYMBOL);
-  if (!before.startsWith(parts[0]!)) return turn;
-  let at = parts[0]!.length;
-  for (let index = 1; index < parts.length; index += 2) {
-    const following = parts[index + 1]!;
-    const last = index + 2 === parts.length;
+  if (before === undefined || before === turn) return turn;
+  let at = 0;
+  let own = 0;
+  while (at < before.length || own < turn.length) {
+    if (at < before.length && before.charCodeAt(at) === turn.charCodeAt(own)) {
+      at += 1;
+      own += 1;
+      continue;
+    }
+    const plain = plainForSymbol(before, at, turn, own);
+    if (plain) {
+      at += plain.before;
+      own += plain.now;
+      continue;
+    }
+    const symbol = ADDRESS_SYMBOL.exec(turn.slice(own, own + 48));
+    if (!symbol || symbol.index !== 0) return turn;
+    const following = turn.slice(own + symbol[0].length, own + symbol[0].length + 16);
     const words = TOWN.exec(before.slice(at, at + 200))?.[0].split(" ") ?? [];
-    const stood = [parts[index]!, ...words.map((_, dropped) => words.slice(0, words.length - dropped).join(" "))]
-      .find((text) => before.startsWith(text, at) && (last ? before.slice(at + text.length) === following : before.startsWith(following, at + text.length)));
-    if (stood === undefined) return turn;
-    at += stood.length + following.length;
+    const stood = words.map((_, dropped) => words.slice(0, words.length - dropped).join(" ")).find((text) => {
+      const rest = before.slice(at + text.length, at + text.length + 16);
+      const until = (part: string) => part.slice(0, 4).split("[")[0]!;
+      const common = Math.min(until(rest).length, until(following).length);
+      return following ? common > 0 && rest.slice(0, common) === following.slice(0, common) : !rest;
+    });
+    if (!stood) return turn;
+    at += stood.length;
+    own += symbol[0].length;
   }
-  return at === before.length ? before : turn;
+  return before;
 }
 function turnsAsSent(caseKey: string, turns: readonly string[], own: string): string[] {
   const key = `${caseKey}\n${threadQuestion(turns, own)}`;

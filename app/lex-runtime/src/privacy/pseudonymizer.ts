@@ -292,18 +292,29 @@ const INSTITUTION_BLOCK_LINE =
   /^\s*(?:[IVXLC]+\s+)?(?:Wydział|Oddział|Biuro|Sekretariat|Zespół|Departament|Delegatura|Filia)(?!\p{L})|^\s*(?:ul\.|ulica|al\.|aleja|pl\.|plac|os\.)\s|^\s*\d{2}-\d{3}\s|^\s*(?:tel|fax|e-?mail|www)\b|^\s*\p{Lu}[\p{L} -]{1,40},\s*(?:dnia\s*)?\d{1,2}[.\s]/iu;
 // (the last: the letter's place and date set between the court's lines in an OCR read)
 
+const COURT_THEN_ADDRESS =
+  /(?<!\p{L})(?:Sąd\p{L}{0,3}\s+(?:Rejonow|Okręgow|Apelacyjn|Najwyższ|Administracyjn)|Wojewódzki\p{L}{0,2}\s+Sąd)\p{L}*[^.;:|\n\d]{0,90}(?:(?:ul|al|pl|os|płk|gen|św|im|ks|dr)\.[^.;:|\n]{0,40}){0,3},?\s*(?:\d{1,4}\p{L}?(?:\/\d{1,4})?,\s*)?$/iu;
+
+/** "Sąd Rejonowy w Toruniu wezwał świadka Jana Nowaka, ul. ...": the address after a party or a person is theirs. */
+function somebodyElse(part: string): boolean {
+  if (/pow[oó]d|pozw(?:an|ał)|zamieszka|\bzam\.|wnioskodaw|uczestni|oskarż|obwinion|świad(?:ek|k[aóoi])|dłużni|wierzyciel|pełnomocn|adwokat|\badw\.|radc[aąęy]|klient|wezwał|doręcz|\[(?:LMPII|PII):/iu.test(part)) return true;
+  return !/Komornik/iu.test(part) && detectPeselNames(part).length > 0;
+}
+
 /** An address in the address block of a court or a public office, not a person's or a firm's. */
 export function institutionAddress(text: string, start: number, value = ""): boolean {
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
   const ownLine = text.slice(lineStart, start);
   // On the institution's own line: its street or postal address in the same sentence
   // ("Komornik Sądowy przy SR w Toruniu, ul. Grudziądzka 45"), never a town further on.
-  const sentence = ownLine.split(/[.!?]\s+(?=\p{Lu})/u).at(-1) ?? "";
-  if (/\d/u.test(value) && INSTITUTION_LINE.test(sentence) && !LEGAL_FORM_WORDS.test(sentence)) return true;
+  const sentence = ownLine.split(/;|[.!?]\s+(?=\p{Lu})/u).at(-1) ?? "";
   // In a table or after a label ("| Sąd | **Sąd Rejonowy w Iławie**, ul. Kopernika 4B", "Adresat: Sąd ..."): the cell
   // that opens with the institution; masked there, the case text changed between two steps.
   const cell = sentence.split(/[|:]/u).at(-1) ?? "";
-  if (/\d/u.test(value) && INSTITUTION_LINE.test(cell) && !LEGAL_FORM_WORDS.test(cell) && !/pow[oó]d|pozwan|zamieszka|\bzam\./iu.test(cell)) return true;
+  // And a court named further in the sentence ("Pozew składam w: Sąd Okręgowy w Elblągu, wydział cywilny, ul. Płk.
+  // Dąbka 21, 82-300 ..."): with nothing but its division, town and address between.
+  const court = COURT_THEN_ADDRESS.exec(ownLine)?.[0] ?? "";
+  if (/\d/u.test(value) && [sentence, cell, court].some((part) => INSTITUTION_LINE.test(part) && !LEGAL_FORM_WORDS.test(part) && !somebodyElse(part))) return true;
   if (ownLine.trim() && !INSTITUTION_BLOCK_LINE.test(ownLine)) return false;
   const previous = text.slice(Math.max(0, lineStart - 400), Math.max(0, lineStart - 1)).split("\n").reverse();
   for (const line of previous.slice(0, 5)) {

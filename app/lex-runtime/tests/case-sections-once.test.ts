@@ -203,6 +203,16 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
     for (const other of [sent.replace("Elbląg", "ul. Długa 5"), sent.replace("[PII:PERSON:0002]", "Jan Nowak"), sent.replace("okręgowy", "rejonowy"), undefined]) expect(asAlreadySent(now, other)).toBe(now);
   });
 
+  it("sends a turn as before when a word is no longer taken for a name", () => {
+    const now = "Asystent: kask nie miał wpływu na szkodę. | Numer szkody: 7 | [PII:ADDRESS:0001]\nSTATUS DOKUMENTU: szkic";
+    const sent = "Asystent: kask nie miał wpływu na [PII:PERSON:0013]. | Numer [PII:PERSON:0013]: 7 | Elbląg\n[PII:FIRM:0004]: szkic";
+    expect(asAlreadySent(now, sent)).toBe(sent);
+    // A name known only now goes as a symbol at once; a changed turn goes as it is.
+    expect(asAlreadySent(sent, now)).toBe(sent);
+    expect(asAlreadySent(now.replace("kask", "pas"), sent)).toBe(now.replace("kask", "pas"));
+    expect(asAlreadySent(now.replace("szkodę. |", "[PII:PERSON:0002]. |"), sent)).toBe(now.replace("szkodę. |", "[PII:PERSON:0002]. |"));
+  });
+
   it("compares a whole large pleading with many addresses, and never fails on its size", () => {
     const passage = `${"Powód żąda zapłaty (art. 444 § 1 k.c.) [[LEXDOC:doc_1:1]] kwoty 122 181,12 zł. ".repeat(40)}Sąd w `;
     const now = `Asystent: ${`${passage}[PII:ADDRESS:0001], `.repeat(150)}koniec`;

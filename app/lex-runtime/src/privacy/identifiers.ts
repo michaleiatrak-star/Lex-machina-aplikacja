@@ -228,6 +228,12 @@ const DETECTORS: Detector[] = [
       return digits.length === 9 || (digits.length === 10 && digits.startsWith("0"));
     }
   },
+  // "Zadzwonił z numeru 601234567", "SMS na numer ...": nine digits together, with the call named before the number.
+  {
+    kind: "PHONE",
+    regex: /(?:dzwoni|telefon|komórk|\bsms|esemes|połącze|rozm[oó]w|whatsapp)[^\n.;]{0,60}?\b(?:nr|numer\w*)\.?\s*:?\s*([4-8]\d{8})(?!\d)/gi,
+    group: 1
+  },
   { kind: "PHONE", regex: /\+\d{2,3}[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{3,4}(?!\d)/g },
   { kind: "ID_CARD", regex: /(?<![\w])[A-Z]{3}\s?\d{6}(?![\w])/g, validate: validIdCard },
   // Named as an identity card ("nr dowodu ABC123456", "seria i numer"): masked also when its

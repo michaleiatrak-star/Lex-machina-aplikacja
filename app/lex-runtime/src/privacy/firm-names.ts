@@ -342,6 +342,8 @@ export function detectFirmNames(text: string): FirmSpan[] {
     spans.push({ start: name.start, end: name.start + name.value.length, kind: "PERSON", value: name.value, confidence: 0.95, source: "AUTO", legalForm: form });
   }
   const after = (end: number, requireTrade: boolean, abbreviation = false) => {
+    // "... nieujawniona spółce⏎STATUS DOKUMENTU: DRAFT": a label opens the next line, not the company's name.
+    if (/\n\s*$/u.test(text.slice(Math.max(0, end - 6), end)) && /^[^\n:]{1,60}:/u.test(text.slice(end, end + 62))) return;
     const found = nameAfter(text, end, requireTrade, abbreviation);
     const trader = found ? soleTrader(text, found) : undefined;
     const name = trader === undefined ? found : trader;

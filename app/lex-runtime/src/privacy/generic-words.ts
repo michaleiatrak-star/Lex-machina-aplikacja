@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { peselNameKind, peselRegistersAvailable } from "./pesel-names.js";
 
 type GenericWords = {
   generic: ReadonlySet<string>;
@@ -89,12 +90,18 @@ function isCommonNounHere(text: string, span: { start: number; end: number; valu
   const numbered = /^\s+(?:nr|numer)\.?\s*:?\s*(?=\S*\d)[\p{Lu}\d]/iu.test(text.slice(span.end, span.end + 40));
   const line = text.slice(text.lastIndexOf("\n", span.start - 1) + 1, (text.indexOf("\n", span.end) + 1 || text.length + 1) - 1);
   const heading = !/\p{Ll}/u.test(line) && (line.match(/\p{L}{2,}/gu) ?? []).length >= 2;
-  if (!numbered && !heading) return false;
+  // "Pozwana nie zapłaciła. Pożyczka ...": the capital of a sentence's first word, when the text has the word with
+  // a small letter twice or more.
+  const opens = /(?:^|[.!?:|*#>•–-]|\d\.)[\s*"„]*$/u.test(text.slice(Math.max(0, span.start - 8), span.start)) && !/\p{Lu}\.\s*$/u.test(text.slice(Math.max(0, span.start - 4), span.start));
+  if (!numbered && !heading && !opens) return false;
   const stem = span.value.toLocaleLowerCase("pl").replace(/[aeiouyąęó]$/u, "");
   const ending = "(?:a|y|i|ie|zie|ę|ą|o|u|em|om|ami|ach)?(?![\\p{L}])";
   const capital = `${stem[0]!.toLocaleUpperCase("pl")}${stem.slice(1)}`;
-  if (!new RegExp(`(?<![\\p{L}])${stem}${ending}`, "u").test(text)) return false;
-  return !new RegExp(`(?:\\p{Lu}\\p{Ll}+|\\p{Lu}\\.|(?<!\\p{L})(?:p\\.|pan\\p{L}{0,2}))[^\\S\\n]+${capital}${ending}`, "u").test(text);
+  if ((text.match(new RegExp(`(?<![\\p{L}])${stem}${ending}`, "gu")) ?? []).length < (numbered || heading ? 1 : 2)) return false;
+  const named = new RegExp(`(\\p{Lu}\\p{Ll}+|\\p{Lu}\\.|(?<!\\p{L})(?:p\\.|pan\\p{L}{0,2}))[^\\S\\n]+${capital}${ending}`, "gu");
+  // "V. Szkoda" opening a line is a numbered heading, not an initial.
+  const numeral = (match: RegExpMatchArray) => /^[IVX]\.$/u.test(match[1]!) && /(?:^|[\n|])[\s*#>IVX-]*$/u.test(text.slice(Math.max(0, match.index! - 10), match.index!));
+  return ![...text.matchAll(named)].some((match) => !numeral(match) && (!/^\p{Lu}\p{Ll}/u.test(match[1]!) || !peselRegistersAvailable() || peselNameKind(match[1]!).given));
 }
 
 /**
@@ -111,6 +118,14 @@ export function belowLegalForm<T extends { start: number; end: number; value: st
   return alone && (/^\s*,\s+(?:dnia\s+|\p{Ll}+\s+)?\d{1,2}[.\s]/u.test(after) || /^\s+(?:nr|numer)\.?\s*:?\s*\S*\d/iu.test(after)) ? null : rest;
 }
 
+/** "E. Logika" under "D. Prawo": a letter of a list, not an initial. */
+function isLetteredHeading(text: string, span: { start: number; value: string }): boolean {
+  const letter = /^([B-Z])\.\s+\p{Lu}\p{Ll}+$/u.exec(span.value)?.[1];
+  if (!letter || !/(?:^|[\n|])[\s*#>-]*$/u.test(text.slice(Math.max(0, span.start - 8), span.start))) return false;
+  const previous = String.fromCharCode(letter.charCodeAt(0) - 1);
+  return new RegExp(`(?:^|[\\n|])[ \\t*#>-]*${previous}\\.[ \\t]+\\p{Lu}`, "u").test(text.slice(0, span.start));
+}
+
 /**
  * A detected "person" that starts with an institution noun ("Bank", "Bank
  * Pekao", "Rada Gminy") is not a person, unless a person-only word stands
@@ -118,7 +133,7 @@ export function belowLegalForm<T extends { start: number; end: number; value: st
  * Kowalski") is cut off: the span of the name. Otherwise the span unchanged.
  */
 export function personPart<T extends { start: number; end: number; value: string }>(text: string, span: T): T | null {
-  if (isNumberedUnit(span.value)) return null;
+  if (isNumberedUnit(span.value) || /^(?:S\.\s?A|S\.\s?K\.\s?A|P\.\s?S\.\s?A)\.?$/u.test(span.value.trim()) || isLetteredHeading(text, span)) return null;
   const words = genericWords();
   const tokens = [...span.value.matchAll(WORD)];
   const first = tokens[0]?.[0]?.toLowerCase();
