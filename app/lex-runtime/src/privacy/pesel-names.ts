@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { genericWords } from "./generic-words.js";
 import type { PiiSpan } from "./pseudonymizer.js";
 
 // Given name + surname from the PESEL registers (privacy/given_names_pesel.tsv,
@@ -184,6 +185,10 @@ const NAME = /\p{Lu}[\p{Ll}’'-]+(?:-\p{Lu}[\p{Ll}’'-]+)?/u;
 // After these a name is a patron, a street or an institution's, not a person in the case.
 const NOT_A_PERSON_BEFORE = /(?:\bim\.|\bimienia|\bul\.|\bulic\p{L}*|\bal\.|\bpl\.|\bos\.|\bSzpital\p{L}*|\bSzkoł\p{L}*|\bfundacj\p{L}*)\s*$/iu;
 
+// Words of offices and standards that are also rare surnames ("Prezydent Karol", "Polska Norma").
+// A form of address is none of the name ("Pani Oksano").
+const NOT_A_NAME = /^(?:(?:pan|pani|panu|pana|panem|panią|panie|państwo|państwa|państwu)$|prezydent|premier|minist|marszał|papież|kardynał|królow?|święt|polsk|claude|norm[aąęyi]|członk|skille)/iu;
+
 /**
  * A word that may be a person's name (a given name or a surname in the PESEL registers, any
  * case form). Without the registers every word may be one: nothing is unmasked on a guess.
@@ -214,18 +219,51 @@ export function detectPeselNames(text: string): PiiSpan[] {
     return count >= GIVEN_MIN && count >= bestSurname(word);
   };
   const isSurname = (word: string) => word.split("-").every((part) => bestSurname(part) > 0);
+  // By the PESEL registers alone, as written: "Li Wei" (other countries' lists have Wei mostly as a surname).
+  const inRegister = (word: string) => {
+    const g = registers().given.counts(word), s = registers().surnames.counts(word);
+    return { given: g ? g.men + g.women : 0, surname: s ? s.men + s.women : 0 };
+  };
+  const surnameThenGiven = (first: string, second: string) => {
+    const a = inRegister(first), b = inRegister(second);
+    return a.surname >= GIVEN_MIN && a.surname > a.given && b.given >= GIVEN_MIN && b.given > b.surname;
+  };
+  const generic = genericWords().generic;
+  const common = (word: string) => generic.has(word.toLocaleLowerCase("pl")) || NOT_A_NAME.test(word);
   const spans: PiiSpan[] = [];
   const pair = new RegExp(`(${NAME.source})[ \\t]+(${NAME.source})`, "gu");
   for (let match = pair.exec(text); match; match = pair.exec(text)) {
     const [whole, first, second] = match as unknown as [string, string, string];
     if (NOT_A_PERSON_BEFORE.test(text.slice(Math.max(0, match.index - 25), match.index))) continue;
-    const person = (isGiven(first) && isSurname(second) && !isGiven(second)) || (isSurname(first) && !isGiven(first) && isGiven(second));
+    const person = !common(first) && !common(second) && (surnameThenGiven(first, second) || (isGiven(first) && isSurname(second) && !isGiven(second)) || (isSurname(first) && !isGiven(first) && isGiven(second)));
     if (!person) {
       // The second word may open the next pair ("Pan Jan Kowalski").
       pair.lastIndex = match.index + first.length;
       continue;
     }
-    spans.push({ start: match.index, end: match.index + whole.length, kind: "PERSON", value: whole, confidence: 0.85, source: "AUTO" });
+    // Surname first, then more than one given name ("Tran Thi Lan", "Kowalski Jan Maria"); before
+    // another capitalised word the name may open the next person of a list ("Nowak Jan Anna Lis").
+    let value = whole;
+    if (!isGiven(first)) {
+      const more = new RegExp(`^[ \\t]+(${NAME.source})(?![\\p{L}-]|[ \\t]+\\p{Lu})`, "u").exec(text.slice(pair.lastIndex, pair.lastIndex + 60));
+      if (more && inRegister(more[1]!).given >= GIVEN_MIN && !common(more[1]!)) value += more[0];
+    }
+    pair.lastIndex = match.index + value.length;
+    spans.push({ start: match.index, end: match.index + value.length, kind: "PERSON", value, confidence: 0.85, source: "AUTO" });
+  }
+  return spans;
+}
+
+// "halina.brzezina", "jan_kowalski84": a given name and a surname of the registers as a user name.
+// With "@" it is an e-mail address, before a dot a file or a host name: read elsewhere.
+const HANDLE = /(?<![\p{L}\p{N}@./\\_-])(\p{Ll}{3,})[._](\p{Ll}{3,})\d{0,4}(?![\p{L}\p{N}@/\\_-]|\.\p{L})/gu;
+export function detectNameHandles(text: string): PiiSpan[] {
+  if (!peselRegistersAvailable()) return [];
+  const spans: PiiSpan[] = [];
+  for (const match of text.matchAll(HANDLE)) {
+    const [a, b] = [peselNameKind(match[1]!), peselNameKind(match[2]!)];
+    if (!((a.given && b.surname) || (a.surname && b.given))) continue;
+    spans.push({ start: match.index, end: match.index + match[0].length, kind: "NETWORK_ID", value: match[0], confidence: 0.85, source: "AUTO" });
   }
   return spans;
 }

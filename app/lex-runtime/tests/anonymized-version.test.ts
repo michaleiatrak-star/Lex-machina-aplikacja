@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { CompleteDocumentIngestor } from "../src/document-ingestion.js";
 import { LocalPrivateDocumentService, replaceOutsideTokens } from "../src/document-service.js";
 import { PERSON_CASES, type PersonEntity, type PersonMorphology } from "../src/privacy/person-morphology.js";
+import { usePeselRegisters } from "../src/privacy/pesel-names.js";
+
+// The user adds a name the program did not find: without the name registers.
+usePeselRegisters("/nonexistent/given.tsv", "/nonexistent/surnames.tsv");
 
 const FORMS: Record<string, string> = {
   NOM: "Adam Zieliński",

@@ -228,8 +228,8 @@ describe("register and firm names as whole elements", () => {
     const result = await new LocalPolishPseudonymizer(new PseudonymizationVault(), undefined, undefined, registry).pseudonymize(text);
     for (const leak of ["Mirosław Wiśniewski", "Wiśniewski Mirosław"]) expect(result.text).not.toContain(leak);
     expect(result.findings.some((finding) => finding.uncertain?.includes("KRS"))).toBe(true);
-    // "E** K**" is too short to match without the name: "Ewa Kot" is left to the other recognizers.
-    expect(result.text).toContain("Ewa Kot");
+    // "E** K**" is too short to match without the name: "Ewa Kot" is found by the PESEL registers.
+    expect(result.text).not.toContain("Ewa Kot");
     expect(calls).toContain("krs_reprezentacja");
 
     const named = { ...list, result: { ...list.result, osoby: [{ rola: "reprezentant", imie: "MIROSŁAW", nazwisko: "WIŚNIEWSKI" }] } };

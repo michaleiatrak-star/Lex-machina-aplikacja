@@ -366,6 +366,13 @@ const DETECTORS: Detector[] = [
     regex: /\b(?:hasło|hasła|hasłem|password|passwd|pwd|PIN)\s*(?:do\s+\S+\s*)?[:=]\s*["']?(\S{4,}?)["']?(?=[\s,;)]|$)/giu,
     group: 1
   },
+  // A user name after its label ("Login użytkownika: hkowal77", "nazwa użytkownika – j.nowak").
+  {
+    kind: "NETWORK_ID",
+    regex: /(?<![\p{L}])(?:login(?:u|em)?(?:\s+użytkownika)?|nazw[aęy]\s+użytkownika|user\s?name|user\s?id)\s*(?:[:=–]|\s-\s)\s*["'„]?([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9]))(?![\p{L}@])/giu,
+    group: 1,
+    validate: (value) => value.length >= 3 && !/^(?:brak|hasło|login|email|e-mail|admin|nie|tak|jest|nieznany|użytkownik)$/iu.test(value)
+  },
   {
     kind: "PAYMENT_CARD",
     regex: /(?<![\d])(?:[3-6]\d{3}(?:[ -]?\d{4}){2}[ -]?\d{1,7})(?![\d])/g,

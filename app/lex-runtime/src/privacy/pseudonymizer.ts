@@ -1,7 +1,7 @@
 import { surnameMentions } from "./surname-propagation.js";
 import { anotherGivenName, samePerson } from "./person-identity.js";
 import { degradedRecognizers } from "./gazetteer-ner.js";
-import { detectPeselNames, mayBePersonName } from "./pesel-names.js";
+import { detectNameHandles, detectPeselNames, mayBePersonName, peselNameKind } from "./pesel-names.js";
 import { detectSpacedNames } from "./spaced-names.js";
 import { detectStreetAddresses } from "./street-addresses.js";
 import { detectForeignAddresses } from "./foreign-addresses.js";
@@ -1498,12 +1498,23 @@ export class LocalPolishPseudonymizer {
       }
     }
 
-    // The gazetteer is down (Morfeusz not started): names from the PESEL registers instead,
-    // so a given name with a surname is not left in clear (pesel-names.ts).
-    if (degradedRecognizers().some((item) => item.name.startsWith("Morfeusz"))) {
-      for (const span of detectPeselNames(text)) {
-        if (!autoSpans.some((other) => other.kind === "PERSON" && other.start < span.end && span.start < other.end)) autoSpans.push(span);
+    const byRegister = new Set<string>();
+    // Names by the PESEL registers in every text (pesel-names.ts), not only when the gazetteer is
+    // down: a pair no recognizer saw ("Li Wei"), or a name of which one took a part ("Thi Lan" of
+    // "Tran Thi Lan").
+    for (const span of detectPeselNames(text)) {
+      const touching = autoSpans.filter((other) => other.start < span.end && span.start < other.end);
+      if (touching.every((other) => other.kind === "PERSON" && !firms.includes(other as (typeof firms)[number]) && !registryFirms.has(other.value) &&
+        other.start >= span.start && other.end <= span.end && other.value.length < span.value.length)) {
+        for (const other of touching) autoSpans.splice(autoSpans.indexOf(other), 1);
+        autoSpans.push(span);
+        // Also as a heading in capitals, found from it below.
+        byRegister.add(span.value).add(span.value.toLocaleUpperCase("pl"));
       }
+    }
+
+    for (const span of detectNameHandles(text)) {
+      if (!autoSpans.some((other) => other.start < span.end && span.start < other.end)) autoSpans.push(span);
     }
 
     // A name in spaced letters (letterhead, OCR): "M I C H A Ł W I A T R A K" (spaced-names.ts).
@@ -1691,16 +1702,19 @@ export class LocalPolishPseudonymizer {
       // Persons only: an address's last word ("40-847 Katowice") or a firm's ("Lumen Park") is
       // no surname, and a person sharing it would be read as ambiguous.
       // Also persons named in full only on another page ("Park Juneyoung" here, "Juneyoung Park" there).
+      // Read surname first, "Wilk Jan" would be a person of the surname "Jan".
+      const surnameFirst = new Set(findings.map((item) => item.value).filter((value) => byRegister.has(value) && !peselNameKind(value.split(/\s+/u)[0]!).given));
       const known = [
         ...new Set([
-          ...[...entities].filter(([key, entity]) => key.startsWith("PERSON\u0000") && entity.type !== "organization").map(([, entity]) => entity),
+          ...[...entities].filter(([key, entity]) => key.startsWith("PERSON\u0000") && entity.type !== "organization" && !surnameFirst.has(key.slice(7))).map(([, entity]) => entity),
           ...this.vault.knownEntityForms().filter((form) => form.kind === "PERSON" && form.entity && form.entity.type !== "organization").map((form) => form.entity!)
         ])
       ];
       const singleWordPerson = (item: PiiSpan) => item.kind === "PERSON" && !/\s/u.test(item.value.trim());
+      // A span of the registers alone is no identity: "Wilk Jan" of a list is the known "Jan Wilk".
       // Marked once per character: asked for every mention of every surname in the text.
       const occupied = new Uint8Array(text.length + 1);
-      for (const item of [...keep, ...labelDirectives, ...findings.filter((item) => !singleWordPerson(item))]) occupied.fill(1, item.start, item.end);
+      for (const item of [...keep, ...labelDirectives, ...findings.filter((item) => !singleWordPerson(item) && !byRegister.has(item.value))]) occupied.fill(1, item.start, item.end);
       const blocked = (start: number, end: number) => {
         for (let at = start; at < end; at += 1) if (occupied[at]) return true;
         return false;
