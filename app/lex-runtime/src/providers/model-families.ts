@@ -154,8 +154,8 @@ export function mainLineModel(provider: ProviderId, id: string): boolean {
 }
 
 /**
- * The account session's choice: the provider's models (its list, read with an API key or the
- * account's token) reduced to the two newest of each main line; the seed when no list is read.
+ * The account session's choice: the provider's models (its list, read with an API key or from the
+ * account's client) reduced to the two newest of each main line; the seed when no list is read.
  */
 export function accountModelList(provider: ProviderId, listed: ModelDescriptor[] | null): Array<{ id: string; label: string }> {
   const seed = ACCOUNT_SESSION_MODELS[provider] ?? [];

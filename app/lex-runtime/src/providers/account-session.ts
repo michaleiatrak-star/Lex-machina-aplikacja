@@ -4808,6 +4808,18 @@ export class AccountSessionManager {
   }
 
   /** The Google account's models in Antigravity (`agy models`, the account's own list). */
+  /** The models of the Claude account as its client lists them (the client's `initialize` answer; no model call). */
+  async claudeModels(): Promise<Array<{ id: string; label: string }> | null> {
+    const result = await runCli(
+      "anthropic",
+      ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted", "--strict-mcp-config", "--tools", ""],
+      `${JSON.stringify({ type: "control_request", request_id: "models", request: { subtype: "initialize" } })}\n`,
+      STATUS_TIMEOUT_MS
+    ).catch(() => null);
+    const models = result ? parseClaudeModels(result.stdout) : [];
+    return models.length ? models : null;
+  }
+
   async antigravityModels(): Promise<Array<{ id: string; label: string }> | null> {
     const executable = agyInstalled(optionalAccountClientsRoot());
     if (!executable) return null;
@@ -6334,3 +6346,23 @@ async function streamAccountSessionText(
   );
 }
 
+/** The models in the client's `initialize` answer: full ids, each once ("default" and "opus" are one model). */
+export function parseClaudeModels(stdout: string): Array<{ id: string; label: string }> {
+  const out = new Map<string, string>();
+  for (const line of stdout.split("\n")) {
+    let event: { type?: string; response?: { response?: { models?: unknown } } };
+    try {
+      event = JSON.parse(line) as typeof event;
+    } catch {
+      continue;
+    }
+    const models = event?.type === "control_response" ? event.response?.response?.models : undefined;
+    if (!Array.isArray(models)) continue;
+    for (const model of models as Array<Record<string, unknown> | null>) {
+      const id = String(model?.resolvedModel ?? model?.value ?? "").replace(/\[1m\]$/u, "");
+      if (!/^claude-/u.test(id) || model?.value === "default") continue;
+      if (!out.has(id)) out.set(id, typeof model?.displayName === "string" && model.displayName ? `Claude ${model.displayName.replace(/^Claude /u, "")}` : id);
+    }
+  }
+  return [...out].map(([id, label]) => ({ id, label }));
+}

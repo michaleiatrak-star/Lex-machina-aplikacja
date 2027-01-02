@@ -697,7 +697,7 @@ export type LexHttpAppOptions = {
     | "setAnthropicOAuthToken"
     | "clearAnthropicOAuthToken"
   > &
-    Partial<Pick<AccountSessionManager, "startProvision" | "provisionProgress" | "uninstall" | "googleClient" | "setGoogleClient" | "antigravityModels">>;
+    Partial<Pick<AccountSessionManager, "startProvision" | "provisionProgress" | "uninstall" | "googleClient" | "setGoogleClient" | "antigravityModels" | "claudeModels">>;
   updateDiscovery?: UpdateDiscovery;
   sessionExecutor?: SessionExecutor;
   guideSessionStore?: Pick<
@@ -7670,8 +7670,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     } catch {
       listed = null;
     }
-    // The Claude account is used only by Anthropic's own client: no request of the application carries its token,
-    // so without an API key the built-in list is shown.
+    if (!listed?.length && provider === "anthropic") {
+      // Asked of Anthropic's own client: no request of the application carries the Claude account's token.
+      const account = await options.accountSessions?.claudeModels?.().catch(() => null);
+      listed = account?.map((model) => ({ provider, id: model.id, displayName: model.label, selectable: true })) ?? null;
+    }
     res.json({ provider, models: accountModelList(provider, listed), source: listed?.length ? "PROVIDER" : "SEED" });
   });
 
