@@ -1,4 +1,4 @@
-import { stripVerificationMarkers } from "./verification-markers.js";
+import { passageLinks, stripVerificationMarkers } from "./verification-markers.js";
 import { acceptCriticMarkup } from "./letter-markup.js";
 import { datesIn } from "./polish-dates.js";
 
@@ -105,7 +105,7 @@ export function draftLines(text: string): FileLine[] {
   const working = WORKING_PART.exec(text);
   // Proposed edits read as accepted (the file's text without deleted words and comments).
   return acceptCriticMarkup(stripVerificationMarkers(working ? text.slice(0, working.index) : text))
-    .replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "")
+    .replace(passageLinks(), "")
     .split("\n")
     .map((line) => ({ text: line, listItem: false }));
 }

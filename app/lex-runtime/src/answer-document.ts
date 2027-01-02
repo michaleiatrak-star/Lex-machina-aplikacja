@@ -1,3 +1,4 @@
+import { passageLinks } from "./verification-markers.js";
 import type { DocumentGenerationValidationContext } from "./document-generation-validation.js";
 import { PLAIN_SECTION } from "./letter-markup.js";
 import type { SessionExecutionInternalState, SessionExecutionRequest } from "./session-executor.js";
@@ -472,7 +473,7 @@ export function markedLetter(answer: string): string {
 /** The answer's file markup: its letter when it holds one, else the analysis as a report. */
 /** The chat's links to the case's passages ("[[LEXDOCREF:docref_2]]"): not part of a file. */
 export function withoutDocumentCitationMarkers(text: string): string {
-  return text.replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "");
+  return text.replace(passageLinks(), "");
 }
 
 // A symbol left after the restoration stands for nothing the key knows (a model wrote "[PII:PERSON:0002]" for

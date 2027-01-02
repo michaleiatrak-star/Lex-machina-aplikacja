@@ -4,6 +4,8 @@
 // answer, evidence, risk). They were written only in the chat's answer; a later turn and the case
 // file had no trace of them. Read from the answer's table, kept per kind (the newest replaces).
 
+import { passageLinks } from "./verification-markers.js";
+
 export type AnalysisMatrixKind = "FAKT_NORMA" | "STRATEGICZNA";
 export type AnalysisMatrixNote = { label: string; text: string };
 export type AnalysisMatrix = {
@@ -33,7 +35,7 @@ const SECTION_END = /^(?:#{1,6}\s|-{3,}\s*$|\*{3,}\s*$|PUNKT\s+STOP|⚑|PRZEJ[Ś
 
 const clean = (value: string) =>
   value
-    .replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "")
+    .replace(passageLinks(), "")
     .replace(/\s*<br\s*\/?>\s*/giu, "; ")
     .replace(/\*\*|__/gu, "")
     .replace(/\s+/gu, " ")

@@ -7561,6 +7561,9 @@ export default function MatterChatApp({
                     type="button"
                     disabled={stopRequested}
                     onClick={() => {
+                      // One button ends the whole work: the automatic steps too, not only the one running now.
+                      autoStopRef.current = true;
+                      setAutoNext(null);
                       waitingTurnRef.current?.abort();
                       const running = runningExecutionRef.current;
                       if (!running) return;

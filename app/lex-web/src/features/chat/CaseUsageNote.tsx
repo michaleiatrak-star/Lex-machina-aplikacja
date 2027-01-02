@@ -26,6 +26,8 @@ export function limitText(limit: NonNullable<CaseUsage["limit"]>): string {
   return renews ? `${what} ${t("Limit odnowi się: {when}.", { when: renews })}` : what;
 }
 
+const withoutLimit = ({ limit: _limit, ...rest }: CaseUsage): CaseUsage => rest as CaseUsage;
+
 /** What the case's work has used and, before a long work starts, that the account's limit is near. */
 export function CaseUsageNote({ caseId, provider, working }: { caseId: string; provider: string; working: boolean }) {
   const [usage, setUsage] = useState<CaseUsage | null>(null);
@@ -40,6 +42,14 @@ export function CaseUsageNote({ caseId, provider, working }: { caseId: string; p
       cancelled = true;
     };
   }, [caseId, provider, working]);
+  // The renewed limit says nothing of this account any more: the note goes at that moment, also on an idle screen.
+  const renews = usage?.limit?.resetsAt;
+  useEffect(() => {
+    const wait = renews ? new Date(renews).getTime() - Date.now() : Number.NaN;
+    if (Number.isNaN(wait)) return;
+    const timer = window.setTimeout(() => setUsage((current) => (current ? withoutLimit(current) : current)), Math.min(Math.max(wait, 0), 2_000_000_000));
+    return () => window.clearTimeout(timer);
+  }, [renews]);
   if (!usage) return null;
   const text = usageText(usage);
   return (

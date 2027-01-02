@@ -19,6 +19,14 @@ const MARKER_SOURCE =
 export const VERIFICATION_MARKER = new RegExp(MARKER_SOURCE, "u");
 
 /**
+ * The link to a passage of the case, as the model writes it ("[[LEXDOC:message:0123456789abcdef:4]]", a document
+ * pasted into the chat) or as the chat shows it ("[[LEXDOCREF:docref_2]]"): never a letter's own text. A file laid
+ * out from the stored draft carried 119 of them, as only the second kind was taken away (test of 0.2.126).
+ * Digits of its hash may have been masked as a number ("[PII:REGON:0001]").
+ */
+export const passageLinks = (): RegExp => /[ \t]?\[\[?LEXDOC(?:REF)?:(?:[^[\]\r\n]|\[PII:[^\]\r\n]{1,60}\]){1,200}\]\]?[¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu;
+
+/**
  * The placeholder a draft leaves for W3 ("⚠️[art. 642 k.c. — WERYFIKACJA W3]") when no correction resolved it: the
  * provision is the sentence's own text and stays, the technical mark goes; also one whose end a correction took away.
  * It stood in the file of six of twelve pleadings (live 2026-12-26). The unverified provision is named by the file's
@@ -73,7 +81,7 @@ function stripInline(nodes: LegalInlineNode[]): LegalInlineNode[] {
     }
     // The space before a bold or italic run belongs to the sentence ("zapłaty **10 000 zł**" was
     // filed as "zapłaty10 000 zł", live test 2026-12-23): only the node that ends the block loses it.
-    const text = stripVerificationMarkers(node.text) + (/[ \t]$/u.test(node.text) ? " " : "");
+    const text = stripVerificationMarkers(node.text.replace(passageLinks(), "")) + (/[ \t]$/u.test(node.text) ? " " : "");
     if (text) out.push({ ...node, text });
   }
   // A marker between two nodes leaves "art. 5 KC ." across the boundary.
@@ -113,7 +121,7 @@ export function stripAstVerificationMarkers(ast: LegalDocumentAst): { ast: Legal
   let removed = 0;
   const count = (nodes: LegalInlineNode[]) => {
     for (const node of nodes) {
-      if (node.type === "text") removed += node.text.match(new RegExp(MARKER_SOURCE, "gu"))?.length ?? 0;
+      if (node.type === "text") removed += (node.text.match(new RegExp(MARKER_SOURCE, "gu"))?.length ?? 0) + (node.text.match(passageLinks())?.length ?? 0);
       else if (node.type === "footnote" || node.type === "revision") count(node.content);
       else if (node.type === "comment") { count(node.content); count(node.note); }
     }

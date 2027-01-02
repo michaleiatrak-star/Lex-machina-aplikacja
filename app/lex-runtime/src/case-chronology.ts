@@ -2,6 +2,7 @@
 // (CHRONOLOGY_V1 report or chronologia-sprawy-v1 in AUTO). A chronology is often one part of a
 // larger work (analysis, pleading), so later turns of the case get it, in a new thread too.
 
+import { passageLinks } from "./verification-markers.js";
 import { CASE_MEMORY_TURN } from "./conversation-turns.js";
 import { splitTrailingDisclaimer } from "./legal-disclaimer.js";
 
@@ -43,7 +44,7 @@ export function validCaseChronology(value: unknown): CaseChronology | null {
  */
 export function chronologyText(text: string): string {
   return splitTrailingDisclaimer(text)
-    .body.replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "")
+    .body.replace(passageLinks(), "")
     .replace(/^(?:[ \t]*⚠️[^\n]*(?:\n|$)|[ \t]*\n)+/u, "")
     .trim();
 }

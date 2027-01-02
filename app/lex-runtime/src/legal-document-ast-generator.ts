@@ -1,3 +1,4 @@
+import { passageLinks } from "./verification-markers.js";
 import type { ExecutionStepReporter } from "./execution-steps.js";
 import {
   SESSION_EXECUTION_INTERNAL,
@@ -509,7 +510,7 @@ const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/u;
 
 // The chat's case-file markers ([[LEXDOC:…]], the chips [[LEXDOCREF:docref_N]]) link a passage in the
 // thread; a filed letter has no such links (live test 2026-11-19: they reached the file as text).
-const CASE_FILE_MARKER = /\s?\[\[?LEXDOC(?:REF)?:[^\]\r\n]{1,200}\]\]?/gu;
+const CASE_FILE_MARKER = passageLinks();
 
 function cleanText(text: string): string {
   return text
