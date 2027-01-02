@@ -79,9 +79,26 @@ describe("identifier detectors", () => {
     expect(found("dz. ew. nr 17/12")).toEqual(["LAND_REGISTRY:dz. ew. nr 17/12"]);
     expect(found("działki nr 45/2, 45/3 i 46, zał. nr 45")).toEqual(["LAND_REGISTRY:działki nr 45/2, 45/3 i 46"]);
     expect(found("identyfikator 146510_8.0012.123/4")).toEqual(["LAND_REGISTRY:146510_8.0012.123/4"]);
+    // Foreign passports, residence cards and visas: patterns of their own countries.
+    for (const [text, span] of [
+      ["paszport ukraiński nr FA 123456", "PASSPORT:FA 123456"],
+      ["paszportem Republiki Białorusi seria MP nr 1234567", "PASSPORT:MP nr 1234567"],
+      ["legitymuje się paszportem niemieckim C01X00T47", "PASSPORT:C01X00T47"],
+      ["paszport USA nr 512345678", "PASSPORT:512345678"],
+      ["Passport No. AB1234567", "PASSPORT:AB1234567"],
+      ["dokument podróży nr 12AB34567", "PASSPORT:12AB34567"],
+      ["paszport obywatela Ukrainy seria АА № 123456", "PASSPORT:АА № 123456"],
+      ["karta pobytu nr RP 1234567", "ID_CARD:RP 1234567"],
+      ["na podstawie karty stałego pobytu seria ZA nr 7654321", "ID_CARD:ZA nr 7654321"],
+      ["karta pobytu wydana przez Wojewodę Mazowieckiego, numer PZ1234567", "ID_CARD:PZ1234567"],
+      ["wiza krajowa nr 012345678", "ID_CARD:012345678"],
+      ["zaświadczenie o zarejestrowaniu pobytu obywatela UE nr 1234567", "ID_CARD:1234567"],
+      ["P<UKRKOWALENKO<<OLENA<<<<<<<<<<<<<<<<<<<<<<<", "PASSPORT:P<UKRKOWALENKO<<OLENA<<<<<<<<<<<<<<<<<<<<<<<"]
+    ] as const) expect(found(text), text).toContain(span);
     for (const plain of [
       "silnik 110 KW 20245 obr.", "działka o powierzchni 1200 m2", "Dz. U. nr 17, poz. 93", "dz. nr 5, poz. 3",
-      "w księdze wieczystej ujawniono 3 wpisy", "paszport ważny do 2030", "sygn. akt I C 17/12", "zał. nr 45"
+      "w księdze wieczystej ujawniono 3 wpisy", "paszport ważny do 2030", "sygn. akt I C 17/12", "zał. nr 45",
+      "paszport wydany 12.05.2020 r.", "karta pobytu ważna do 2029-05-12", "wizja lokalna nr 3", "wizy wydano 120000 osobom", "karta pobytu: 1234567 zł", "wizę cofnięto decyzją nr 12345678", "karta pobytu dziennego pacjenta", "paszport okazano, zapłacono 150000 zł"
     ]) expect(found(plain)).toEqual([]);
   });
 

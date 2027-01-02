@@ -143,6 +143,17 @@ function validCoordinates(value: string): boolean {
   return Math.abs(lat!) <= 90 && Math.abs(lon!) <= 180;
 }
 
+// Between a document's name and its number: whose it is, "seria", "nr", "wydany przez ... o numerze".
+const DOCUMENT_WORDS =
+  "(?:[ \\t]+(?!(?:seri|nr|num|no|n°|№|decyzj|ustaw|wydano)\\p{L}*)[\\p{L}().-]{2,}){0,7}?[ \\t]*,?[ \\t]*(?:(?:o[ \\t]+)?(?:seri\\p{L}*|nr|numer\\p{L}*|number|no|n°|№|i)\\.?[ \\t]*(?::[ \\t]*)?){0,4}:?[ \\t]*";
+const DOCUMENT_NUMBER = "((?!(?:UE|EU|RP)[ \\t]+(?:nr|№))(?:\\p{Lu}{1,2}[ -]?(?:nr|№)\\.?[ \\t]*|\\p{Lu}{1,3}[ -]?)?\\d[\\p{Lu}\\d]{4,10}|[\\p{Lu}]{1,2}\\d[\\p{Lu}\\d]{4,8})(?![\\p{L}\\d]|[.,/-]\\d|[ \\t]*(?:zł|PLN|EUR|USD|osob|osób|sztuk))";
+
+/** Written in capitals and digits, at least five digits; "wydany 12052030" (a date) is no number. */
+function documentNumber(value: string): boolean {
+  const compact = value.replace(/nr\.?|№|[\s-]/giu, "");
+  return compact === compact.toUpperCase() && (compact.match(/\d/gu)?.length ?? 0) >= 5 && compact.length >= 6;
+}
+
 type Detector = {
   kind: PiiKind;
   regex: RegExp;
@@ -225,12 +236,26 @@ const DETECTORS: Detector[] = [
     group: 1
   },
   { kind: "PASSPORT", regex: /(?<![\w])[A-Z]{2}\s?\d{7}(?![\w])/g, validate: validPassport },
-  // Named as a passport: masked also when its check digit is wrong, as an identity card is.
+  // Named as a passport, of any country: masked whatever its pattern and check digit ("paszport ukraiński
+  // nr FA 123456", "paszport Republiki Białorusi seria MP nr 1234567", "passport No. C01X00T47").
   {
     kind: "PASSPORT",
-    regex: /(?<!\p{L})paszport\p{L}*\s*(?:(?:seri\p{L}*|nr\.?|numer\p{L}*|i)\s*){0,4}:?\s*([A-Z]{2}\s?(?:nr\.?\s*)?\d{7})(?![\w])/giu,
-    group: 1
+    regex: new RegExp(`(?<!\\p{L})(?:paszpor\\p{L}*|passport|reisepass|паспорт\\p{L}*|dokumen\\p{L}*\\s+podróży)${DOCUMENT_WORDS}${DOCUMENT_NUMBER}`, "giu"),
+    group: 1,
+    validate: documentNumber
   },
+  // Papers of a foreigner: residence card, visa, a Union citizen's certificate, a temporary identity certificate.
+  {
+    kind: "ID_CARD",
+    regex: new RegExp(
+      `(?<!\\p{L})(?:kart\\p{L}*\\s+(?:sta[łl]ego\\s+)?pobytu|wiz(?:a|y|ę|ą|ie)|zaświadczeni\\p{L}*\\s+o\\s+zarejestrowaniu\\s+pobytu|tymczasow\\p{L}*\\s+zaświadczeni\\p{L}*\\s+tożsamości|residence\\s+(?:permit|card)|TZTC)${DOCUMENT_WORDS}${DOCUMENT_NUMBER}`,
+      "giu"
+    ),
+    group: 1,
+    validate: documentNumber
+  },
+  // The machine-readable lines of a passport or card ("P<UKRKOVALENKO<<OLENA<<<", "FA123456<7UKR9001011F...").
+  { kind: "PASSPORT", regex: /(?<![A-Z0-9<])(?=[A-Z0-9<]*<<)[A-Z0-9<]{28,44}(?![A-Z0-9<])/gu },
   // Land register: the court's code, eight digits and the check digit are written no other way, so a
   // number with a wrong check digit (a typo, OCR) is masked too; after "KW" any spacing.
   { kind: "LAND_REGISTRY", regex: /(?<![\w])[A-Z]{2}\d[A-Z]\s?\/\s?\d{8}\s?\/\s?\d(?![\w])/g },
