@@ -16,11 +16,14 @@ export type FileLine = { text: string; listItem: boolean; number?: number };
 const NUMBER = String.raw`\d{1,3}(?:[   .]\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?`;
 const CURRENCY = String.raw`(?:zł|złotych|złote|złoty|PLN|EUR|euro|€|USD)`;
 const AMOUNT = new RegExp(String.raw`(?<![\d,.])(${NUMBER})(?:,-)?\s?${CURRENCY}(?![\p{L}\d])`, "giu");
-const SUM = new RegExp(
-  String.raw`(?<![\d,.])(${NUMBER})(?:\s?${CURRENCY})?((?:\s?[+\-−]\s?(?:${NUMBER})(?:\s?${CURRENCY})?)+)\s?=\s?(${NUMBER})`,
-  "giu"
-);
-const TERM = new RegExp(String.raw`([+\-−])\s?(${NUMBER})`, "gu");
+// A term of a sum: one number or a product ("8 × 1 300,00 zł").
+const FACTOR = String.raw`(?:${NUMBER})(?:\s?${CURRENCY})?`;
+const PRODUCT = String.raw`${FACTOR}(?:\s?[×·*x]\s?${FACTOR})*`;
+const SUM = new RegExp(String.raw`(?<![\d,.])(${PRODUCT})((?:\s?[+\-−–]\s?${PRODUCT})+)\s?=\s?(${NUMBER})`, "giu");
+const TERM = new RegExp(String.raw`([+\-−–])\s?(${PRODUCT})`, "giu");
+const NUMBERS = new RegExp(NUMBER, "gu");
+// The sum starts inside a larger operation ("8 godz. × 30 zł + 10 zł", "100 zł : 2 + 50 zł"): not read, so not judged.
+const INSIDE_OPERATION = /(?:[×·]|(?<![*\p{L}])[*x]|(?:\d|%|zł|\))\s?[:÷/])\s*$/iu;
 // Also as a markdown heading: "## ZAŁĄCZNIKI" was no list, and a correct file with its 15 attachments was refused
 // ("w projekcie 0"), the last step then ran again for nine minutes (live pleading 2026-12-25).
 const ATTACHMENTS_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)*\s*za[łl]ącznik(?:i|ów)?\s*(?:\*\*)*\s*:?\s*(?:\*\*)*\s*$/iu;
@@ -42,6 +45,13 @@ export function formatGrosze(value: bigint): string {
   return `${sign}${whole},${(abs % 100n).toString().padStart(2, "0")}`;
 }
 
+/** "8 × 1 300,00 zł" in grosze; a product is rounded to a grosz. */
+function termGrosze(term: string): bigint {
+  const factors = [...term.matchAll(NUMBERS)].map((match) => grosze(match[0]));
+  const scale = 100n ** BigInt(factors.length - 1);
+  return (factors.reduce((product, factor) => product * factor, 1n) * 2n + scale) / (2n * scale);
+}
+
 function count<T>(values: T[]): Map<T, number> {
   const out = new Map<T, number>();
   for (const value of values) out.set(value, (out.get(value) ?? 0) + 1);
@@ -56,12 +66,13 @@ function dates(text: string): Map<string, number> {
   return count(datesIn(text));
 }
 
-/** Sums written "A + B − C = D" that do not add up: [written, computed, given]. */
+/** Sums written "A + B × C − D = E" that do not add up: [written, computed, given]. */
 export function wrongSums(text: string): Array<[string, bigint, bigint]> {
   const out: Array<[string, bigint, bigint]> = [];
   for (const m of text.matchAll(SUM)) {
-    let total = grosze(m[1]!);
-    for (const term of m[2]!.matchAll(TERM)) total += term[1] === "+" ? grosze(term[2]!) : -grosze(term[2]!);
+    if (INSIDE_OPERATION.test(text.slice(Math.max(0, m.index - 12), m.index))) continue;
+    let total = termGrosze(m[1]!);
+    for (const term of m[2]!.matchAll(TERM)) total += term[1] === "+" ? termGrosze(term[2]!) : -termGrosze(term[2]!);
     const given = grosze(m[3]!);
     if (total !== given) out.push([m[0].trim(), total, given]);
   }
@@ -154,6 +165,14 @@ export function astLines(ast: unknown): FileLine[] {
   return lines;
 }
 
+const withoutBold = (text: string) => text.replace(/\*\*/gu, "");
+
+/** Sums of the letter that do not add up, as sentences for the user. */
+export function sumNotices(text: string): string[] {
+  const seen = new Map(wrongSums(withoutBold(text)).map(([written, computed]) => [written.replace(/\s+/gu, " "), formatGrosze(computed)]));
+  return [...seen].map(([written, computed]) => `Rachunek w piśmie się nie zgadza: „${written}”, a z podanych liczb wychodzi ${computed}. Sprawdź i popraw przed użyciem pisma.`);
+}
+
 /** Findings of the file against the draft; empty = FILE CHECK PASS. */
 export function compareFileWithDraft(draft: FileLine[], input: FileLine[]): FileCheckFinding[] {
   const out: FileCheckFinding[] = [];
@@ -175,9 +194,11 @@ export function compareFileWithDraft(draft: FileLine[], input: FileLine[]): File
   for (const date of new Set([...draftDates.keys(), ...fileDates.keys()])) {
     if ((draftDates.get(date) ?? 0) !== (fileDates.get(date) ?? 0)) out.push({ code: "P3", value: date });
   }
-  for (const [, computed, given] of wrongSums(fileText)) {
-    out.push({ code: "P4", value: `${formatGrosze(given)}/${formatGrosze(computed)}` });
-  }
+  // A sum wrong already in the stored draft is the draft's error, said with the file (sumNotices): refusing the file
+  // could not mend it, and a finished pleading stayed without any file (live pleading 2027-01-02).
+  const sums = (text: string) => wrongSums(text).map(([, computed, given]) => `${formatGrosze(given)}/${formatGrosze(computed)}`);
+  const draftSums = new Set(sums(withoutBold(draftText)));
+  for (const value of sums(fileText)) if (!draftSums.has(value)) out.push({ code: "P4", value });
 
   const draftList = attachmentList(draft).items;
   const fileList = attachmentList(file);

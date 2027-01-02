@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { astLines, compareFileWithDraft, draftLines, fileCheckReason, wrongSums } from "./file-consistency.js";
+import { astLines, compareFileWithDraft, draftLines, fileCheckReason, sumNotices, wrongSums } from "./file-consistency.js";
 
 const DRAFT = [
   "Wnoszę o zasądzenie 12 000,00 zł ✅ [VER: isap.sejm.gov.pl, 2026-05-25].",
@@ -60,6 +60,20 @@ describe("FILE CHECK: file built from the stored draft (G99, T33)", () => {
     expect(wrongSums("15 000 zł − 3 000 zł = 12 000 zł")).toEqual([]);
   });
 
+  it("reads products in a sum and leaves operations it cannot read", () => {
+    // Live pleading 2027-01-02: "1 300 − 500" was read out of the product and the finished file was refused.
+    for (const right of [
+      "Strata wynosi 8 × 1 300,00 zł − 500,00 zł = 9 900,00 zł",
+      "Wartość: 122 181,12 zł + 12 × 1 760,00 zł = 143 301,12 zł",
+      "Razem 2 x 100 zł – 3 x 50 zł = 50 zł",
+      "8 godz. × 30 zł + 10 zł = 250 zł",
+      "100 zł : 2 + 50 zł = 100 zł",
+      "1,5 × 33,33 zł + 10 zł = 60,00 zł"
+    ]) expect(wrongSums(right), right).toEqual([]);
+    expect(wrongSums("Strata: 8 × 1 300,00 zł − 500,00 zł = 9 800,00 zł")).toHaveLength(1);
+    expect(wrongSums("Rachunek: 10 000 zł – 2 000 zł = 9 000 zł")).toHaveLength(1);
+  });
+
   it("names a dropped attachment and a reference outside the list", () => {
     expect(codes(ast({ items: ["umowa z 12.03.2026"] }))).toEqual(["P5", "P7", "P8"]);
   });
@@ -96,5 +110,13 @@ describe("FILE CHECK: file built from the stored draft (G99, T33)", () => {
     expect(compareFileWithDraft(draft, file)).toEqual([]);
     expect(compareFileWithDraft(draft, file.slice(0, -1)).map((item) => item.code)).toEqual(["P5", "P8"]);
     expect(compareFileWithDraft(draft, cells).map((item) => item.code)).toContain("P5");
+  });
+
+  it("gives the file of a draft whose own sum is wrong, with a notice", () => {
+    const line = (text: string) => [{ text, listItem: false }];
+    const draft = "Reszta: 3 000 zł − 1 000 zł = **2 500 zł**.", file = "Reszta: 3 000 zł − 1 000 zł = 2 500 zł.";
+    expect(compareFileWithDraft(line(draft), line(file))).toEqual([]);
+    expect(sumNotices(file)).toEqual(["Rachunek w piśmie się nie zgadza: „3 000 zł − 1 000 zł = 2 500”, a z podanych liczb wychodzi 2 000,00. Sprawdź i popraw przed użyciem pisma."]);
+    expect(sumNotices(draft)).toHaveLength(1);
   });
 });

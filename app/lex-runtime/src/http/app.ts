@@ -14,7 +14,7 @@ import { connectionListener, type ConnectionWait } from "../providers/reconnect.
 import { accountLimit } from "../providers/account-limit.js";
 import { claimFeeNotices, feeRates } from "../claim-fee.js";
 import { parseFirmKnowledgeSelection, type FirmKnowledgeSelection } from "../firm-knowledge-scope.js";
-import { astLines, compareFileWithDraft, draftLines, fileCheckReason } from "../file-consistency.js";
+import { astLines, compareFileWithDraft, draftLines, fileCheckReason, sumNotices } from "../file-consistency.js";
 import { enterAnswerLanguage, parseAnswerLanguage } from "../providers/answer-language.js";
 import { classifyLocalInferenceFailure } from "../providers/ai-sdk-adapter.js";
 import { encryptedKind, passwordFromHeader, type DocumentDecryptor } from "../document-decryption.js";
@@ -9612,6 +9612,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             return;
           }
         }
+        fileNotices.push(...sumNotices(astLines(generated.ast).map((line) => line.text).join("\n")));
         fileNotices.push(...claimFeeNotices(astLines(generated.ast).map((line) => line.text), feeRates(options.registry.root), new Date().toISOString().slice(0, 10)));
         if (processDocumentStatus === "DRAFT") {
           // pisma-procesowe-v3 CP-GATE: a draft file is marked as not for filing.
