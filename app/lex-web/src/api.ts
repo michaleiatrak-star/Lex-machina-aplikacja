@@ -3540,6 +3540,13 @@ export function getCaseUsage(caseId: string, provider: string): Promise<CaseUsag
   return json<CaseUsage>(`/api/usage/case/${encodeURIComponent(caseId)}?provider=${encodeURIComponent(provider)}`);
 }
 
+/** The scope of an answer chosen beside the message and what such an answer usually takes on this account and model. */
+export type AnswerScope = "SHORT" | "FULL";
+export type ScopeEstimates = Record<AnswerScope, { seconds: number; tokens: number; samples: number } | null>;
+export function getScopeEstimates(provider: string, model: string): Promise<ScopeEstimates> {
+  return json<ScopeEstimates>(`/api/usage/estimate?provider=${encodeURIComponent(provider)}&model=${encodeURIComponent(model)}`);
+}
+
 // "Zatrzymaj": stops the running turn of this execution id (its owner only).
 export function cancelExecution(executionId: string): Promise<{ cancelled: true }> {
   return json<{ cancelled: true }>(`/api/sessions/cancel/${encodeURIComponent(executionId)}`, { method: "POST" });
@@ -3554,6 +3561,7 @@ export function executeSession(input: {
   mode?: "LAIK" | "PRAWNIK";
   // Claude through the account: reasoning effort (medium by default).
   effort?: "low" | "medium" | "high";
+  answerScope?: AnswerScope;
   attachments?: DocumentAttachmentSelection[];
   // Page images as evidence: photos (default) or also pages with text.
   evidenceImages?: "photos" | "all";

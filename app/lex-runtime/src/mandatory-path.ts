@@ -157,8 +157,12 @@ export function pathProfile(args: {
   // The user asks for a legal analysis (chances, risks): a lay user gets it in plain
   // language, but never as the light profile's short answer.
   analysis?: boolean;
+  // The user's choice beside the message; the cases where the light profile is forbidden stay PEŁNY.
+  scope?: "SHORT" | "FULL";
 }): PathProfile {
-  if (args.criminal || args.documentGeneration || args.verification || args.analysis) return "PELNY";
+  if (args.criminal || args.documentGeneration || args.verification || args.scope === "FULL") return "PELNY";
+  if (args.scope === "SHORT") return "LEKKI";
+  if (args.analysis) return "PELNY";
   return args.mode === "PRAWNIK" && !args.simple ? "PELNY" : "LEKKI";
 }
 

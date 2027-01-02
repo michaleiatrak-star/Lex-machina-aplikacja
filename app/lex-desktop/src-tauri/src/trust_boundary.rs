@@ -1592,7 +1592,7 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/api/auth/status" | "/api/auth/me" => method == "GET",
         "/api/auth/me/profile" => method == "PATCH",
         "/api/auth/author-recovery" => matches!(method, "GET" | "PUT"),
-        "/api/usage/me" => method == "GET",
+        "/api/usage/me" | "/api/usage/estimate" => method == "GET",
         "/api/auth/bootstrap"
         | "/api/auth/login"
         | "/api/auth/recover"
@@ -2735,6 +2735,8 @@ mod tests {
         assert!(requires_session("/api/auth/author-recovery"));
         assert!(route_allowed("GET", "/api/usage/me"));
         assert!(!route_allowed("POST", "/api/usage/me"));
+        assert!(route_allowed("GET", "/api/usage/estimate"));
+        assert!(!route_allowed("POST", "/api/usage/estimate"));
         assert!(route_allowed("GET", "/api/usage/case/case_0f1e2d3c"));
         assert!(!route_allowed("POST", "/api/usage/case/case_0f1e2d3c"));
         assert!(!route_allowed("GET", "/api/usage/case/"));

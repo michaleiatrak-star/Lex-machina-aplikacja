@@ -12,6 +12,7 @@ import { actName, pendingAmendmentLines, placeLegislativeNotes, sejmPendingActs,
 import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
 import { clearTextPseudonymizer } from "./privacy/clear-text.js";
 import { recordTurnUsage } from "./usage-log.js";
+import { answerScopePrompt, type AnswerScope } from "./answer-scope.js";
 import { currentPortalSearch, portalSearchPrompt, portalSignatures, searchOfficialPortals } from "./official-portal-search.js";
 import { lawSourceWithCheck, registerPageCheck, type VerifiedLawSource } from "./eli/law-source-sessions.js";
 import { ChatTurnJournal, errorCode, modelKindOf, PhaseClock, type ChatTurnRecord } from "./chat-turn-journal.js";
@@ -574,6 +575,8 @@ export type SessionExecutionRequest = {
   caseTimelineDates?: string[];
   // Runtime-only: LAIK / PRAWNIK decided at the entry from the question (KROK 1).
   modeDecision?: QueryModeDecision;
+  /** "Krótko" or "Pełna analiza" chosen beside the message. */
+  answerScope?: AnswerScope;
   modelContextTokens?: number;
   tokenCharsPerToken?: number;
   // The current user message without chat history (grammar of placeholders).
@@ -2592,7 +2595,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       );
       result.usage = usage;
       // Ustawienia > Zużycie: the turn's tokens under the account that sent it.
-      void recordTurnUsage(request.provider, request.model, usage);
+      const answered = result.status !== "BLOCKED" && result.mandatoryPath && !request.processWorkflowContext && !request.orderedCaseWorkflowContext && !request.courtWorkflowContext && !request.chronologyWorkflowContext && !request.documentAstOutput;
+      void recordTurnUsage(request.provider, request.model, usage, new Date(), answered ? { profile: result.mandatoryPath!.profile, ms: Math.round(performance.now() - started) } : undefined);
       record(result.status === "BLOCKED" ? "BLOCKED" : "OK", result.taskSkill ?? basePath);
       return result;
     } catch (error) {
@@ -3440,13 +3444,17 @@ export class SafeSessionExecutor implements SessionExecutor {
     // A message typed without Polish letters gets them back for the executive routing phrases.
     const taskQuery = legalTurn && !/[ąćęłńóśźż]/iu.test(pathFacts.query) ? restoreAccents(pathFacts.query, this.accentMap()) : pathFacts.query;
     const verification = legalTurn && classifyTask(this.taskRoutes(), taskQuery)?.route.id === "11";
+    // Legal questions only; a letter's steps, drafting and machine-read outputs have a form of their own.
+    const scope = legalTurn && !request.processWorkflowContext && !request.documentAstOutput ? request.answerScope : undefined;
+    const simpleTurn = request.matterComplexity?.level === "SIMPLE" || (legalTurn && Boolean(request.modelSelectsSkills) && !request.processWorkflowContext && simpleFormQuestion(pathFacts.query));
     const profile: PathProfile = pathProfile({
       mode: request.modeDecision?.mode ?? request.mode,
-      simple: request.matterComplexity?.level === "SIMPLE" || (legalTurn && Boolean(request.modelSelectsSkills) && !request.processWorkflowContext && simpleFormQuestion(pathFacts.query)),
+      simple: simpleTurn,
       criminal: pathFacts.criminal,
       documentGeneration: pathFacts.documentGeneration,
       verification,
-      analysis: legalTurn && analysisRequested(pathFacts.query)
+      analysis: legalTurn && analysisRequested(pathFacts.query),
+      ...(scope ? { scope } : {})
     });
     // Already in the model's context: the router skill (AUTO gives it in full)
     // and the core legal resources.
@@ -5320,6 +5328,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       : null;
     const toolPromptTurn = [
       ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
+      ...answerScopePrompt(scope, profile, Boolean(request.processWorkflowContext || request.orderedCaseWorkflowContext)),
       // Per turn (a new marker each time), so the stable prompt stays cached.
       ...(independentReview ? [independentReview.systemPromptAppendix()] : []),
       ...(pleadingChecks && request.processWorkflowContext?.stage !== "W1" ? [pleadingChecks.systemPromptAppendix()] : []),
@@ -6235,11 +6244,12 @@ export class SafeSessionExecutor implements SessionExecutor {
       pathFacts.criminal || [...(execution.domainSkills ?? []), execution.primarySkill].some((skill) => skill.startsWith(domainNumber("03")));
     const effectiveProfile: PathProfile = pathProfile({
       mode: request.modeDecision?.mode ?? request.mode,
-      simple: request.matterComplexity?.level === "SIMPLE",
+      simple: simpleTurn,
       criminal: criminalAfter,
       documentGeneration: pathFacts.documentGeneration,
       verification,
-      analysis: legalTurn && analysisRequested(pathFacts.query)
+      analysis: legalTurn && analysisRequested(pathFacts.query),
+      ...(scope ? { scope } : {})
     });
     if (mandatoryModel && legalTurn && effectiveProfile !== profile) {
       for (const resource of preloadForTurn(mandatoryModel, { ...pathFacts, criminal: criminalAfter, profile: effectiveProfile })) {
@@ -6426,6 +6436,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                 ...(placeholderKey ? [placeholderKey] : []),
                 identityPrompt,
                 ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
+                ...answerScopePrompt(scope, effectiveProfile, Boolean(request.processWorkflowContext || request.orderedCaseWorkflowContext)),
                 ...pathSections
               ].join("\n\n"),
             messages: [
@@ -7128,6 +7139,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           ...(placeholderKey ? [placeholderKey] : []),
           identityPrompt,
           ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
+          ...answerScopePrompt(scope, effectiveProfile, Boolean(request.processWorkflowContext || request.orderedCaseWorkflowContext)),
           ...pathSections
         ].join("\n\n");
         let corrected = "";

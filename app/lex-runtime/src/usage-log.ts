@@ -16,7 +16,12 @@ export type UsageRow = {
   turns: number;
 };
 
-export type UsageFile = { months: Record<string, Record<string, UsageRow>>; cases?: Record<string, UsageRow> };
+/** One answered question outside a letter's steps: how long it took and how many tokens, for the estimate beside the message. */
+export type ScopeSample = { ms: number; tokens: number };
+type ScopeSamples = Partial<Record<"LEKKI" | "PELNY", ScopeSample[]>>;
+const SCOPE_SAMPLES = 20;
+
+export type UsageFile = { months: Record<string, Record<string, UsageRow>>; cases?: Record<string, UsageRow>; scopes?: Record<string, ScopeSamples> };
 
 /** The account a running turn belongs to (set by the chat route). */
 export const usageOwner = new AsyncLocalStorage<string>();
@@ -51,7 +56,7 @@ export function readUsage(userId: string): UsageFile {
 }
 
 /** Adds one turn's tokens to the account's month and model; writes one after another per account. */
-export function recordTurnUsage(provider: string, model: string, usage: ModelUsage, now = new Date()): Promise<void> {
+export function recordTurnUsage(provider: string, model: string, usage: ModelUsage, now = new Date(), scope?: { profile: "LEKKI" | "PELNY"; ms: number }): Promise<void> {
   const owner = usageOwner.getStore();
   const file = owner ? fileOf(owner) : null;
   if (!owner || !file || usage.modelCalls === 0) return Promise.resolve();
@@ -71,6 +76,11 @@ export function recordTurnUsage(provider: string, model: string, usage: ModelUsa
       row.unmeteredCalls += usage.unmeteredCalls;
       row.turns += 1;
     }
+    if (scope && !usage.unmeteredCalls) {
+      const kept = (((data.scopes ??= {})[`${provider}/${model}`] ??= {})[scope.profile] ??= []);
+      kept.push({ ms: scope.ms, tokens: usage.inputTokens + usage.outputTokens });
+      kept.splice(0, Math.max(0, kept.length - SCOPE_SAMPLES));
+    }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const temporary = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, JSON.stringify(data), { mode: 0o600 });
@@ -83,6 +93,10 @@ export function recordTurnUsage(provider: string, model: string, usage: ModelUsa
 /** What the account has used in one case. */
 export function caseUsage(userId: string, caseId: string): UsageRow {
   return { ...empty(), ...(readUsage(userId).cases?.[caseId] ?? {}) };
+}
+
+export function caseScopes(userId: string, provider: string, model: string): ScopeSamples {
+  return readUsage(userId).scopes?.[`${provider}/${model}`] ?? {};
 }
 
 /** The last months of an account, newest first, each with its models and the month's total. */

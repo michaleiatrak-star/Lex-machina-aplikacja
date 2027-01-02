@@ -7,6 +7,7 @@ import { PseudonymizationVault, nominativeAddressBlocks } from "../privacy/pseud
 import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { joinStepCitations, withSingleStepFooter } from "../document-citations.js";
 import { readLetterLogo, readLetterSender, readLetterSignature } from "../letter-sender.js";
+import { parseAnswerScope, scopeEstimates } from "../answer-scope.js";
 import { usageOwner, usageSummary, caseUsage, usageCase } from "../usage-log.js";
 import { executionAbort } from "../providers/gateway.js";
 import { connectionListener, type ConnectionWait } from "../providers/reconnect.js";
@@ -11343,6 +11344,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     const limit = req.query.provider === "anthropic" ? accountLimit("anthropic") : null;
     res.json({ ...caseUsage(usageAccount(res), String(req.params.caseId ?? "")), ...(limit ? { limit } : {}) });
   });
+  // What a short answer and a full analysis usually take on this account and model (its own last answers).
+  app.get("/api/usage/estimate", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json(scopeEstimates(usageAccount(res), String(req.query.provider ?? ""), String(req.query.model ?? "")));
+  });
   app.post("/api/sessions/execute", express.json({ limit: "32mb" }), metered, stoppable, async (req, res) => {
     // The interface language: every model call of this request answers in it.
     enterAnswerLanguage(parseAnswerLanguage(req.get("X-Lex-Language")));
@@ -12279,6 +12285,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         }
       }
       // The reasoning effort chosen in the case card (Claude through the account).
+      const answerScope = parseAnswerScope(req.body?.answerScope);
+      if (answerScope) request.answerScope = answerScope;
       if (req.body?.effort === "low" || req.body?.effort === "medium" || req.body?.effort === "high") request.effort = req.body.effort;
       // The case's fact matrices (task 12.3): read from and written to its encrypted memory, so the
       // next question in the case does not build them again (after a restart or six hours).

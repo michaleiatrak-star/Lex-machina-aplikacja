@@ -49,6 +49,7 @@ import { CaseContactsCard } from "../cases/CaseContactsCard.js";
 import { ProvisionPreview } from "../library/ProvisionPreview.js";
 import { CaseLawPreview, attributedSentence, caseLawDocument, caseLawReferences, isCaseLawSource } from "../library/CaseLawPreview.js";
 import { MandatoryPathDetails } from "./MandatoryPathDetails.js";
+import { AnswerScopeField, loadScopeChoice, saveScopeChoice, type ScopeChoice } from "./AnswerScopeField.js";
 import { ComposerFoldButton, useComposerFold } from "./ComposerFold.js";
 import { hasNewFile, ReadyFiles, readyFiles } from "./ReadyFiles.js";
 import { latestPath, pagesSentLabel, PathStepRegister } from "./PathStepRegister.js";
@@ -2184,6 +2185,11 @@ export default function MatterChatApp({
   const [imagesWithText, setImagesWithText] = useState(true);
   // Claude through the account: the reasoning effort for this user (medium by default).
   const [modelEffort, setModelEffortState] = useState<ModelEffort>(() => loadModelEffort(user.userId));
+  const [answerScope, setAnswerScopeState] = useState<ScopeChoice>(() => loadScopeChoice(user.userId));
+  function setAnswerScope(choice: ScopeChoice): void {
+    setAnswerScopeState(choice);
+    saveScopeChoice(user.userId, choice);
+  }
   function setModelEffort(effort: ModelEffort): void {
     setModelEffortState(effort);
     saveModelEffort(user.userId, effort);
@@ -5200,6 +5206,7 @@ export default function MatterChatApp({
         primarySkill: route,
         mode: "PRAWNIK",
         effort: modelEffort,
+        ...(answerScope === "AUTO" ? {} : { answerScope }),
         ...(sendAttachments.length > 0
           ? {
               attachments: sendAttachments,
@@ -7553,6 +7560,7 @@ export default function MatterChatApp({
                     {t("⚙ Skille")}
                   </Button>
                 ) : null}
+                <AnswerScopeField value={answerScope} onChange={setAnswerScope} provider={runtimeProvider} model={model} working={executing} />
                 <span className="chat-composer-spacer" />
                 {/* A running answer can be stopped (a turn may take minutes); what the model wrote
                     so far stays in the chat as a working draft. */}

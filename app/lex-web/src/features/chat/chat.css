@@ -1085,6 +1085,15 @@
   margin-top: var(--lx-space-2-5);
 }
 
+.chat-answer-scope {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-2);
+  color: var(--lm-t3);
+  font-size: var(--lx-text-micro);
+}
+
 .chat-composer-spacer {
   flex: 1 1 auto;
 }
