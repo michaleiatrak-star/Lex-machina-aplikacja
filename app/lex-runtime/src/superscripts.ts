@@ -115,17 +115,23 @@ export function withoutFootnoteMarkers(text: string, footnotes: Readonly<Record<
   });
 }
 
+// "1000 m 3 oraz", "3500 m 2 robót", "0,5 m 3 /s".
+const MEASURE_APART = /(?<=\d\s(?:m|cm|dm|km|mm)) ([23])(?= ?[.,;:/–-]| \)| [\p{Ll}\d]|\s*$|\n)/gu;
+// Two numbers after "art." with nothing between them but a space: in an act only a superscript is printed so, the
+// article of another act too ("art. 77 5 § 2 ustawy – Kodeks pracy"). 1030 places of 167 acts, none of another meaning
+// in a sample (2027-01-02).
+const INDEX_APART = /((?<!\p{L})art\.\s*)(\d{1,4}[a-z]{0,4}) (\d{1,3})(?: ?([a-z]{1,2})(?= ?\.)|([a-z]))?(?= ?[.,;]| (?!stycz|lut|mar[cz]|kwiet|maj|czerw|lip|sierp|wrze|paźd|listop|grud)[\p{L}§–-]|–|\n)/giu;
+
 /**
- * The text of an act as the model reads it. `units`: the act's own articles, by which a superscript printed only
- * with a space ("Art. 15g 1 .", "w art. 38 1") is told from two numbers.
+ * The text of an act as the model reads it. `units`: the act's own articles, given when the text is an act's: then a
+ * superscript printed only with a space ("Art. 15g 1 .", "w art. 38 1", "5 m 3") is read as one.
  */
 export function actText(text: string, footnotes?: Readonly<Record<string, string>>, units?: Readonly<Record<string, unknown>>): string {
   const marked = withSuperscripts(withoutFootnoteMarkers(text, footnotes));
   if (!units) return marked;
-  return marked.replace(/((?<!\p{L})art\.\s*)(\d{1,4}[a-z]{0,4}) (\d{1,3})( ?[a-z]{1,2}(?= ?\.))?(?= ?[.,;]| [\p{L}§–-])/giu, (whole, lead: string, base: string, sup: string, letter?: string) => {
-    const id = `${base}${raised(sup)}${letter?.trim() ?? ""}`;
-    return units[id.toLowerCase()] === undefined ? whole : `${lead}${id}`;
-  });
+  return marked
+    .replace(INDEX_APART, (_, lead: string, base: string, sup: string, before?: string, letter?: string) => `${lead}${base}${raised(sup)}${before ?? letter ?? ""}`)
+    .replace(MEASURE_APART, (_, power: string) => raised(power));
 }
 
 export const SUPERSCRIPT_RULE =

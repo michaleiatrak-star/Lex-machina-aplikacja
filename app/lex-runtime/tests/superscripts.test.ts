@@ -76,6 +76,12 @@ describe("one number, one article", () => {
     expect(provisionPattern("art. 385¹")!.test("na podstawie art. 3851 k.c.")).toBe(true);
     expect(provisionPattern("art. 385")!.test("na podstawie art. 385¹ k.c.")).toBe(false);
   });
+  it("the article of another act and a measure, printed only with a space", () => {
+    expect(actText("wydanych na podstawie art. 77 5 § 2\nustawy, art. 237 11a § 1, art. 67 18 , art. 300 118 , a także", undefined, {})).toBe("wydanych na podstawie art. 77⁵ § 2\nustawy, art. 237¹¹a § 1, art. 67¹⁸ , art. 300¹¹⁸ , a także");
+    expect(actText("do 1000 m 3 oraz 0,5 m 3 /s; (35 m 2 ) i 15 m 2 ,", undefined, {})).toBe("do 1000 m³ oraz 0,5 m³ /s; (35 m² ) i 15 m² ,");
+    for (const same of ["art. 5 3 ) x", "art. 9 1 stycznia", "20 m 40 m\n3 Droga", "art. 5, 6 i 7", "3 m 2) inne"]) expect(actText(same, undefined, {})).toBe(same);
+    expect(normalizedWords("do 5 m³ na dobę")).toBe(normalizedWords("do 5 m 3 na dobę"));
+  });
   it("an act's heading and references printed only with a space", () => {
     expect(actText("Art. 15g 1 .\nw art. 38 1 oraz art. 5 1", undefined, { "15g¹": "", "38¹": "" })).toBe("Art. 15g¹ .\nw art. 38¹ oraz art. 5 1");
   });

@@ -26,6 +26,8 @@ export function normalizedWords(value: string): string {
   return withSuperscripts(value)
     .normalize("NFKC")
     .replace(/­/gu, "")
+    // "5 m 3" of a PDF and "5 m³".
+    .replace(/(?<=\d\s(?:m|cm|dm|km|mm)) ([23])(?!\d)/gu, "$1")
     .replace(/(\p{L})-\s*\n\s*(\p{L})/gu, "$1$2")
     .toLocaleLowerCase("pl")
     .replace(/[„”“"'’«»()[\]…:;,.!?–—-]/gu, " ")
