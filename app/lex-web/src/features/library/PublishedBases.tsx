@@ -57,7 +57,11 @@ export function PublishedBases({ onServer, onLoaded }: { onServer: (server: Case
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (wasWorking.current && !working) onLoaded();
+    if (wasWorking.current && !working) {
+      onLoaded();
+      // What is held here changed: the counts beside the sources too.
+      void look(true).catch(() => undefined);
+    }
     wasWorking.current = working;
     if (!working) return undefined;
     const timer = window.setInterval(() => void look(false).catch(() => undefined), 3_000);

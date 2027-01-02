@@ -185,3 +185,6 @@
 
 /* The inline fallback uses the same shared buttons when the side panel is closed. */
 .lex-workspace :is(.case-section-links, .library-section-links) button { justify-content: flex-start; }
+/* The account card opens inside the rail, and the rail's square icon buttons cut its words ("Zablokuj", "Wyloguj"). */
+.lex-desktop-nav-rail .chat-account-card button { flex: 1 1 auto; flex-direction: row; width: auto; min-width: 0; height: auto; min-height: 32px; padding: var(--lx-space-1) var(--lx-space-2-5); white-space: nowrap; }
+.lex-desktop-nav-rail .chat-account-card > button { width: 100%; }
